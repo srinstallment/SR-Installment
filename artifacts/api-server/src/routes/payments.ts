@@ -38,6 +38,7 @@ function toPaymentRecord(row: {
   id: string;
   installmentId: string;
   deviceId: string;
+  installmentNumber: number;
   customerName: string;
   customerPhone: string;
   model: string;
@@ -66,6 +67,7 @@ router.get("/payments", async (req, res): Promise<void> => {
       id: paymentsTable.id,
       installmentId: installmentsTable.id,
       deviceId: devicesTable.id,
+      installmentNumber: installmentsTable.installmentNumber,
       customerName: customersTable.name,
       customerPhone: customersTable.phone,
       model: devicesTable.model,
@@ -300,6 +302,13 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
         method: body.data.method,
         reference: body.data.reference?.trim() || null,
         notes: body.data.notes.trim(),
+        ...(body.data.paidAt
+          ? {
+              paidAt: new Date(
+                `${body.data.paidAt.toISOString().slice(0, 10)}T12:00:00.000Z`,
+              ),
+            }
+          : {}),
       })
       .where(eq(paymentsTable.id, existing.payment.id))
       .returning();
@@ -320,6 +329,7 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
       id: payment.id,
       installmentId: existing.installment.id,
       deviceId: existing.device.id,
+      installmentNumber: existing.installment.installmentNumber,
       customerName: existing.customer.name,
       customerPhone: existing.customer.phone,
       model: existing.device.model,

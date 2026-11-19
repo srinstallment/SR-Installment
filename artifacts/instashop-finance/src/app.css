@@ -448,6 +448,26 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .customer-payment-history em.payment-voided { color:var(--ui-danger-text); }
 .customer-payment-history > small { color:var(--ui-text-muted); font-size:9px; }
 .compact-empty { min-height:120px; }
+.installment-table table { min-width:1020px; }
+.installment-schedule-panel { margin-top:16px; padding:18px; }
+.installment-schedule-list { display:grid; margin-top:12px; }
+.installment-schedule-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; padding:12px 2px; border-top:1px solid var(--ui-border); }
+.installment-schedule-row > div:first-child { min-width:0; display:grid; gap:5px; }
+.installment-schedule-row strong { color:var(--ui-text); font-size:10px; font-weight:600; }
+.installment-schedule-row span { color:var(--ui-text-muted); font-size:9px; }
+.installment-schedule-actions { display:flex; align-items:center; gap:10px; }
+.installment-history > div { grid-template-columns:minmax(0,1fr) auto auto auto; }
+.installment-history .text-action { justify-self:end; }
+.form-hint { margin:0; padding:10px 12px; border:1px solid var(--ui-amber-border); border-radius:8px; color:var(--ui-amber); background:var(--ui-amber-surface); font-size:10px; line-height:1.5; }
+.payment-summary-grid { margin-top:0; }
+.payment-toolbar-controls { flex-wrap:wrap; justify-content:flex-end; }
+.payment-toolbar-controls .field { min-width:140px; }
+.payment-toolbar-controls > .button { white-space:nowrap; }
+.payment-table table { min-width:990px; }
+.payment-installment-summary { display:grid; gap:5px; padding:10px 12px; border:1px solid var(--ui-blue-border); border-radius:8px; color:var(--ui-text-soft); background:var(--ui-surface-raised); font-size:10px; line-height:1.5; }
+.payment-installment-summary span { color:var(--ui-text-muted); }
+.payment-installment-summary strong { color:var(--ui-blue-soft); }
+.dialog:has(.receipt-card) { width:min(100%,560px); }
 .dialog:has(.customer-profile-grid), .dialog:has(.customer-detail-grid), .dialog:has(.customer-plan-list) { width:min(100%,930px); }
 .report-section-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:21px 1px 12px; }
 .report-section-heading h2, .report-panel-heading h2 { margin:5px 0 0; color:var(--ui-text); font:700 16px var(--app-font-display); }
@@ -500,6 +520,13 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .profile-section-head .button { width:100%; justify-content:center; }
   .customer-payment-history > div { grid-template-columns:minmax(0,1fr) auto; }
   .customer-payment-history em { grid-column:2; justify-self:end; }
+  .installment-schedule-row { align-items:flex-start; grid-template-columns:1fr; }
+  .installment-schedule-actions { justify-content:space-between; }
+  .installment-history > div { grid-template-columns:minmax(0,1fr) auto; }
+  .installment-history .text-action { grid-column:2; justify-self:end; }
+  .payment-toolbar-controls { align-items:stretch; flex-direction:column; }
+  .payment-toolbar-controls .field { min-width:0; }
+  .payment-toolbar-controls > .button { width:100%; }
   .report-detail-grid { grid-template-columns:1fr; }
   .portfolio-report-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .report-section-heading { align-items:flex-start; flex-direction:column; }

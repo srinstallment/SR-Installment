@@ -10,6 +10,8 @@ export interface PaymentRecord {
   id: string;
   installmentId: string;
   deviceId: string;
+  /** @minimum 1 */
+  installmentNumber: number;
   customerName: string;
   customerPhone: string;
   model: string;

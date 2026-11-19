@@ -25,6 +25,8 @@ export interface DeviceInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /** @exclusiveMinimum 0 */
+  monthlyAmount?: number;
   /**
      * @minimum 0
      * @maximum 1000

@@ -18,4 +18,5 @@ export interface PaymentInput {
   reference?: string | null;
   /** @maxLength 1000 */
   notes?: string;
+  paidAt?: Date;
 }

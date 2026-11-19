@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, eq, ilike, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, isNull, lt, or, sql } from "drizzle-orm";
 import {
   ListInstallmentsQueryParams,
   ListInstallmentsResponse,
@@ -130,7 +130,11 @@ router.post(
 
       const nextPaid = Number((current.paidAmount + body.data.amount).toFixed(2));
       const isPaid = nextPaid + 0.005 >= current.amount;
-      const paidAt = isPaid ? new Date() : null;
+      const paymentDate = body.data.paidAt
+        ? new Date(
+            `${body.data.paidAt.toISOString().slice(0, 10)}T12:00:00.000Z`,
+          )
+        : new Date();
       await tx.insert(paymentsTable).values({
         installmentId: current.id,
         amount: body.data.amount,
@@ -138,7 +142,20 @@ router.post(
         reference: body.data.reference?.trim() || null,
         notes: body.data.notes?.trim() || "",
         recordedBy: req.adminUserId ?? "admin",
+        paidAt: paymentDate,
       });
+      const [paymentDates] = await tx
+        .select({
+          latestPaidAt: sql<Date | null>`max(${paymentsTable.paidAt})`,
+        })
+        .from(paymentsTable)
+        .where(
+          and(
+            eq(paymentsTable.installmentId, current.id),
+            isNull(paymentsTable.voidedAt),
+          ),
+        );
+      const paidAt = isPaid ? paymentDates?.latestPaidAt ?? paymentDate : null;
       const [updated] = await tx
         .update(installmentsTable)
         .set({

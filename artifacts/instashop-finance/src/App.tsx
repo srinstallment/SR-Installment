@@ -27,7 +27,7 @@ import {
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
   useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
-import type { Customer, Device, Installment, OfflineUnlockPin, PaymentRecord, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
+import type { Customer, Device, Installment, OfflineUnlockPin, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -89,6 +89,17 @@ const todayForWorkspace = () => new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 }).format(new Date());
+const calendarDateInWorkspace = (value: string) => {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+const paymentMethods: PaymentInputMethod[] = ['Cash', 'Bank Transfer', 'JazzCash', 'Easypaisa', 'Card', 'Mobile Wallet', 'Other'];
 const nextCalendarMonth = (date: string) => {
   const [year, month, day] = date.split('-').map(Number);
   const target = new Date(Date.UTC(year, month - 1, 1));
@@ -164,6 +175,25 @@ function Dialog({ title, description, onClose, children, testId = 'dialog-form' 
       {children}
     </section>
   </div>;
+}
+function PaymentReceiptDialog({ payment, onClose }: { payment: PaymentRecord; onClose: () => void }) {
+  return <Dialog title="Payment receipt" description={`Receipt details for ${payment.customerName}.`} onClose={onClose} testId="dialog-payment-receipt">
+    <div className="receipt-card">
+      <div className="receipt-brand">InstaShop Business Suite</div>
+      <div className="receipt-rule" />
+      <div className="receipt-line"><span>Customer</span><strong>{payment.customerName} · {payment.customerPhone}</strong></div>
+      <div className="receipt-line"><span>Device / installment</span><strong>{payment.model} · #{payment.installmentNumber}</strong></div>
+      <div className="receipt-line"><span>Installment due</span><strong>{dateLabel(payment.dueDate)}</strong></div>
+      <div className="receipt-line"><span>Payment date</span><strong>{dateTimeLabel(payment.paidAt)}</strong></div>
+      <div className="receipt-line"><span>Payment method</span><strong>{payment.method}</strong></div>
+      <div className="receipt-line"><span>Reference</span><strong>{payment.reference || '—'}</strong></div>
+      <div className="receipt-line"><span>Amount</span><strong>{money(payment.amount)}</strong></div>
+      <div className="receipt-line"><span>Record status</span><strong>{payment.voidedAt ? `Voided · ${dateTimeLabel(payment.voidedAt)}` : 'Recorded'}</strong></div>
+      <div className="receipt-line"><span>Recorded by</span><strong>{payment.recordedBy}</strong></div>
+      <p>{payment.notes || 'No payment notes.'}</p>
+      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => window.print()}><Printer size={15} /> Print receipt</Button><Button type="button" onClick={onClose}>Close</Button></div>
+    </div>
+  </Dialog>;
 }
 function Shell({ children }: { children: ReactNode }) {
   const [path, setLocation] = useLocation();
@@ -328,7 +358,7 @@ function DashboardPage() {
   </div>;
 }
 
-function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { customers: Customer[]; selectedCustomerId?: string; onClose: () => void }) {
+function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthlyAmount = false }: { customers: Customer[]; selectedCustomerId?: string; onClose: () => void; showMonthlyAmount?: boolean }) {
   const create = useCreateDevice();
   const qc = useQueryClient();
   const today = todayForWorkspace();
@@ -338,6 +368,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { custome
     imei: '',
     serialNumber: '',
     principal: '',
+    monthlyAmount: '',
     installmentCount: '12',
     startDate: today,
     firstDueDate: nextCalendarMonth(today),
@@ -345,6 +376,9 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { custome
     profitPercent: '',
     planNotes: '',
   });
+  const suggestedMonthlyAmount = Number(form.principal) > 0 && Number(form.installmentCount) > 0
+    ? (Number(form.principal) / Number(form.installmentCount)).toFixed(2)
+    : '';
   const [created, setCreated] = useState<{ token: string; endpoint: string; model: string } | null>(null);
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -355,6 +389,9 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { custome
         imei: form.imei.trim(),
         serialNumber: form.serialNumber.trim() || null,
         principal: Number(form.principal),
+        ...(showMonthlyAmount
+          ? { monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount) }
+          : {}),
         installmentCount: Number(form.installmentCount),
         startDate: form.startDate,
         firstDueDate: form.firstDueDate,
@@ -389,6 +426,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { custome
       <Field label="Serial number"><input maxLength={80} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></Field>
       <Field label="Total plan amount"><input required type="number" min="0.01" step="0.01" value={form.principal} onChange={(event) => setForm({ ...form, principal: event.target.value })} data-testid="input-plan-total" /></Field>
       <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
+      {showMonthlyAmount && <Field label="Monthly installment amount" hint="The final installment is adjusted to match the total plan amount."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>}
       <Field label="Plan start date"><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} data-testid="input-plan-start-date" /></Field>
       <Field label="First installment due"><input required type="date" value={form.firstDueDate} onChange={(event) => setForm({ ...form, firstDueDate: event.target.value })} data-testid="input-plan-first-due" /></Field>
       <Field label="Grace period (days)"><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
@@ -744,9 +782,11 @@ function InstallmentsPage() {
   const [sort, setSort] = useState('due');
   const [selectedInstallment, setSelectedInstallment] = useState<Installment | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-  const [markupDevice, setMarkupDevice] = useState<{ device: Device; value: string } | null>(null);
+  const [editingPlan, setEditingPlan] = useState<Device | null>(null);
+  const [editPlanForm, setEditPlanForm] = useState({ principal: '', monthlyAmount: '', installmentCount: '', startDate: '', nextDueDate: '', graceDays: '', profitPercent: '', planNotes: '' });
+  const [selectedReceipt, setSelectedReceipt] = useState<PaymentRecord | null>(null);
   const [planDialog, setPlanDialog] = useState(false);
-  const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
+  const [form, setForm] = useState({ amount: '', method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
   const [notice, setNotice] = useState('');
   const planRows = useMemo(() => (devices.data || []).map((device) => {
     const schedule = (installments.data || []).filter((item) => item.deviceId === device.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
@@ -773,7 +813,7 @@ function InstallmentsPage() {
         ? a.device.customerName.localeCompare(b.device.customerName)
         : String(a.next?.dueDate || '9999').localeCompare(String(b.next?.dueDate || '9999')));
   }, [planRows, search, filter, sort]);
-  const pageSize = Math.min(20, Number(document.documentElement.dataset.rowsPerPage || 20));
+  const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const invalidateFinance = async () => {
@@ -784,40 +824,88 @@ function InstallmentsPage() {
       qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
       qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
       qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
     ]);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!selectedInstallment) return;
-    record.mutate({ installmentId: selectedInstallment.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
+    record.mutate({ installmentId: selectedInstallment.id, data: { amount: Number(form.amount), method: form.method as PaymentInputMethod, paidAt: form.paidAt, reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
       onSuccess: async (result) => {
         await invalidateFinance();
-        setSelectedInstallment(null); setForm({ amount: '', method: 'Cash', reference: '', notes: '' });
+        setSelectedInstallment(null); setForm({ amount: '', method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
         setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued for device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request is queued for device-agent confirmation.' : result.fullyPaid ? 'Final payment recorded. This device is marked released because no agent is enrolled.' : 'Payment recorded.');
       },
       onError: () => setNotice('Payment could not be recorded. No payment was added.'),
     });
   };
-  const saveMarkup = (event: FormEvent) => {
+  const openEditPlan = (device: Device) => {
+    const schedule = (installments.data || []).filter((item) => item.deviceId === device.id).sort((a, b) => a.installmentNumber - b.installmentNumber);
+    setEditPlanForm({
+      principal: String(device.principal),
+      monthlyAmount: String(schedule[0]?.amount ?? Number((device.principal / Math.max(1, device.installmentCount)).toFixed(2))),
+      installmentCount: String(device.installmentCount),
+      startDate: device.startDate.slice(0, 10),
+      nextDueDate: (schedule.find((item) => item.paidAmount + 0.005 < item.amount)?.dueDate || device.nextDueDate).slice(0, 10),
+      graceDays: String(device.graceDays),
+      profitPercent: device.profitPercent == null ? '' : String(device.profitPercent),
+      planNotes: device.planNotes || '',
+    });
+    setEditingPlan(device);
+  };
+  const editingSchedule = editingPlan
+    ? (installments.data || []).filter((item) => item.deviceId === editingPlan.id)
+    : [];
+  const editHasPaymentHistory = Boolean(editingPlan && (
+    (payments.data || []).some((payment) => payment.deviceId === editingPlan.id) ||
+    editingSchedule.some((item) => item.paidAmount > 0)
+  ));
+  const editTermsLocked = editHasPaymentHistory || Boolean(editingPlan && ['Released', 'Release Queued'].includes(editingPlan.status));
+  const savePlanChanges = (event: FormEvent) => {
     event.preventDefault();
-    if (!markupDevice) return;
+    if (!editingPlan) return;
+    const monthlyAmount = Number(editPlanForm.monthlyAmount);
+    const totalCents = Math.round(Number(editPlanForm.principal) * 100);
+    const monthlyCents = Math.round(monthlyAmount * 100);
+    const count = Number(editPlanForm.installmentCount);
+    if (!editTermsLocked && (count === 1 ? monthlyCents !== totalCents : monthlyCents * (count - 1) >= totalCents)) {
+      setNotice('The monthly amount must leave a positive final installment and match the total for a one-installment plan.');
+      return;
+    }
+    const data = {
+      nextDueDate: editPlanForm.nextDueDate,
+      graceDays: Number(editPlanForm.graceDays),
+      profitPercent: editPlanForm.profitPercent.trim() ? Number(editPlanForm.profitPercent) : null,
+      planNotes: editPlanForm.planNotes.trim() || null,
+      ...(!editTermsLocked ? {
+        startDate: editPlanForm.startDate,
+        principal: Number(editPlanForm.principal),
+        installmentCount: count,
+        monthlyAmount,
+      } : {}),
+    };
     updateSchedule.mutate({
-      deviceId: markupDevice.device.id,
-      data: { profitPercent: markupDevice.value.trim() ? Number(markupDevice.value) : null },
+      deviceId: editingPlan.id,
+      data,
     }, {
-      onSuccess: async () => { await invalidateFinance(); setMarkupDevice(null); setNotice('Profit markup saved. Reports now use the updated plan estimate.'); },
-      onError: () => setNotice('Profit markup could not be saved.'),
+      onSuccess: async () => { await invalidateFinance(); setEditingPlan(null); setNotice('Installment plan changes saved. Recorded payment history was preserved.'); },
+      onError: () => setNotice('Plan changes could not be saved. Existing payments or released-device protections may prevent term changes.'),
     });
   };
   const openPayment = (installment: Installment) => {
     setSelectedDevice(null);
     setSelectedInstallment(installment);
-    setForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', reference: '', notes: '' });
+    setForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
   };
   const totalPlans = planRows.length;
   const totalFinanced = planRows.reduce((sum, plan) => sum + plan.device.principal, 0);
   const totalCollected = planRows.reduce((sum, plan) => sum + plan.paid, 0);
   const totalOutstanding = planRows.reduce((sum, plan) => sum + plan.outstanding, 0);
+  const dueSchedule = planRows.flatMap(({ device, schedule }) => schedule
+    .filter((installment) => installment.paidAmount + 0.005 < installment.amount)
+    .map((installment) => ({ device, installment })))
+    .sort((a, b) => String(a.installment.dueDate).localeCompare(String(b.installment.dueDate)))
+    .slice(0, 7);
   return <div className="enter">
     <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installment portfolio" detail="Search financed plans, track payment progress, and manage each repayment schedule." action={<Button onClick={() => setPlanDialog(true)} disabled={!customers.data?.length} data-testid="button-add-installment-plan"><Plus size={16} /> Create plan</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-payment-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-payment-feedback"><X size={15} /></button></div>}
@@ -827,26 +915,33 @@ function InstallmentsPage() {
       <Panel className="finance-summary-card"><span>Collected payments</span><strong>{money(totalCollected)}</strong><small>Recorded against schedules</small></Panel>
       <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(totalOutstanding)}</strong><small>Still due from customers</small></Panel>
     </div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Installment portfolio</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls portfolio-controls">
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Installment portfolio</h2><span className="count-chip">{rows.length} plans</span></div><div className="toolbar-controls portfolio-controls">
       <label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search customer, product or IMEI" aria-label="Search installment plans" data-testid="input-search-installments" /></label>
-      <label className="select-filter"><span className="sr-only">Filter plans by status</span><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All statuses</option><option value="active">Active</option><option value="overdue">Overdue</option><option value="locked">Locked</option><option value="completed">Completed</option></select><ChevronDown size={14} /></label>
+      <label className="select-filter"><span className="sr-only">Filter plans by status</span><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All statuses</option><option value="active">Active</option><option value="overdue">Overdue</option><option value="grace period">Grace period</option><option value="pending">Pending</option><option value="locked">Locked</option><option value="completed">Completed</option><option value="released">Released</option></select><ChevronDown size={14} /></label>
       <label className="select-filter"><span className="sr-only">Sort plans</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="due">Sort: next due</option><option value="balance">Sort: highest balance</option><option value="customer">Sort: customer</option></select><ChevronDown size={14} /></label>
       <Button variant="outline" type="button" onClick={() => downloadCsv('instashop-installments.csv', ['No.', 'Customer', 'Phone', 'Product', 'IMEI', 'Plan total', 'Paid', 'Remaining', 'Installments', 'Next due', 'Markup', 'Status'], rows.map(({ device, schedule, paid, outstanding, next, status }, index) => [index + 1, device.customerName, device.customerPhone, device.model, device.imei, device.principal, paid, outstanding, schedule.length, next?.dueDate || '', device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`, status]))}><Download size={15} /> Export CSV</Button>
     </div></div>
       {devices.isLoading || installments.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <>
-        <div className="table-scroll"><table><thead><tr><th>No.</th><th>Plan / customer</th><th>Plan value</th><th>Paid</th><th>Remaining</th><th>Next due</th><th>Progress</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map(({ device, schedule, paid, outstanding, next, status }, index) => {
+        <div className="table-scroll installment-table"><table><thead><tr><th>No.</th><th>Plan / customer</th><th>Plan value</th><th>Paid</th><th>Remaining</th><th>Monthly</th><th>Next due</th><th>Progress</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map(({ device, schedule, paid, outstanding, next, status }, index) => {
           const progress = device.principal > 0 ? Math.min(100, Math.round((paid / device.principal) * 100)) : 0;
           return <tr key={device.id} data-testid={`row-installment-plan-${device.id}`}>
             <td>{(page - 1) * pageSize + index + 1}</td>
-            <td><div className="person-cell"><span className="person-initials">{device.customerName.slice(0, 1).toUpperCase()}</span><div><strong>{device.model}</strong><span className="table-subline">{device.customerName} · {device.customerPhone}</span></div></div></td>
-            <td><strong>{money(device.principal)}</strong><span className="table-subline">{schedule.length} installments</span></td><td>{money(paid)}</td><td><strong>{money(outstanding)}</strong></td><td>{next ? dateLabel(next.dueDate) : <span className="muted">Complete</span>}</td>
+            <td><div className="person-cell"><span className="person-initials">{device.customerName.slice(0, 1).toUpperCase()}</span><div><strong>{device.customerName}</strong><span className="table-subline">{device.customerPhone} · {device.id.slice(0, 8)}</span></div></div></td>
+            <td><strong>{money(device.principal)}</strong><span className="table-subline">{device.model} · {schedule.length} installments</span></td><td>{money(paid)}</td><td><strong>{money(outstanding)}</strong></td><td>{schedule[0] ? money(schedule[0].amount) : '—'}</td><td>{next ? dateLabel(next.dueDate) : <span className="muted">Complete</span>}</td>
             <td><div className="progress-cell"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><small>{progress}%</small></div></td>
             <td><span className={statusClass(status)}>{status}</span></td>
-            <td><div className="row-actions plan-actions"><button className="text-action" type="button" onClick={() => setSelectedDevice(device)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => setMarkupDevice({ device, value: device.profitPercent == null ? '' : String(device.profitPercent) })}><Percent size={14} /> Markup</button>{next && <button className="text-action" type="button" onClick={() => openPayment(next)}><CircleDollarSign size={14} /> Pay</button>}</div></td>
+            <td><div className="row-actions plan-actions"><button className="text-action" type="button" onClick={() => setSelectedDevice(device)}><Eye size={14} /> Details</button><button className="text-action" type="button" onClick={() => openEditPlan(device)}><Pencil size={14} /> Edit</button>{next && <button className="text-action" type="button" onClick={() => openPayment(next)}><CircleDollarSign size={14} /> Pay</button>}</div></td>
           </tr>;
         })}</tbody></table></div>
         <PageControls page={page} pageCount={pageCount} onChange={setPage} />
       </> : <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching installment plans</strong><p>Try another search or status filter, or create a finance plan.</p><Button variant="outline" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</Button></div>}
+    </Panel>
+    <Panel className="installment-schedule-panel" testId="panel-upcoming-installments">
+      <div className="section-head"><div><div className="eyebrow">REPAYMENT CALENDAR</div><h2>Upcoming &amp; overdue schedule</h2></div><CalendarDays size={17} className="section-icon" /></div>
+      {devices.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : dueSchedule.length ? <div className="installment-schedule-list">{dueSchedule.map(({ device, installment }) => <div className="installment-schedule-row" key={installment.id}>
+        <div><strong>{device.customerName} · {device.model}</strong><span>{device.customerPhone} · Installment #{installment.installmentNumber} · Due {dateLabel(installment.dueDate)}</span></div>
+        <div className="installment-schedule-actions"><strong>{money(installment.amount - installment.paidAmount)}</strong><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)}><CircleDollarSign size={14} /> Pay</button></div>
+      </div>)}</div> : <div className="empty-state compact-empty"><strong>No outstanding installments</strong><p>New due dates will appear here as repayment plans are added.</p></div>}
     </Panel>
     {selectedDevice && (() => {
       const schedule = (installments.data || []).filter((item) => item.deviceId === selectedDevice.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
@@ -859,32 +954,46 @@ function InstallmentsPage() {
         </div>
         <div className="profile-section-head"><div><h3>Repayment schedule</h3><p>Payment actions update saved balances and eligible device commands.</p></div></div>
         <div className="table-scroll customer-subtable"><table><thead><tr><th>No.</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => openPayment(item)}><CircleDollarSign size={14} /> Pay</button>}</td></tr>)}</tbody></table></div>
-        <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 15).map((payment) => <div key={payment.id}><span>{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
+        <div className="customer-payment-history installment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 15).map((payment) => <div key={payment.id}><span>{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em><button className="text-action" type="button" onClick={() => { setSelectedDevice(null); setSelectedReceipt(payment); }}>Receipt</button></div>) : <small>No payment records for this plan yet.</small>}</div>
         {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded.</p>}
-        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setMarkupDevice({ device: selectedDevice, value: selectedDevice.profitPercent == null ? '' : String(selectedDevice.profitPercent) })}><Percent size={14} /> Edit markup</Button><Button type="button" onClick={() => setSelectedDevice(null)}>Close</Button></div>
+        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => { setSelectedDevice(null); openEditPlan(selectedDevice); }}><Pencil size={14} /> Edit plan</Button><Button type="button" onClick={() => setSelectedDevice(null)}>Close</Button></div>
       </Dialog>;
     })()}
-    {markupDevice && <Dialog title="Profit markup" description={`${markupDevice.device.customerName} · ${markupDevice.device.model}. Markup is calculated on estimated purchase cost.`} onClose={() => setMarkupDevice(null)} testId="dialog-edit-plan-markup">
-      <form onSubmit={saveMarkup} className="form-stack">
-        <Field label="Profit markup (%)" hint="Leave blank if the purchase markup is unknown. The report will assume 0% and count this plan as missing markup."><input type="number" min="0" max="1000" step="0.01" value={markupDevice.value} onChange={(event) => setMarkupDevice({ ...markupDevice, value: event.target.value })} data-testid="input-edit-plan-markup" /></Field>
-        {updateSchedule.isError && <p className="form-error" role="alert">Markup could not be saved.</p>}
-        <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setMarkupDevice(null)}>Cancel</Button><Button type="submit" disabled={updateSchedule.isPending}>{updateSchedule.isPending ? 'Saving…' : 'Save markup'}</Button></div>
+    {editingPlan && <Dialog title="Edit installment plan" description={`${editingPlan.customerName} · ${editingPlan.model}`} onClose={() => setEditingPlan(null)} testId="dialog-edit-installment-plan">
+      <form onSubmit={savePlanChanges} className="form-stack form-grid">
+        {editTermsLocked && <p className="form-hint form-full">A payment is already recorded or this device is released. Start date, plan amount, and term are locked so saved payment history cannot be changed. Due dates, grace days, markup, and notes remain editable.</p>}
+        <Field label="Total plan amount"><input type="number" min="0.01" step="0.01" required disabled={editTermsLocked} value={editPlanForm.principal} onChange={(event) => setEditPlanForm({ ...editPlanForm, principal: event.target.value })} /></Field>
+        <Field label="Monthly installment" hint="The final installment is adjusted to match the total."><input type="number" min="0.01" step="0.01" required disabled={editTermsLocked} value={editPlanForm.monthlyAmount} onChange={(event) => setEditPlanForm({ ...editPlanForm, monthlyAmount: event.target.value })} /></Field>
+        <Field label="Number of installments"><input type="number" min="1" max="60" step="1" required disabled={editTermsLocked} value={editPlanForm.installmentCount} onChange={(event) => setEditPlanForm({ ...editPlanForm, installmentCount: event.target.value })} /></Field>
+        <Field label="Plan start date"><input type="date" required disabled={editTermsLocked} value={editPlanForm.startDate} onChange={(event) => setEditPlanForm({ ...editPlanForm, startDate: event.target.value })} /></Field>
+        <Field label="Next due date"><input type="date" required value={editPlanForm.nextDueDate} onChange={(event) => setEditPlanForm({ ...editPlanForm, nextDueDate: event.target.value })} /></Field>
+        <Field label="Grace period (days)"><input type="number" min="0" max="30" required value={editPlanForm.graceDays} onChange={(event) => setEditPlanForm({ ...editPlanForm, graceDays: event.target.value })} /></Field>
+        <Field label="Profit markup (%)" hint="Leave blank if the purchase cost markup is unknown."><input type="number" min="0" max="1000" step="0.01" value={editPlanForm.profitPercent} onChange={(event) => setEditPlanForm({ ...editPlanForm, profitPercent: event.target.value })} /></Field>
+        <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={editPlanForm.planNotes} onChange={(event) => setEditPlanForm({ ...editPlanForm, planNotes: event.target.value })} /></Field>
+        {updateSchedule.isError && <p className="form-error form-full" role="alert">Plan changes were not saved. Check the schedule values and make sure the plan has no recorded payments before changing its amount or term.</p>}
+        <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={() => setEditingPlan(null)}>Cancel</Button><Button type="submit" disabled={updateSchedule.isPending}>{updateSchedule.isPending ? 'Saving…' : 'Save changes'}</Button></div>
       </form>
     </Dialog>}
-    {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} />}
+    {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} showMonthlyAmount />}
     {selectedInstallment && <Dialog title="Record a payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · balance ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
       <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="input-payment-amount" /></Field>
-      <Field label="Payment method"><select value={form.method} onChange={(event) => setForm({ ...form, method: event.target.value })} data-testid="select-payment-method"><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
+      <Field label="Payment date"><input type="date" required value={form.paidAt} onChange={(event) => setForm({ ...form, paidAt: event.target.value })} /></Field>
+      <Field label="Payment method"><select value={form.method} onChange={(event) => setForm({ ...form, method: event.target.value })} data-testid="select-payment-method">{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Reference" hint="Optional transaction or receipt reference."><input maxLength={120} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} data-testid="input-payment-reference" /></Field>
       <Field label="Payment notes"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
       {record.isError && <p className="form-error" role="alert">Payment failed. Please try again.</p>}
       <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelectedInstallment(null)} data-testid="button-cancel-payment">Cancel</Button><Button type="submit" disabled={record.isPending} data-testid="button-submit-payment">{record.isPending ? 'Recording…' : 'Record payment'}</Button></div>
     </form></Dialog>}
+    {selectedReceipt && <PaymentReceiptDialog payment={selectedReceipt} onClose={() => setSelectedReceipt(null)} />}
   </div>;
 }
 
 function PaymentsPage() {
   const payments = useListPayments();
+  const customers = useListCustomers();
+  const devices = useListDevices();
+  const installments = useListInstallments(undefined);
+  const record = useRecordPayment();
   const update = useUpdatePayment();
   const voidPayment = useVoidPayment();
   const qc = useQueryClient();
@@ -894,13 +1003,35 @@ function PaymentsPage() {
   const [dateFilter, setDateFilter] = useState('');
   const [selected, setSelected] = useState<PaymentRecord | null>(null);
   const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
-  const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [recordForm, setRecordForm] = useState({ customerId: '', installmentId: '', amount: '', paidAt: todayForWorkspace(), method: 'Cash', reference: '', notes: '' });
+  const [form, setForm] = useState({ amount: '', method: 'Cash', paidAt: '', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
+  const paymentOptions = useMemo(() => {
+    const deviceMap = new Map((devices.data || []).map((device) => [device.id, device]));
+    return (installments.data || []).flatMap((installment) => {
+      const device = deviceMap.get(installment.deviceId);
+      const outstanding = Math.max(0, installment.amount - installment.paidAmount);
+      return device && outstanding > 0.005 ? [{ installment, device, outstanding }] : [];
+    });
+  }, [devices.data, installments.data]);
+  const customerOptions = useMemo(() => {
+    const eligible = new Set(paymentOptions.map(({ device }) => device.customerId));
+    return (customers.data || []).filter((customer) => eligible.has(customer.id));
+  }, [customers.data, paymentOptions]);
+  const installmentsForCustomer = paymentOptions.filter(({ device }) => device.customerId === recordForm.customerId);
+  const selectedRecordInstallment = installmentsForCustomer.find(({ installment }) => installment.id === recordForm.installmentId);
+  const recordedPayments = (payments.data || []).filter((payment) => !payment.voidedAt);
+  const collectedTotal = recordedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const currentMonth = todayForWorkspace().slice(0, 7);
+  const currentMonthTotal = recordedPayments
+    .filter((payment) => calendarDateInWorkspace(payment.paidAt).slice(0, 7) === currentMonth)
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const rows = useMemo(() => (payments.data || []).filter((p) =>
-    `${p.customerName} ${p.customerPhone} ${p.model} ${p.reference || ''}`.toLowerCase().includes(search.toLowerCase()) &&
+    `${p.customerName} ${p.customerPhone} ${p.model} ${p.installmentNumber} ${p.reference || ''} ${p.method} ${p.notes} ${p.recordedBy}`.toLowerCase().includes(search.toLowerCase()) &&
     (methodFilter === 'all' || p.method === methodFilter) &&
     (statusFilter === 'all' || (statusFilter === 'Voided' ? Boolean(p.voidedAt) : !p.voidedAt)) &&
-    (!dateFilter || new Date(p.paidAt).toISOString().slice(0, 10) === dateFilter)
+    (!dateFilter || calendarDateInWorkspace(p.paidAt) === dateFilter)
   ), [payments.data, search, methodFilter, statusFilter, dateFilter]);
   const changed = async () => {
     await qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
@@ -909,11 +1040,47 @@ function PaymentsPage() {
     await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
     await qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() });
     await qc.invalidateQueries({ queryKey: getListActivityQueryKey() });
+    await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+  };
+  const openRecordPayment = () => {
+    if (!paymentOptions.length) {
+      setNotice('There are no unpaid installments available for payment recording.');
+      return;
+    }
+    setRecordForm({ customerId: '', installmentId: '', amount: '', paidAt: todayForWorkspace(), method: 'Cash', reference: '', notes: '' });
+    setRecordOpen(true);
+  };
+  const submitRecordPayment = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedRecordInstallment) return;
+    record.mutate({
+      installmentId: selectedRecordInstallment.installment.id,
+      data: {
+        amount: Number(recordForm.amount),
+        method: recordForm.method as PaymentInputMethod,
+        paidAt: recordForm.paidAt,
+        reference: recordForm.reference.trim() || null,
+        notes: recordForm.notes.trim(),
+      },
+    }, {
+      onSuccess: async (result) => {
+        await changed();
+        setRecordOpen(false);
+        setNotice(result.releaseQueued
+          ? 'Final payment recorded. Device release is queued for agent confirmation.'
+          : result.unlockQueued
+            ? 'Payment recorded. Device unlock is queued for agent confirmation.'
+            : result.fullyPaid
+              ? 'Final payment recorded. The device is marked released.'
+              : 'Payment recorded successfully.');
+      },
+      onError: () => setNotice('Payment could not be recorded. The saved installment balance may have changed; refresh and try again.'),
+    });
   };
   const saveCorrection = (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
-    update.mutate({ paymentId: selected.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
+    update.mutate({ paymentId: selected.id, data: { amount: Number(form.amount), method: form.method as PaymentUpdateMethod, paidAt: form.paidAt, reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
       onSuccess: async () => { await changed(); setSelected(null); setNotice('Payment correction saved.'); },
       onError: () => setNotice('This payment could not be corrected. Released-device protection may prevent changes.'),
     });
@@ -926,18 +1093,45 @@ function PaymentsPage() {
     });
   };
   return <div className="enter">
-    <PageTitle eyebrow="COLLECTIONS & RECEIPTS" title="Payments" detail="Review the payment ledger, correct eligible entries, and open receipt details." />
+    <PageTitle eyebrow="COLLECTIONS & RECEIPTS" title="Payments" detail="Record collections, review every transaction, and issue customer receipts." action={<Button onClick={openRecordPayment} disabled={payments.isLoading || installments.isLoading || devices.isLoading || !paymentOptions.length} data-testid="button-record-payment"><Plus size={16} /> Record payment</Button>} />
     {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Payment ledger</h2><span className="count-chip">{payments.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, model or reference" aria-label="Search payments" /></label><label className="select-filter"><span className="sr-only">Filter payment method</span><select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}><option value="all">All methods</option>{['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other'].map((method) => <option key={method}>{method}</option>)}</select></label><label className="select-filter"><span className="sr-only">Filter payment status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All records</option><option>Active</option><option>Voided</option></select></label><Field label="Date"><input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} /></Field><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-payments.csv', ['Customer', 'Phone', 'Device', 'Paid at', 'Installment due', 'Amount received', 'Method', 'Reference', 'Notes', 'Recorded by', 'Status'], rows.map((p) => [p.customerName, p.customerPhone, p.model, p.paidAt, p.dueDate, p.amount, p.method, p.reference, p.notes, p.recordedBy, p.voidedAt ? 'Voided' : 'Active']))}><Download size={15} /> Export CSV</Button></div></div>
-      {payments.isLoading ? <LoadingPanel /> : payments.isError ? <QueryMessage error retry={() => void payments.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer / device</th><th>Paid at</th><th>Installment due</th><th>Amount received</th><th>Method / reference</th><th>Record</th><th>Actions</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td><strong>{p.customerName}</strong><span className="table-subline">{p.model} · {p.customerPhone}</span></td><td>{dateTimeLabel(p.paidAt)}</td><td>{dateLabel(p.dueDate)}<span className="table-subline">Installment {money(p.installmentAmount)}</span></td><td><strong>{money(p.amount)}</strong></td><td>{p.method}<span className="table-subline">{p.reference || 'No reference'}</span></td><td><span className={p.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{p.voidedAt ? 'Voided' : `By ${p.recordedBy}`}</span></td><td><div className="row-actions"><button className="text-action" onClick={() => setReceipt(p)} aria-label={`View receipt for ${p.customerName}`}>Receipt</button>{!p.voidedAt && <><button className="text-action" onClick={() => { setSelected(p); setForm({ amount: String(p.amount), method: p.method, reference: p.reference || '', notes: p.notes || '' }); }}>Correct</button><button className="text-action text-danger" onClick={() => voidRecord(p)}>Void</button></>}</div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void payments.refetch()} />}</Panel>
-    {selected && <Dialog title="Correct payment" description={`${selected.customerName} · ${selected.model}. Changes may be restricted after device release.`} onClose={() => setSelected(null)}><form onSubmit={saveCorrection} className="form-stack">
+    <div className="finance-summary-grid payment-summary-grid">
+      <Panel className="finance-summary-card"><span>Total collected</span><strong>{payments.isLoading ? '—' : money(collectedTotal)}</strong><small>Recorded payments, excluding voided entries</small></Panel>
+      <Panel className="finance-summary-card"><span>Transactions</span><strong>{payments.isLoading ? '—' : payments.data?.length ?? 0}</strong><small>Audit records, including voids</small></Panel>
+      <Panel className="finance-summary-card"><span>This month</span><strong>{payments.isLoading ? '—' : money(currentMonthTotal)}</strong><small>Collections in the current business month</small></Panel>
+      <Panel className="finance-summary-card"><span>Average payment</span><strong>{payments.isLoading ? '—' : money(recordedPayments.length ? collectedTotal / recordedPayments.length : 0)}</strong><small>Per recorded transaction</small></Panel>
+    </div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Payment ledger</h2><span className="count-chip">{payments.data?.length ?? '—'} records</span></div><div className="toolbar-controls payment-toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, reference, product..." aria-label="Search payments" /></label><label className="select-filter"><span className="sr-only">Filter payment method</span><select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}><option value="all">All methods</option>{[...new Set([...paymentMethods, ...(payments.data || []).map((payment) => payment.method as PaymentInputMethod)])].map((method) => <option key={method}>{method}</option>)}</select></label><label className="select-filter"><span className="sr-only">Filter payment status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All records</option><option value="Active">Recorded</option><option value="Voided">Voided</option></select></label><Field label="Payment date"><input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} /></Field><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-payments.csv', ['Customer', 'Phone', 'Product', 'Installment number', 'Paid at', 'Installment due', 'Amount received', 'Method', 'Reference', 'Notes', 'Recorded by', 'Status'], rows.map((p) => [p.customerName, p.customerPhone, p.model, p.installmentNumber, p.paidAt, p.dueDate, p.amount, p.method, p.reference, p.notes, p.recordedBy, p.voidedAt ? 'Voided' : 'Recorded']))}><Download size={15} /> Export CSV</Button></div></div>
+      {payments.isLoading ? <LoadingPanel /> : payments.isError ? <QueryMessage error retry={() => void payments.refetch()} /> : rows.length ? <div className="table-scroll payment-table"><table><thead><tr><th>Customer</th><th>Payment details</th><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td><strong>{p.customerName}</strong><span className="table-subline">{p.customerPhone} · by {p.recordedBy}</span></td><td><strong>{p.model} · #{p.installmentNumber}</strong><span className="table-subline">Due {dateLabel(p.dueDate)} · scheduled {money(p.installmentAmount)}</span></td><td>{dateLabel(p.paidAt)}<span className="table-subline">{dateTimeLabel(p.paidAt)}</span></td><td>{p.method}</td><td>{p.reference || '—'}</td><td><strong>{money(p.amount)}</strong></td><td><span className={p.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{p.voidedAt ? 'Voided' : 'Recorded'}</span></td><td><div className="row-actions"><button className="text-action" type="button" onClick={() => setReceipt(p)} aria-label={`View receipt for ${p.customerName}`}>Receipt</button>{!p.voidedAt && <><button className="text-action" type="button" onClick={() => { setSelected(p); setForm({ amount: String(p.amount), method: p.method, paidAt: calendarDateInWorkspace(p.paidAt), reference: p.reference || '', notes: p.notes || '' }); }}>Edit</button><button className="text-action text-danger" type="button" onClick={() => voidRecord(p)}>Void</button></>}</div></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><ReceiptText size={20} /></span><strong>{payments.data?.length ? 'No payments match these filters' : 'No payments recorded yet'}</strong><p>{payments.data?.length ? 'Adjust the filters or search terms to see more results.' : 'Record a payment from an outstanding installment to begin the ledger.'}</p></div>}
+    </Panel>
+    {recordOpen && <Dialog title="Record a payment" description="Choose a saved customer and unpaid installment. The payment will update the real schedule and device status." onClose={() => setRecordOpen(false)} testId="dialog-create-payment"><form onSubmit={submitRecordPayment} className="form-stack form-grid">
+      <Field label="Customer"><select required value={recordForm.customerId} onChange={(event) => {
+        const customerId = event.target.value;
+        const first = paymentOptions.find(({ device }) => device.customerId === customerId);
+        setRecordForm({ ...recordForm, customerId, installmentId: first?.installment.id || '', amount: first ? String(first.outstanding) : '' });
+      }} data-testid="select-payment-customer"><option value="">Choose customer</option>{customerOptions.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
+      <Field label="Installment / product"><select required disabled={!recordForm.customerId} value={recordForm.installmentId} onChange={(event) => {
+        const option = installmentsForCustomer.find(({ installment }) => installment.id === event.target.value);
+        setRecordForm({ ...recordForm, installmentId: event.target.value, amount: option ? String(option.outstanding) : '' });
+      }} data-testid="select-payment-installment"><option value="">Choose unpaid installment</option>{installmentsForCustomer.map(({ installment, device, outstanding }) => <option key={installment.id} value={installment.id}>{device.model} · #{installment.installmentNumber} · {dateLabel(installment.dueDate)} · {money(outstanding)} due</option>)}</select></Field>
+      {selectedRecordInstallment && <p className="payment-installment-summary form-full">{selectedRecordInstallment.device.model} · installment #{selectedRecordInstallment.installment.installmentNumber}<span>Outstanding balance: <strong>{money(selectedRecordInstallment.outstanding)}</strong></span></p>}
+      <Field label="Amount received (Rs)"><input required type="number" min="0.01" max={selectedRecordInstallment?.outstanding || undefined} step="0.01" disabled={!selectedRecordInstallment} value={recordForm.amount} onChange={(event) => setRecordForm({ ...recordForm, amount: event.target.value })} data-testid="input-new-payment-amount" /></Field>
+      <Field label="Payment date"><input required type="date" value={recordForm.paidAt} onChange={(event) => setRecordForm({ ...recordForm, paidAt: event.target.value })} data-testid="input-new-payment-date" /></Field>
+      <Field label="Payment method"><select required value={recordForm.method} onChange={(event) => setRecordForm({ ...recordForm, method: event.target.value })} data-testid="select-new-payment-method">{paymentMethods.filter((method) => method !== 'Mobile Wallet').map((method) => <option key={method}>{method}</option>)}</select></Field>
+      <Field label="Transaction reference"><input maxLength={120} value={recordForm.reference} onChange={(event) => setRecordForm({ ...recordForm, reference: event.target.value })} /></Field>
+      <Field label="Payment notes"><textarea rows={3} maxLength={1000} value={recordForm.notes} onChange={(event) => setRecordForm({ ...recordForm, notes: event.target.value })} /></Field>
+      {record.isError && <p className="form-error form-full" role="alert">The payment was not saved. Refresh the schedule and check the available installment balance.</p>}
+      <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={() => setRecordOpen(false)}>Cancel</Button><Button type="submit" disabled={record.isPending || !selectedRecordInstallment}>{record.isPending ? 'Recording…' : 'Save payment'}</Button></div>
+    </form></Dialog>}
+    {selected && <Dialog title="Correct payment" description={`${selected.customerName} · ${selected.model} · installment #${selected.installmentNumber}. Changes are blocked after release begins.`} onClose={() => setSelected(null)} testId="dialog-correct-payment"><form onSubmit={saveCorrection} className="form-stack">
       <Field label="Received amount (Rs)"><input required type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
-      <Field label="Method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
+      <Field label="Payment date"><input required type="date" value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></Field>
+      <Field label="Method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>{[...new Set([...paymentMethods, form.method as PaymentInputMethod])].map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Reference"><input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
       <Field label="Correction note"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
       <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelected(null)}>Cancel</Button><Button type="submit" disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save correction'}</Button></div>
     </form></Dialog>}
-    {receipt && <Dialog title="Payment receipt" description="Receipt details from the payment ledger." onClose={() => setReceipt(null)}><div className="receipt-card"><div className="receipt-brand">{receipt.customerName}</div><div className="receipt-rule" /><div className="receipt-line"><span>Amount received</span><strong>{money(receipt.amount)}</strong></div><div className="receipt-line"><span>Method</span><strong>{receipt.method}</strong></div><div className="receipt-line"><span>Reference</span><strong>{receipt.reference || '—'}</strong></div><div className="receipt-line"><span>Device</span><strong>{receipt.model}</strong></div><div className="receipt-line"><span>Recorded</span><strong>{dateTimeLabel(receipt.paidAt)}</strong></div><p>Recorded by {receipt.recordedBy}. This view reflects the saved payment record.</p><Button variant="outline" onClick={() => window.print()}>Print receipt</Button></div></Dialog>}
+    {receipt && <PaymentReceiptDialog payment={receipt} onClose={() => setReceipt(null)} />}
   </div>;
 }
 

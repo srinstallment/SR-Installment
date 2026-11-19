@@ -26,6 +26,7 @@ import {
   deviceCommandsTable,
   devicesTable,
   installmentsTable,
+  paymentsTable,
 } from "@workspace/db";
 import { addMonths, createOpaqueToken, hashToken, splitMoney } from "../lib/security";
 import { toDeviceView } from "../lib/deviceViews";
@@ -76,6 +77,28 @@ router.get("/devices/:deviceId/offline-pin", async (req, res): Promise<void> => 
 
 function toCalendarDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}
+
+function scheduleAmounts(
+  principal: number,
+  count: number,
+  monthlyAmount?: number,
+): number[] | null {
+  if (monthlyAmount === undefined) return splitMoney(principal, count);
+  const totalCents = Math.round(principal * 100);
+  const regularCents = Math.round(monthlyAmount * 100);
+  if (
+    regularCents <= 0 ||
+    (count === 1 && regularCents !== totalCents) ||
+    (count > 1 && regularCents * (count - 1) >= totalCents)
+  ) {
+    return null;
+  }
+  return Array.from({ length: count }, (_, index) =>
+    index === count - 1
+      ? (totalCents - regularCents * (count - 1)) / 100
+      : regularCents / 100,
+  );
 }
 
 function getEndpoint(req: Request): string {
@@ -192,6 +215,18 @@ router.post("/devices", async (req, res): Promise<void> => {
   }
   const firstDueDate = toCalendarDate(body.data.firstDueDate);
   const startDate = toCalendarDate(body.data.startDate);
+  const amounts = scheduleAmounts(
+    body.data.principal,
+    body.data.installmentCount,
+    body.data.monthlyAmount,
+  );
+  if (!amounts) {
+    res.status(400).json({
+      error:
+        "The monthly amount must leave a positive final installment and match the total when there is only one installment.",
+    });
+    return;
+  }
   const token = createOpaqueToken();
   const enrollmentExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
@@ -217,7 +252,6 @@ router.post("/devices", async (req, res): Promise<void> => {
         })
         .returning();
 
-      const amounts = splitMoney(body.data.principal, body.data.installmentCount);
       await tx.insert(installmentsTable).values(
         amounts.map((amount, index) => ({
           deviceId: created.id,
@@ -400,6 +434,10 @@ router.patch("/devices/:deviceId", async (req, res): Promise<void> => {
   }
   if (
     !body.data.nextDueDate &&
+    !body.data.startDate &&
+    body.data.principal === undefined &&
+    body.data.monthlyAmount === undefined &&
+    body.data.installmentCount === undefined &&
     body.data.graceDays === undefined &&
     body.data.profitPercent === undefined &&
     body.data.planNotes === undefined
@@ -409,62 +447,159 @@ router.patch("/devices/:deviceId", async (req, res): Promise<void> => {
     });
     return;
   }
-  const [current] = await db
-    .select()
-    .from(devicesTable)
-    .where(eq(devicesTable.id, params.data.deviceId))
-    .limit(1);
-  if (!current) {
-    res.status(404).json({ error: "Device not found." });
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM devices WHERE id = ${params.data.deviceId} FOR UPDATE`,
+    );
+    const [current] = await tx
+      .select()
+      .from(devicesTable)
+      .where(eq(devicesTable.id, params.data.deviceId))
+      .limit(1);
+    if (!current) return { error: "Device not found." as const };
+
+    await tx.execute(
+      sql`SELECT id FROM installments WHERE device_id = ${current.id} FOR UPDATE`,
+    );
+    const schedule = await tx
+      .select()
+      .from(installmentsTable)
+      .where(eq(installmentsTable.deviceId, current.id))
+      .orderBy(asc(installmentsTable.installmentNumber));
+    const [paymentHistory] = await tx
+      .select({ id: paymentsTable.id })
+      .from(paymentsTable)
+      .innerJoin(
+        installmentsTable,
+        eq(paymentsTable.installmentId, installmentsTable.id),
+      )
+      .where(eq(installmentsTable.deviceId, current.id))
+      .limit(1);
+    const hasPaymentHistory =
+      Boolean(paymentHistory) ||
+      schedule.some((installment) => installment.paidAmount > 0);
+    const startDate = body.data.startDate
+      ? toCalendarDate(body.data.startDate)
+      : current.startDate;
+    const principal = body.data.principal ?? current.principal;
+    const installmentCount =
+      body.data.installmentCount ?? current.installmentCount;
+    const principalChanged =
+      Math.round(principal * 100) !==
+      Math.round(Number(current.principal) * 100);
+    const installmentCountChanged =
+      installmentCount !== current.installmentCount;
+    const monthlyAmountChanged =
+      body.data.monthlyAmount !== undefined &&
+      (schedule[0] === undefined ||
+        Math.round(body.data.monthlyAmount * 100) !==
+          Math.round(Number(schedule[0].amount) * 100));
+    const startDateChanged = startDate !== current.startDate;
+    const rebuildSchedule =
+      principalChanged || installmentCountChanged || monthlyAmountChanged;
+    const changesPlanTerms =
+      rebuildSchedule || startDateChanged;
+
+    if (changesPlanTerms && hasPaymentHistory) {
+      return {
+        error:
+          "Plan start, amount, and installment terms cannot be changed after a payment has been recorded.",
+      } as const;
+    }
+    if (
+      changesPlanTerms &&
+      ["Released", "Release Queued"].includes(current.status)
+    ) {
+      return {
+        error: "A released device plan cannot be changed.",
+      } as const;
+    }
+
+    const amounts = rebuildSchedule
+      ? scheduleAmounts(principal, installmentCount, body.data.monthlyAmount)
+      : null;
+    if (rebuildSchedule && !amounts) {
+      return {
+        error:
+          "The monthly amount must leave a positive final installment and match the total when there is only one installment.",
+      } as const;
+    }
+
+    const nextDueDate = body.data.nextDueDate
+      ? toCalendarDate(body.data.nextDueDate)
+      : current.nextDueDate;
+    const firstUnpaid = schedule.find(
+      (installment) =>
+        installment.paidAmount + 0.005 < installment.amount,
+    );
+    const nextDueDateChanged = Boolean(
+      body.data.nextDueDate &&
+        (!firstUnpaid || nextDueDate !== firstUnpaid.dueDate),
+    );
+    if (rebuildSchedule) {
+      await tx
+        .delete(installmentsTable)
+        .where(eq(installmentsTable.deviceId, current.id));
+      await tx.insert(installmentsTable).values(
+        (amounts ?? []).map((amount, index) => ({
+          deviceId: current.id,
+          installmentNumber: index + 1,
+          dueDate: addMonths(nextDueDate, index),
+          amount,
+        })),
+      );
+    } else if (nextDueDateChanged) {
+      const unpaid = schedule.filter(
+        (installment) =>
+          installment.paidAmount + 0.005 < installment.amount,
+      );
+      for (const [index, installment] of unpaid.entries()) {
+        await tx
+          .update(installmentsTable)
+          .set({ dueDate: addMonths(nextDueDate, index) })
+          .where(eq(installmentsTable.id, installment.id));
+      }
+    }
+
+    const [updated] = await tx
+      .update(devicesTable)
+      .set({
+        ...((nextDueDateChanged || rebuildSchedule)
+          ? { nextDueDate }
+          : {}),
+        ...(body.data.startDate ? { startDate } : {}),
+        ...(body.data.principal !== undefined ? { principal } : {}),
+        ...(body.data.installmentCount !== undefined
+          ? { installmentCount }
+          : {}),
+        ...(body.data.graceDays !== undefined
+          ? { graceDays: body.data.graceDays }
+          : {}),
+        ...(body.data.profitPercent !== undefined
+          ? { profitPercent: body.data.profitPercent }
+          : {}),
+        ...(body.data.planNotes !== undefined
+          ? { planNotes: body.data.planNotes?.trim() || null }
+          : {}),
+      })
+      .where(eq(devicesTable.id, current.id))
+      .returning();
+
+    await tx.insert(activityTable).values({
+      eventType: "device.schedule_updated",
+      message: `Schedule updated for ${current.model}.`,
+      customerId: current.customerId,
+      deviceId: current.id,
+    });
+    return { updated };
+  });
+  if ("error" in outcome) {
+    res
+      .status(outcome.error === "Device not found." ? 404 : 409)
+      .json({ error: outcome.error });
     return;
   }
-  const [updated] = await db
-    .transaction(async (tx) => {
-      if (body.data.nextDueDate) {
-        const [nextUnpaid] = await tx
-          .select()
-          .from(installmentsTable)
-          .where(
-            and(
-              eq(installmentsTable.deviceId, current.id),
-              sql`${installmentsTable.paidAmount} < ${installmentsTable.amount}`,
-            ),
-          )
-          .orderBy(asc(installmentsTable.installmentNumber))
-          .limit(1);
-        if (nextUnpaid) {
-          await tx
-            .update(installmentsTable)
-            .set({ dueDate: toCalendarDate(body.data.nextDueDate) })
-            .where(eq(installmentsTable.id, nextUnpaid.id));
-        }
-      }
-      return tx
-        .update(devicesTable)
-        .set({
-          ...(body.data.nextDueDate
-            ? { nextDueDate: toCalendarDate(body.data.nextDueDate) }
-            : {}),
-          ...(body.data.graceDays !== undefined
-            ? { graceDays: body.data.graceDays }
-            : {}),
-          ...(body.data.profitPercent !== undefined
-            ? { profitPercent: body.data.profitPercent }
-            : {}),
-          ...(body.data.planNotes !== undefined
-            ? { planNotes: body.data.planNotes?.trim() || null }
-            : {}),
-        })
-        .where(eq(devicesTable.id, current.id))
-        .returning();
-    });
-  await db.insert(activityTable).values({
-    eventType: "device.schedule_updated",
-    message: `Schedule updated for ${current.model}.`,
-    customerId: current.customerId,
-    deviceId: current.id,
-  });
-  const view = await getDeviceView(updated.id);
+  const view = await getDeviceView(outcome.updated.id);
   if (!view) {
     res.status(500).json({ error: "Updated device could not be loaded." });
     return;

@@ -734,11 +734,12 @@ components:
         notes: { type: ["string", "null"], maxLength: 2000 }
     PaymentRecord:
       type: object
-      required: [id, installmentId, deviceId, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
+      required: [id, installmentId, deviceId, installmentNumber, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
       properties:
         id: { type: string, format: uuid }
         installmentId: { type: string, format: uuid }
         deviceId: { type: string, format: uuid }
+        installmentNumber: { type: integer, minimum: 1 }
         customerName: { type: string }
         customerPhone: { type: string }
         model: { type: string }
@@ -756,9 +757,10 @@ components:
       required: [amount, method, reference, notes]
       properties:
         amount: { type: number, exclusiveMinimum: 0 }
-        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, Other] }
+        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, JazzCash, Easypaisa, Card, Other] }
         reference: { type: ["string", "null"], maxLength: 120 }
         notes: { type: string, maxLength: 1000 }
+        paidAt: { type: string, format: date }
     ReportSummary:
       type: object
       required: [collectedAmount, transactionCount, activeCustomerCount, outstandingAmount, overdueAmount, pendingValue, portfolioPurchaseCost, portfolioReceivedAmount, portfolioMarketBalance, portfolioExpectedProfit, portfolioRealizedProfit, missingMarkupCount, portfolioPlans, periodFrom, periodTo]
@@ -914,6 +916,7 @@ components:
         imei: { type: string, minLength: 8, maxLength: 32 }
         serialNumber: { type: ["string", "null"], maxLength: 80 }
         principal: { type: number, exclusiveMinimum: 0 }
+        monthlyAmount: { type: number, exclusiveMinimum: 0 }
         profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
         planNotes: { type: ["string", "null"], maxLength: 2000 }
         installmentCount: { type: integer, minimum: 1, maximum: 60 }
@@ -945,6 +948,10 @@ components:
       type: object
       properties:
         nextDueDate: { type: string, format: date }
+        startDate: { type: string, format: date }
+        principal: { type: number, exclusiveMinimum: 0 }
+        monthlyAmount: { type: number, exclusiveMinimum: 0 }
+        installmentCount: { type: integer, minimum: 1, maximum: 60 }
         graceDays: { type: integer, minimum: 0, maximum: 30 }
         profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
         planNotes: { type: ["string", "null"], maxLength: 2000 }
@@ -967,9 +974,10 @@ components:
       required: [amount, method]
       properties:
         amount: { type: number, exclusiveMinimum: 0 }
-        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, Other] }
+        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, JazzCash, Easypaisa, Card, Other] }
         reference: { type: ["string", "null"], maxLength: 120 }
         notes: { type: string, maxLength: 1000 }
+        paidAt: { type: string, format: date }
     PaymentResult:
       type: object
       required: [installment, recordedAmount, unlockQueued, releaseQueued, fullyPaid]

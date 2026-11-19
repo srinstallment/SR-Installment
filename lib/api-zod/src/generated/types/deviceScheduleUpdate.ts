@@ -8,6 +8,16 @@
 
 export interface DeviceScheduleUpdate {
   nextDueDate?: Date;
+  startDate?: Date;
+  /** @exclusiveMinimum 0 */
+  principal?: number;
+  /** @exclusiveMinimum 0 */
+  monthlyAmount?: number;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  installmentCount?: number;
   /**
      * @minimum 0
      * @maximum 30

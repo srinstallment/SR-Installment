@@ -138,6 +138,8 @@ export interface PaymentRecord {
   id: string;
   installmentId: string;
   deviceId: string;
+  /** @minimum 1 */
+  installmentNumber: number;
   customerName: string;
   customerPhone: string;
   model: string;
@@ -161,6 +163,9 @@ export const PaymentUpdateMethod = {
   Cash: 'Cash',
   Bank_Transfer: 'Bank Transfer',
   Mobile_Wallet: 'Mobile Wallet',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
   Other: 'Other',
 } as const;
 
@@ -175,6 +180,7 @@ export interface PaymentUpdate {
   reference: string | null;
   /** @maxLength 1000 */
   notes: string;
+  paidAt?: string;
 }
 
 export interface PortfolioPlanFinancial {
@@ -553,6 +559,8 @@ export interface DeviceInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /** @exclusiveMinimum 0 */
+  monthlyAmount?: number;
   /**
      * @minimum 0
      * @maximum 1000
@@ -619,6 +627,16 @@ export interface DeviceActionResult {
 
 export interface DeviceScheduleUpdate {
   nextDueDate?: string;
+  startDate?: string;
+  /** @exclusiveMinimum 0 */
+  principal?: number;
+  /** @exclusiveMinimum 0 */
+  monthlyAmount?: number;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  installmentCount?: number;
   /**
      * @minimum 0
      * @maximum 30
@@ -667,6 +685,9 @@ export const PaymentInputMethod = {
   Cash: 'Cash',
   Bank_Transfer: 'Bank Transfer',
   Mobile_Wallet: 'Mobile Wallet',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
   Other: 'Other',
 } as const;
 
@@ -681,6 +702,7 @@ export interface PaymentInput {
   reference?: string | null;
   /** @maxLength 1000 */
   notes?: string;
+  paidAt?: string;
 }
 
 export interface PaymentResult {

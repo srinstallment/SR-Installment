@@ -13,5 +13,8 @@ export const PaymentInputMethod = {
   Cash: 'Cash',
   Bank_Transfer: 'Bank Transfer',
   Mobile_Wallet: 'Mobile Wallet',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
   Other: 'Other',
 } as const;

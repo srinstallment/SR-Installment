@@ -260,6 +260,8 @@ export const createDeviceBodySerialNumberMax = 80;
 
 export const createDeviceBodyPrincipalExclusiveMin = 0;
 
+export const createDeviceBodyMonthlyAmountExclusiveMin = 0;
+
 export const createDeviceBodyProfitPercentMin = 0;
 export const createDeviceBodyProfitPercentMax = 1000;
 
@@ -278,6 +280,7 @@ export const CreateDeviceBody = zod.object({
   "imei": zod.string().min(createDeviceBodyImeiMin).max(createDeviceBodyImeiMax),
   "serialNumber": zod.string().max(createDeviceBodySerialNumberMax).nullish(),
   "principal": zod.number().gt(createDeviceBodyPrincipalExclusiveMin),
+  "monthlyAmount": zod.number().gt(createDeviceBodyMonthlyAmountExclusiveMin).optional(),
   "profitPercent": zod.number().min(createDeviceBodyProfitPercentMin).max(createDeviceBodyProfitPercentMax).nullish(),
   "planNotes": zod.string().max(createDeviceBodyPlanNotesMax).nullish(),
   "installmentCount": zod.number().int().min(1).max(createDeviceBodyInstallmentCountMax),
@@ -441,6 +444,12 @@ export const UpdateDeviceScheduleParams = zod.object({
   "deviceId": zod.coerce.string().uuid()
 })
 
+export const updateDeviceScheduleBodyPrincipalExclusiveMin = 0;
+
+export const updateDeviceScheduleBodyMonthlyAmountExclusiveMin = 0;
+
+export const updateDeviceScheduleBodyInstallmentCountMax = 60;
+
 export const updateDeviceScheduleBodyGraceDaysMin = 0;
 export const updateDeviceScheduleBodyGraceDaysMax = 30;
 
@@ -453,6 +462,10 @@ export const updateDeviceScheduleBodyPlanNotesMax = 2000;
 
 export const UpdateDeviceScheduleBody = zod.object({
   "nextDueDate": zod.coerce.date().optional(),
+  "startDate": zod.coerce.date().optional(),
+  "principal": zod.number().gt(updateDeviceScheduleBodyPrincipalExclusiveMin).optional(),
+  "monthlyAmount": zod.number().gt(updateDeviceScheduleBodyMonthlyAmountExclusiveMin).optional(),
+  "installmentCount": zod.number().int().min(1).max(updateDeviceScheduleBodyInstallmentCountMax).optional(),
   "graceDays": zod.number().int().min(updateDeviceScheduleBodyGraceDaysMin).max(updateDeviceScheduleBodyGraceDaysMax).optional(),
   "profitPercent": zod.number().min(updateDeviceScheduleBodyProfitPercentMin).max(updateDeviceScheduleBodyProfitPercentMax).nullish(),
   "planNotes": zod.string().max(updateDeviceScheduleBodyPlanNotesMax).nullish()
@@ -524,9 +537,10 @@ export const recordPaymentBodyNotesMax = 1000;
 
 export const RecordPaymentBody = zod.object({
   "amount": zod.number().gt(recordPaymentBodyAmountExclusiveMin),
-  "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other']),
+  "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'JazzCash', 'Easypaisa', 'Card', 'Other']),
   "reference": zod.string().max(recordPaymentBodyReferenceMax).nullish(),
-  "notes": zod.string().max(recordPaymentBodyNotesMax).optional()
+  "notes": zod.string().max(recordPaymentBodyNotesMax).optional(),
+  "paidAt": zod.coerce.date().optional()
 })
 
 export const RecordPaymentResponse = zod.object({
@@ -566,10 +580,14 @@ export const ListPaymentsQueryParams = zod.object({
   "status": zod.enum(['all', 'Active', 'Voided']).optional()
 })
 
+
+
+
 export const ListPaymentsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "installmentId": zod.string().uuid(),
   "deviceId": zod.string().uuid(),
+  "installmentNumber": zod.number().int().min(1),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "model": zod.string(),
@@ -603,15 +621,20 @@ export const updatePaymentBodyNotesMax = 1000;
 
 export const UpdatePaymentBody = zod.object({
   "amount": zod.number().gt(updatePaymentBodyAmountExclusiveMin),
-  "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other']),
+  "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'JazzCash', 'Easypaisa', 'Card', 'Other']),
   "reference": zod.string().max(updatePaymentBodyReferenceMax).nullable(),
-  "notes": zod.string().max(updatePaymentBodyNotesMax)
+  "notes": zod.string().max(updatePaymentBodyNotesMax),
+  "paidAt": zod.coerce.date().optional()
 })
+
+
+
 
 export const UpdatePaymentResponse = zod.object({
   "id": zod.string().uuid(),
   "installmentId": zod.string().uuid(),
   "deviceId": zod.string().uuid(),
+  "installmentNumber": zod.number().int().min(1),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "model": zod.string(),
