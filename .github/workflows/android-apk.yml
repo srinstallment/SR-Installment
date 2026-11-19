@@ -3,11 +3,11 @@ name: Build LockGuard APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - "android-lockguard-app/**"
-  pull_request:
-    paths:
-      - "android-lockguard-app/**"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
