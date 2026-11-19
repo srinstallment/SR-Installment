@@ -16,6 +16,7 @@ RUN pnpm --filter @workspace/api-server run build
 
 FROM node:24-slim AS runtime
 WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.26.1 --activate
 ENV NODE_ENV=production
 COPY --from=build /app /app
 EXPOSE 8080
