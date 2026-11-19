@@ -14,4 +14,6 @@ export interface AdminLoginInput {
      * @maxLength 1024
      */
   password: string;
+  /** @pattern ^[0-9]{6}$ */
+  otpCode?: string;
 }

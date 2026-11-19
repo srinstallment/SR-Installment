@@ -6,6 +6,7 @@ import {
   UpdateWorkspaceSettingsResponse,
 } from "@workspace/api-zod";
 import { db, workspaceSettingsTable } from "@workspace/db";
+import { getEmailDeliveryStatus } from "../lib/emailDelivery";
 
 const router: IRouter = Router();
 const settingsId = 1;
@@ -37,6 +38,7 @@ const defaultSettings = {
   overdueAlerts: true,
   upcomingAlerts: true,
   manualReminders: true,
+  emailOtpEnabled: false,
 };
 
 router.get("/settings", async (_req, res): Promise<void> => {
@@ -57,6 +59,21 @@ router.patch("/settings", async (req, res): Promise<void> => {
   if (!body.success) {
     res.status(400).json({ error: body.error.message });
     return;
+  }
+  if (body.data.emailOtpEnabled) {
+    const [existing] = await db
+      .select({ settings: workspaceSettingsTable.settings })
+      .from(workspaceSettingsTable)
+      .where(eq(workspaceSettingsTable.id, settingsId))
+      .limit(1);
+    const wasEnabled = existing?.settings.emailOtpEnabled === true;
+    if (!wasEnabled && !getEmailDeliveryStatus().configured) {
+      res.status(503).json({
+        error:
+          "Email OTP requires RESEND_API_KEY and a verified RESEND_FROM_EMAIL.",
+      });
+      return;
+    }
   }
   const normalized = {
     ...body.data,

@@ -13,6 +13,18 @@ export type TemplateDefinition = {
 
 export const emailTemplates: TemplateDefinition[] = [
   {
+    key: "admin_login_otp",
+    audience: "Admin",
+    event: "Administrator sign-in verification",
+    subject: "Your InstaShop sign-in code",
+    preheader: "A one-time code is required to finish signing in.",
+    headline: "Confirm your sign-in",
+    paragraphs: [
+      "Use this one-time code to finish signing in to your InstaShop administrator account: {{otp_code}}.",
+      "This code expires in 10 minutes. If you did not try to sign in, you can ignore this email.",
+    ],
+  },
+  {
     key: "customer_payment_received",
     audience: "Customer",
     event: "Payment received",

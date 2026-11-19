@@ -7,8 +7,8 @@ import './app.css';
 import {
   Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown,
   CircleAlert, Clock3, CreditCard, LayoutDashboard, LockKeyhole,
-  Download, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
-  Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined,
+  Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
+  Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
@@ -26,7 +26,7 @@ import {
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
   useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
-import type { AdminSession, Customer, Device, Installment, OfflineUnlockPin, PaymentRecord, Reminder, ShopPaymentDetails } from '@workspace/api-client-react';
+import type { Customer, Device, Installment, OfflineUnlockPin, PaymentRecord, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -49,6 +49,7 @@ const navItems: NavItem[] = [
   { href: '/reports', label: 'Reports', icon: ChartNoAxesCombined },
   { href: '/reminders', label: 'Reminders', icon: Bell },
   { href: '/settings', label: 'Settings', icon: Settings2 },
+  { href: '/profile', label: 'Profile', icon: UserRound },
 ];
 const money = (value: number) => {
   const currency = document.documentElement.dataset.currency || 'PKR';
@@ -156,6 +157,7 @@ function Shell({ children }: { children: ReactNode }) {
   const settings = useGetWorkspaceSettings();
   const logout = useAdminLogout();
   const [signOutError, setSignOutError] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const current = navItems.find((item) => path === item.href) ?? navItems[0];
   useEffect(() => {
     if (!settings.data) return;
@@ -167,7 +169,7 @@ function Shell({ children }: { children: ReactNode }) {
   const signOut = () => {
     setSignOutError(false);
     logout.mutate(undefined, {
-      onSuccess: () => { queryClient.clear(); setLocation('/sign-in'); },
+      onSuccess: () => { setSignOutOpen(false); queryClient.clear(); setLocation('/sign-in'); },
       onError: () => setSignOutError(true),
     });
   };
@@ -179,7 +181,8 @@ function Shell({ children }: { children: ReactNode }) {
       <nav aria-label="Main navigation">{navItems.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMobileNav(false)} className={`nav-link ${path === href ? 'nav-active' : ''}`} data-testid={`nav-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></Link>)}</nav>
       <div className="sidebar-bottom">
         <div className="sidebar-note"><ShieldCheck size={17} /><span>Device actions are confirmed by the enrolled agent.</span></div>
-        <div className="profile-row"><div className="profile-avatar">{(session.data?.email?.[0] || 'A').toUpperCase()}</div><div className="profile-copy"><strong>{session.data?.email?.split('@')[0] || 'Administrator'}</strong><span>{signOutError ? 'Sign out failed · try again' : 'Shop administrator'}</span></div><button className="icon-button profile-logout" aria-label="Sign out" onClick={signOut} disabled={logout.isPending} data-testid="button-sign-out"><LogOut size={17} /></button></div>
+         <div className="profile-row"><div className="profile-avatar">{(session.data?.email?.[0] || 'A').toUpperCase()}</div><div className="profile-copy"><strong>{session.data?.email?.split('@')[0] || 'Administrator'}</strong><span>Shop administrator</span></div></div>
+         <button type="button" className="sidebar-signout" onClick={() => { setSignOutError(false); setSignOutOpen(true); }} data-testid="button-sign-out"><LogOut size={16} /><span>Sign out</span></button>
       </div>
     </aside>
     <main className="main-column">
@@ -191,6 +194,10 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="content-wrap">{children}</div>
       <footer className="app-footer"><span>InstaShop Business Suite</span><span>Private shop workspace · no public sign-up</span></footer>
     </main>
+    {signOutOpen && <Dialog title="Sign out of InstaShop?" description="Your current administrator session will end. Your customer, payment, and device records will remain unchanged." onClose={() => setSignOutOpen(false)} testId="dialog-sign-out">
+      {signOutError && <p className="profile-form-message error" role="alert" data-testid="status-sign-out-error">Sign out could not be completed. Check your connection and try again.</p>}
+      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setSignOutOpen(false)} data-testid="button-cancel-sign-out">Stay signed in</Button><Button type="button" variant="danger" onClick={signOut} disabled={logout.isPending} data-testid="button-confirm-sign-out">{logout.isPending ? 'Signing out…' : 'Sign out'}</Button></div>
+    </Dialog>}
   </div>;
 }
 
@@ -201,31 +208,71 @@ function SignInPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [signinMessage, setSigninMessage] = useState('');
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    login.mutate({ data: { email: email.trim(), password } }, {
-      onSuccess: async () => {
+    setSigninMessage('');
+    login.mutate({ data: { email: email.trim(), password, ...(otpStep && otpCode ? { otpCode } : {}) } }, {
+      onSuccess: async (result) => {
+        if (result.otpRequired && !result.authenticated) {
+          setOtpStep(true);
+          setOtpCode('');
+          setError('');
+          setSigninMessage(result.message || 'A one-time code was sent to your administrator email.');
+          return;
+        }
+        if (!result.authenticated) {
+          setError('Sign in could not be completed. Try again.');
+          return;
+        }
         await queryClient.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() });
         setPassword('');
+        setOtpCode('');
+        setOtpStep(false);
+        setSigninMessage('');
         setLocation('/dashboard');
       },
       onError: () => setError('Sign in failed. Check your details and try again.'),
+    });
+  };
+  const resendOtp = () => {
+    setError('');
+    setSigninMessage('');
+    login.mutate({ data: { email: email.trim(), password } }, {
+      onSuccess: (result) => {
+        if (result.otpRequired) setSigninMessage('A new verification code was sent to your administrator email.');
+        else if (result.authenticated) {
+          void queryClient.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() });
+          setOtpStep(false);
+          setLocation('/dashboard');
+        }
+      },
+      onError: () => setError('A new code could not be sent. Check your email configuration and try again.'),
     });
   };
   if (session.data?.authenticated) return <Redirect to="/dashboard" />;
   return <div className="sign-in-page">
     <div className="signin-aside"><Link className="brand brand-dark" href="/" data-testid="link-signin-brand"><img src={`${basePath}/logo.svg`} alt="" /><span>InstaShop<span>Business Suite</span></span></Link><div className="signin-aside-copy"><div className="eyebrow">SHOP ADMINISTRATION</div><h1>Good finance starts with a clear picture.</h1><p>Your customer records and device schedules, protected in one private workspace.</p><div className="signin-assurance"><ShieldCheck size={19} /><span>Authorized shop administrators only</span></div></div><span className="signin-aside-foot">INSTASHOP BUSINESS SUITE · PRIVATE ACCESS</span></div>
     <div className="signin-form-wrap"><section className="admin-signin-card" aria-labelledby="admin-signin-title">
-      <div className="eyebrow">ADMINISTRATOR ACCESS</div><h2 id="admin-signin-title">Sign in to your workspace</h2><p>Enter the administrator email and password configured for this shop.</p>
+      <div className="eyebrow">ADMINISTRATOR ACCESS</div><h2 id="admin-signin-title">Welcome back</h2><p>Sign in to your private InstaShop workspace.</p>
       <form className="admin-signin-form" onSubmit={submit}>
-        <Field label="Email address"><input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@example.com" data-testid="input-admin-email" /></Field>
-        <Field label="Password"><input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} data-testid="input-admin-password" /></Field>
+        <Field label="Email address"><input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Administrator email" disabled={otpStep} data-testid="input-admin-email" /></Field>
+        <Field label="Password"><div className="password-input-wrap"><input required type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password" disabled={otpStep} data-testid="input-admin-password" /><button type="button" className="password-visibility" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} data-testid="button-toggle-password">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></Field>
+        {otpStep && <Field label="Email verification code" hint="The code expires after 10 minutes."><input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" data-testid="input-admin-otp" /></Field>}
+        {signinMessage && <p className="admin-signin-message" role="status" data-testid="status-admin-signin-message">{signinMessage}</p>}
         {error && <p className="admin-signin-error" role="alert" data-testid="status-admin-signin-error">{error}</p>}
-        <Button type="submit" disabled={login.isPending || !email.trim() || !password} className="admin-signin-submit" data-testid="button-admin-signin">{login.isPending ? 'Signing in…' : 'Sign in'}</Button>
+        <Button type="submit" disabled={login.isPending || !email.trim() || !password || (otpStep && otpCode.length !== 6)} className="admin-signin-submit" data-testid="button-admin-signin">{login.isPending ? 'Signing in…' : otpStep ? 'Verify and sign in' : 'Sign in'}</Button>
+        {otpStep && <div className="signin-otp-actions"><button type="button" className="signin-text-button" onClick={resendOtp} disabled={login.isPending}>Send a new code</button><button type="button" className="signin-text-button" onClick={() => { setOtpStep(false); setOtpCode(''); setError(''); setSigninMessage(''); }}>Use different credentials</button></div>}
       </form>
+      {!otpStep && <div className="signin-recovery"><button type="button" className="signin-text-button" onClick={() => setRecoveryOpen(true)}>Forgot password?</button></div>}
       <div className="admin-signin-note"><ShieldCheck size={15} />Private administrator access · no public registration</div>
     </section></div>
+    {recoveryOpen && <Dialog title="Reset administrator password" description="Your sign-in credentials are protected in Railway variables." onClose={() => setRecoveryOpen(false)} testId="dialog-password-recovery"><p className="profile-help">Update the ADMIN_LOGIN_PASSWORD variable for the InstaShop service in Railway, then sign in with the new value. Login credentials are not stored or changed in this page.</p><div className="dialog-actions"><Button type="button" onClick={() => setRecoveryOpen(false)} data-testid="button-close-password-recovery">Back to sign in</Button></div></Dialog>}
   </div>;
 }
 function HomeRedirect() {
@@ -605,6 +652,112 @@ function RemindersPage() {
   </div>;
 }
 
+function ProfilePage() {
+  const session = useAdminSession();
+  const workspace = useGetWorkspaceSettings();
+  const emailStatus = useGetNotificationStatus();
+  const qc = useQueryClient();
+  const saveSettings = useUpdateWorkspaceSettings();
+  const [form, setForm] = useState<WorkspaceSettings | null>(null);
+  const [notice, setNotice] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  useEffect(() => {
+    if (workspace.data) setForm(workspace.data);
+  }, [workspace.data]);
+
+  const persist = (next: WorkspaceSettings, successMessage: string) => {
+    setNotice(null);
+    saveSettings.mutate({ data: next }, {
+      onSuccess: async (saved) => {
+        setForm(saved);
+        setNotice({ message: successMessage, type: 'success' });
+        await qc.invalidateQueries({ queryKey: getGetWorkspaceSettingsQueryKey() });
+      },
+      onError: () => setNotice({ message: 'Your profile could not be saved. Check the connection and try again.', type: 'error' }),
+    });
+  };
+  const saveProfile = (event: FormEvent) => {
+    event.preventDefault();
+    if (!form) return;
+    persist({
+      ...form,
+      ownerName: form.ownerName.trim(),
+      businessName: form.businessName.trim(),
+      phone: form.phone.trim(),
+    }, 'Profile details saved.');
+  };
+  const toggleOtp = () => {
+    if (!form) return;
+    const enabled = !form.emailOtpEnabled;
+    if (enabled && !emailStatus.data?.configured) {
+      setNotice({ message: 'Configure RESEND_API_KEY and a verified RESEND_FROM_EMAIL in Railway before enabling sign-in codes.', type: 'error' });
+      return;
+    }
+    persist({ ...form, emailOtpEnabled: enabled }, enabled ? 'Email verification is now required for new sign-ins.' : 'Email verification has been turned off.');
+  };
+  const retry = () => {
+    void workspace.refetch();
+    void emailStatus.refetch();
+  };
+  const initials = (form?.ownerName || session.data?.email || 'A').trim().charAt(0).toUpperCase();
+  if (workspace.isLoading || session.isLoading || emailStatus.isLoading) return <LoadingPanel />;
+  if (workspace.isError || session.isError || !form) return <QueryMessage error retry={retry} />;
+  const emailConfigured = Boolean(emailStatus.data?.configured);
+
+  return <div className="enter">
+    <PageTitle eyebrow="ACCOUNT CENTER" title="Profile & security" detail="Manage the shop contact details and sign-in safeguards for this private workspace." />
+    {notice && <div className={`inline-notice profile-notice ${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'} data-testid="status-profile-update">{notice.message}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss profile message"><X size={15} /></button></div>}
+    <div className="profile-layout">
+      <Panel className="profile-card profile-details-card">
+        <h2>Personal and business details</h2>
+        <p className="profile-help">These details are saved to your InstaShop workspace database.</p>
+        <div className="profile-identity">
+          <div className="profile-avatar">{initials}</div>
+          <div className="profile-identity-copy">
+            <strong>{form.ownerName || 'Shop administrator'}</strong>
+            <span>{session.data?.email || 'Administrator email unavailable'}</span>
+            <span className="profile-state"><i /> Private administrator</span>
+          </div>
+        </div>
+        <form className="form-stack profile-form" onSubmit={saveProfile}>
+          <div className="profile-form-grid">
+            <Field label="Full name"><input maxLength={120} value={form.ownerName} onChange={(event) => setForm({ ...form, ownerName: event.target.value })} placeholder="Your name" /></Field>
+            <Field label="Business name"><input maxLength={120} value={form.businessName} onChange={(event) => setForm({ ...form, businessName: event.target.value })} placeholder="Your shop name" /></Field>
+            <Field label="Business phone"><input type="tel" maxLength={60} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Add a phone number" /></Field>
+            <Field label="Account type"><input value="Shop administrator" disabled /></Field>
+          </div>
+          <Button type="submit" disabled={saveSettings.isPending} data-testid="button-save-profile">{saveSettings.isPending ? 'Saving…' : 'Save profile details'}</Button>
+        </form>
+      </Panel>
+      <div className="profile-side">
+        <Panel className="profile-card">
+          <div className="profile-card-heading"><span className="profile-card-icon"><Mail size={17} /></span><div><h2>Email & verification</h2><p className="profile-help">Your sign-in email is managed securely in Railway variables.</p></div></div>
+          <div className="profile-readonly"><span>Administrator email</span><strong>{session.data?.email || '—'}</strong></div>
+          <div className="profile-security-row">
+            <div><strong>Email OTP sign-in</strong><small>{form.emailOtpEnabled ? 'Enabled. A fresh one-time code is required at sign-in.' : 'Disabled. Sign-in uses your email and password.'}</small></div>
+            <button type="button" role="switch" aria-checked={form.emailOtpEnabled} aria-label="Enable email OTP sign-in" className={`profile-switch ${form.emailOtpEnabled ? 'is-on' : ''}`} onClick={toggleOtp} disabled={saveSettings.isPending || (!form.emailOtpEnabled && !emailConfigured)} data-testid="toggle-profile-email-otp"><span /></button>
+          </div>
+          <p className={`profile-provider-note ${emailConfigured ? 'ready' : ''}`} data-testid="profile-email-provider-status">{emailStatus.isError ? 'Email configuration could not be checked. Retry before enabling verification.' : emailStatus.data?.configured ? `Email delivery is configured${emailStatus.data.senderEmail ? ` from ${emailStatus.data.senderEmail}` : ''}.` : 'Email verification needs RESEND_API_KEY and a verified RESEND_FROM_EMAIL in Railway.'}</p>
+        </Panel>
+        <Panel className="profile-card">
+          <div className="profile-card-heading"><span className="profile-card-icon"><LockKeyhole size={17} /></span><div><h2>Sign-in credentials</h2><p className="profile-help">Credentials are not stored in this page.</p></div></div>
+          <div className="profile-credential"><Mail size={16} /><div><strong>Administrator email</strong><span>Managed by ADMIN_LOGIN_EMAIL in Railway.</span></div></div>
+          <div className="profile-credential"><KeyRound size={16} /><div><strong>Administrator password</strong><span>Managed by ADMIN_LOGIN_PASSWORD in Railway. The actual password is never shown here.</span></div></div>
+        </Panel>
+        <Panel className="profile-card">
+          <h2>Account details</h2>
+          <p className="profile-help">Workspace information and security status.</p>
+          <div className="profile-detail-list">
+            <div><span>Workspace</span><strong>{form.businessName || 'InstaShop Business Suite'}</strong></div>
+            <div><span>Account access</span><strong>Private administrator</strong></div>
+            <div><span>Profile storage</span><strong>Workspace database</strong></div>
+            <div><span>Email verification</span><strong>{form.emailOtpEnabled ? 'Required at sign-in' : 'Not enabled'}</strong></div>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  </div>;
+}
+
 function SettingsPage() {
   const status = useGetNotificationStatus();
   const qc = useQueryClient();
@@ -727,6 +880,7 @@ function Router() {
     <Route path="/reports"><ProtectedShell><ReportsPage /></ProtectedShell></Route>
     <Route path="/reminders"><ProtectedShell><RemindersPage /></ProtectedShell></Route>
     <Route path="/settings"><ProtectedShell><SettingsPage /></ProtectedShell></Route>
+    <Route path="/profile"><ProtectedShell><ProfilePage /></ProtectedShell></Route>
     <Route><Protected><div className="not-found"><h1>Page not found</h1><Link href="/dashboard" data-testid="link-not-found-dashboard">Return to overview</Link></div></Protected></Route>
   </Switch></ErrorBoundary>;
 }

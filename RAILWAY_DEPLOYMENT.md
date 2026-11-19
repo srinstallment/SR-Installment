@@ -38,7 +38,8 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
 | `SHOP_TIMEZONE` | Calendar timezone used to evaluate installment due dates; defaults to `Asia/Karachi` |
 
 Only the configured email/password pair can sign in. There is no Google login,
-public sign-up, or password-reset page. Changing from the previous Clerk login
+public sign-up, or in-app password reset; update `ADMIN_LOGIN_PASSWORD` in
+Railway when the password must change. Changing from the previous Clerk login
 means old Clerk accounts no longer work; set the three administrator/session
 variables before using the new login. Do not put the password or session secret
 in frontend variables or commit them to the repository.
@@ -51,6 +52,9 @@ Automatic email delivery is intentionally disabled until both values are configu
 - `RESEND_FROM_EMAIL` — an address on a domain verified in Resend
 
 Optional branding/contact values: `SHOP_NAME`, `SHOP_EMAIL`, and `SHOP_PHONE`.
+The administrator can enable email OTP in Profile after both Resend values are
+configured. Sign-in codes expire after 10 minutes and are stored only as
+keyed hashes until they are used or expire.
 Customer/admin message templates remain server-side for automatic payment,
 confirmed device-lock, new-device, overdue, and release notices. The admin
 console does not expose a template library, preview, or manual-send page.

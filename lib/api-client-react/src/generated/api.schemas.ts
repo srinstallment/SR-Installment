@@ -17,12 +17,16 @@ export interface AdminLoginInput {
      * @maxLength 1024
      */
   password: string;
+  /** @pattern ^[0-9]{6}$ */
+  otpCode?: string;
 }
 
 export interface AdminSession {
   authenticated: boolean;
   /** @nullable */
   email: string | null;
+  otpRequired?: boolean;
+  message?: string;
 }
 
 export type AdminLogoutPayloadStatus = typeof AdminLogoutPayloadStatus[keyof typeof AdminLogoutPayloadStatus];
@@ -362,6 +366,7 @@ export interface WorkspaceSettings {
   overdueAlerts: boolean;
   upcomingAlerts: boolean;
   manualReminders: boolean;
+  emailOtpEnabled: boolean;
 }
 
 export type WorkspaceSettingsInputCurrency = typeof WorkspaceSettingsInputCurrency[keyof typeof WorkspaceSettingsInputCurrency];
@@ -444,6 +449,7 @@ export interface WorkspaceSettingsInput {
   overdueAlerts: boolean;
   upcomingAlerts: boolean;
   manualReminders: boolean;
+  emailOtpEnabled: boolean;
 }
 
 export interface Device {

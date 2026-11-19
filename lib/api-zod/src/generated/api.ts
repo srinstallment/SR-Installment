@@ -24,16 +24,20 @@ export const adminLoginBodyEmailMax = 254;
 
 export const adminLoginBodyPasswordMax = 1024;
 
+export const adminLoginBodyOtpCodeRegExp = new RegExp('^[0-9]{6}$');
 
 
 export const AdminLoginBody = zod.object({
   "email": zod.string().email().max(adminLoginBodyEmailMax),
-  "password": zod.string().min(1).max(adminLoginBodyPasswordMax)
+  "password": zod.string().min(1).max(adminLoginBodyPasswordMax),
+  "otpCode": zod.string().regex(adminLoginBodyOtpCodeRegExp).optional()
 })
 
 export const AdminLoginResponse = zod.object({
   "authenticated": zod.boolean(),
-  "email": zod.string().email().nullable()
+  "email": zod.string().email().nullable(),
+  "otpRequired": zod.boolean().optional(),
+  "message": zod.string().optional()
 })
 
 
@@ -42,7 +46,9 @@ export const AdminLoginResponse = zod.object({
  */
 export const GetAdminSessionResponse = zod.object({
   "authenticated": zod.boolean(),
-  "email": zod.string().email().nullable()
+  "email": zod.string().email().nullable(),
+  "otpRequired": zod.boolean().optional(),
+  "message": zod.string().optional()
 })
 
 
@@ -734,7 +740,8 @@ export const GetWorkspaceSettingsResponse = zod.object({
   "showAddress": zod.boolean(),
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
-  "manualReminders": zod.boolean()
+  "manualReminders": zod.boolean(),
+  "emailOtpEnabled": zod.boolean()
 })
 
 
@@ -782,7 +789,8 @@ export const UpdateWorkspaceSettingsBody = zod.object({
   "showAddress": zod.boolean(),
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
-  "manualReminders": zod.boolean()
+  "manualReminders": zod.boolean(),
+  "emailOtpEnabled": zod.boolean()
 })
 
 export const UpdateWorkspaceSettingsResponse = zod.object({
@@ -804,7 +812,8 @@ export const UpdateWorkspaceSettingsResponse = zod.object({
   "showAddress": zod.boolean(),
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
-  "manualReminders": zod.boolean()
+  "manualReminders": zod.boolean(),
+  "emailOtpEnabled": zod.boolean()
 })
 
 

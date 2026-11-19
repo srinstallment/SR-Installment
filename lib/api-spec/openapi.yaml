@@ -663,12 +663,15 @@ components:
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 1, maxLength: 1024 }
+        otpCode: { type: string, pattern: "^[0-9]{6}$" }
     AdminSession:
       type: object
       required: [authenticated, email]
       properties:
         authenticated: { type: boolean }
         email: { type: ["string", "null"], format: email }
+        otpRequired: { type: boolean }
+        message: { type: string }
     AdminLogoutPayload:
       type: object
       required: [status]
@@ -798,7 +801,7 @@ components:
         notes: { type: string, maxLength: 2000 }
     WorkspaceSettings:
       type: object
-      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders]
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled]
       properties:
         businessName: { type: string }
         ownerName: { type: string }
@@ -819,9 +822,10 @@ components:
         overdueAlerts: { type: boolean }
         upcomingAlerts: { type: boolean }
         manualReminders: { type: boolean }
+        emailOtpEnabled: { type: boolean }
     WorkspaceSettingsInput:
       type: object
-      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders]
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled]
       properties:
         businessName: { type: string, maxLength: 120 }
         ownerName: { type: string, maxLength: 120 }
@@ -842,6 +846,7 @@ components:
         overdueAlerts: { type: boolean }
         upcomingAlerts: { type: boolean }
         manualReminders: { type: boolean }
+        emailOtpEnabled: { type: boolean }
     Device:
       type: object
       required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]

@@ -10,4 +10,6 @@ export interface AdminSession {
   authenticated: boolean;
   /** @nullable */
   email: string | null;
+  otpRequired?: boolean;
+  message?: string;
 }

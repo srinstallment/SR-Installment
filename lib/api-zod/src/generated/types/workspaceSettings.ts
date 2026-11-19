@@ -31,4 +31,5 @@ export interface WorkspaceSettings {
   overdueAlerts: boolean;
   upcomingAlerts: boolean;
   manualReminders: boolean;
+  emailOtpEnabled: boolean;
 }
