@@ -7,7 +7,11 @@ import dashboardRouter from "./dashboard";
 import devicesRouter from "./devices";
 import emailRouter from "./email";
 import installmentsRouter from "./installments";
+import paymentsRouter from "./payments";
+import remindersRouter from "./reminders";
+import reportsRouter from "./reports";
 import shopPaymentDetailsRouter from "./shopPaymentDetails";
+import workspaceSettingsRouter from "./workspaceSettings";
 import { requireAdmin } from "../middlewares/requireAdmin";
 
 const router: IRouter = Router();
@@ -22,6 +26,10 @@ router.use(dashboardRouter);
 router.use(customersRouter);
 router.use(devicesRouter);
 router.use(installmentsRouter);
+router.use(paymentsRouter);
+router.use(remindersRouter);
+router.use(reportsRouter);
+router.use(workspaceSettingsRouter);
 router.use(emailRouter);
 router.use(shopPaymentDetailsRouter);
 

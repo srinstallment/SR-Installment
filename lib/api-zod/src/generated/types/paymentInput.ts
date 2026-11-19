@@ -16,4 +16,6 @@ export interface PaymentInput {
      * @nullable
      */
   reference?: string | null;
+  /** @maxLength 1000 */
+  notes?: string;
 }

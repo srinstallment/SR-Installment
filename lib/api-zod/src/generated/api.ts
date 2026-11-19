@@ -126,6 +126,46 @@ export const CreateCustomerResponse = zod.object({
 
 
 /**
+ * @summary Update customer contact details
+ */
+export const UpdateCustomerParams = zod.object({
+  "customerId": zod.coerce.string().uuid()
+})
+
+export const updateCustomerBodyNameMin = 2;
+export const updateCustomerBodyNameMax = 120;
+
+export const updateCustomerBodyPhoneMin = 5;
+export const updateCustomerBodyPhoneMax = 40;
+
+
+
+export const UpdateCustomerBody = zod.object({
+  "name": zod.string().min(updateCustomerBodyNameMin).max(updateCustomerBodyNameMax),
+  "phone": zod.string().min(updateCustomerBodyPhoneMin).max(updateCustomerBodyPhoneMax),
+  "email": zod.string().email().nullish()
+})
+
+export const UpdateCustomerResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a customer without linked finance records
+ */
+export const DeleteCustomerParams = zod.object({
+  "customerId": zod.coerce.string().uuid()
+})
+
+export const DeleteCustomerResponse = zod.void()
+
+
+/**
  * @summary List financed devices
  */
 export const listDevicesQuerySearchMax = 120;
@@ -409,12 +449,15 @@ export const recordPaymentBodyAmountExclusiveMin = 0;
 
 export const recordPaymentBodyReferenceMax = 120;
 
+export const recordPaymentBodyNotesMax = 1000;
+
 
 
 export const RecordPaymentBody = zod.object({
   "amount": zod.number().gt(recordPaymentBodyAmountExclusiveMin),
   "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other']),
-  "reference": zod.string().max(recordPaymentBodyReferenceMax).nullish()
+  "reference": zod.string().max(recordPaymentBodyReferenceMax).nullish(),
+  "notes": zod.string().max(recordPaymentBodyNotesMax).optional()
 })
 
 export const RecordPaymentResponse = zod.object({
@@ -434,6 +477,334 @@ export const RecordPaymentResponse = zod.object({
   "unlockQueued": zod.boolean(),
   "releaseQueued": zod.boolean(),
   "fullyPaid": zod.boolean()
+})
+
+
+/**
+ * @summary List payment ledger entries
+ */
+export const listPaymentsQuerySearchMax = 120;
+
+export const listPaymentsQueryMethodMax = 40;
+
+
+
+export const ListPaymentsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listPaymentsQuerySearchMax).optional(),
+  "method": zod.coerce.string().max(listPaymentsQueryMethodMax).optional(),
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "status": zod.enum(['all', 'Active', 'Voided']).optional()
+})
+
+export const ListPaymentsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "installmentId": zod.string().uuid(),
+  "deviceId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "model": zod.string(),
+  "dueDate": zod.coerce.date(),
+  "installmentAmount": zod.number(),
+  "amount": zod.number(),
+  "method": zod.string(),
+  "reference": zod.string().nullable(),
+  "notes": zod.string(),
+  "recordedBy": zod.string(),
+  "paidAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullable()
+})
+export const ListPaymentsResponse = zod.array(ListPaymentsResponseItem)
+
+
+/**
+ * @summary Correct a payment record
+ */
+export const UpdatePaymentParams = zod.object({
+  "paymentId": zod.coerce.string().uuid()
+})
+
+export const updatePaymentBodyAmountExclusiveMin = 0;
+
+export const updatePaymentBodyReferenceMax = 120;
+
+export const updatePaymentBodyNotesMax = 1000;
+
+
+
+export const UpdatePaymentBody = zod.object({
+  "amount": zod.number().gt(updatePaymentBodyAmountExclusiveMin),
+  "method": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other']),
+  "reference": zod.string().max(updatePaymentBodyReferenceMax).nullable(),
+  "notes": zod.string().max(updatePaymentBodyNotesMax)
+})
+
+export const UpdatePaymentResponse = zod.object({
+  "id": zod.string().uuid(),
+  "installmentId": zod.string().uuid(),
+  "deviceId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "model": zod.string(),
+  "dueDate": zod.coerce.date(),
+  "installmentAmount": zod.number(),
+  "amount": zod.number(),
+  "method": zod.string(),
+  "reference": zod.string().nullable(),
+  "notes": zod.string(),
+  "recordedBy": zod.string(),
+  "paidAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Void a payment without deleting its audit record
+ */
+export const VoidPaymentParams = zod.object({
+  "paymentId": zod.coerce.string().uuid()
+})
+
+export const VoidPaymentResponse = zod.void()
+
+
+/**
+ * @summary Summarize collections and outstanding installments
+ */
+export const GetReportSummaryQueryParams = zod.object({
+  "from": zod.date().optional(),
+  "to": zod.date().optional()
+})
+
+export const GetReportSummaryResponse = zod.object({
+  "collectedAmount": zod.number(),
+  "transactionCount": zod.number().int(),
+  "activeCustomerCount": zod.number().int(),
+  "outstandingAmount": zod.number(),
+  "overdueAmount": zod.number(),
+  "pendingValue": zod.number(),
+  "periodFrom": zod.coerce.date().nullable(),
+  "periodTo": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary List customer follow-up reminders
+ */
+export const listRemindersQuerySearchMax = 120;
+
+
+
+export const ListRemindersQueryParams = zod.object({
+  "search": zod.coerce.string().max(listRemindersQuerySearchMax).optional(),
+  "status": zod.enum(['all', 'Upcoming', 'Completed', 'Overdue']).optional()
+})
+
+export const ListRemindersResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
+  "dueDate": zod.coerce.date(),
+  "priority": zod.enum(['Low', 'Normal', 'High']),
+  "status": zod.enum(['Upcoming', 'Overdue', 'Completed']),
+  "subject": zod.string(),
+  "notes": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListRemindersResponse = zod.array(ListRemindersResponseItem)
+
+
+/**
+ * @summary Add a customer follow-up reminder
+ */
+export const createReminderBodyCustomerNameMin = 2;
+export const createReminderBodyCustomerNameMax = 120;
+
+export const createReminderBodyPhoneMax = 60;
+
+export const createReminderBodySubjectMin = 2;
+export const createReminderBodySubjectMax = 240;
+
+export const createReminderBodyNotesMax = 2000;
+
+
+
+export const CreateReminderBody = zod.object({
+  "customerName": zod.string().min(createReminderBodyCustomerNameMin).max(createReminderBodyCustomerNameMax),
+  "phone": zod.string().max(createReminderBodyPhoneMax),
+  "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
+  "dueDate": zod.coerce.date(),
+  "priority": zod.enum(['Low', 'Normal', 'High']),
+  "status": zod.enum(['Upcoming', 'Completed']),
+  "subject": zod.string().min(createReminderBodySubjectMin).max(createReminderBodySubjectMax),
+  "notes": zod.string().max(createReminderBodyNotesMax)
+})
+
+export const CreateReminderResponse = zod.object({
+  "id": zod.string().uuid(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
+  "dueDate": zod.coerce.date(),
+  "priority": zod.enum(['Low', 'Normal', 'High']),
+  "status": zod.enum(['Upcoming', 'Overdue', 'Completed']),
+  "subject": zod.string(),
+  "notes": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update reminder details or completion status
+ */
+export const UpdateReminderParams = zod.object({
+  "reminderId": zod.coerce.string().uuid()
+})
+
+export const updateReminderBodyCustomerNameMin = 2;
+export const updateReminderBodyCustomerNameMax = 120;
+
+export const updateReminderBodyPhoneMax = 60;
+
+export const updateReminderBodySubjectMin = 2;
+export const updateReminderBodySubjectMax = 240;
+
+export const updateReminderBodyNotesMax = 2000;
+
+
+
+export const UpdateReminderBody = zod.object({
+  "customerName": zod.string().min(updateReminderBodyCustomerNameMin).max(updateReminderBodyCustomerNameMax).optional(),
+  "phone": zod.string().max(updateReminderBodyPhoneMax).optional(),
+  "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']).optional(),
+  "dueDate": zod.coerce.date().optional(),
+  "priority": zod.enum(['Low', 'Normal', 'High']).optional(),
+  "status": zod.enum(['Upcoming', 'Completed']).optional(),
+  "subject": zod.string().min(updateReminderBodySubjectMin).max(updateReminderBodySubjectMax).optional(),
+  "notes": zod.string().max(updateReminderBodyNotesMax).optional()
+})
+
+export const UpdateReminderResponse = zod.object({
+  "id": zod.string().uuid(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
+  "dueDate": zod.coerce.date(),
+  "priority": zod.enum(['Low', 'Normal', 'High']),
+  "status": zod.enum(['Upcoming', 'Overdue', 'Completed']),
+  "subject": zod.string(),
+  "notes": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a reminder
+ */
+export const DeleteReminderParams = zod.object({
+  "reminderId": zod.coerce.string().uuid()
+})
+
+export const DeleteReminderResponse = zod.void()
+
+
+/**
+ * @summary Get saved workspace and receipt preferences
+ */
+export const GetWorkspaceSettingsResponse = zod.object({
+  "businessName": zod.string(),
+  "ownerName": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "city": zod.string(),
+  "currency": zod.enum(['PKR', 'USD', 'EUR', 'GBP', 'AED']),
+  "address": zod.string(),
+  "dateFormat": zod.enum(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']),
+  "timezone": zod.string(),
+  "rowsPerPage": zod.union([zod.literal(10),zod.literal(20),zod.literal(50),zod.literal(100)]),
+  "weekStart": zod.enum(['Monday', 'Sunday']),
+  "paymentMethods": zod.array(zod.enum(['Cash', 'Bank transfer', 'JazzCash', 'Easypaisa', 'Card', 'Other'])),
+  "receiptTitle": zod.string(),
+  "receiptPhone": zod.string(),
+  "receiptFooter": zod.string(),
+  "showAddress": zod.boolean(),
+  "overdueAlerts": zod.boolean(),
+  "upcomingAlerts": zod.boolean(),
+  "manualReminders": zod.boolean()
+})
+
+
+/**
+ * @summary Save workspace and receipt preferences
+ */
+export const updateWorkspaceSettingsBodyBusinessNameMax = 120;
+
+export const updateWorkspaceSettingsBodyOwnerNameMax = 120;
+
+export const updateWorkspaceSettingsBodyPhoneMax = 60;
+
+export const updateWorkspaceSettingsBodyEmailMax = 254;
+
+export const updateWorkspaceSettingsBodyCityMax = 120;
+
+export const updateWorkspaceSettingsBodyAddressMax = 500;
+
+export const updateWorkspaceSettingsBodyTimezoneMax = 100;
+
+export const updateWorkspaceSettingsBodyReceiptTitleMax = 120;
+
+export const updateWorkspaceSettingsBodyReceiptPhoneMax = 60;
+
+export const updateWorkspaceSettingsBodyReceiptFooterMax = 500;
+
+
+
+export const UpdateWorkspaceSettingsBody = zod.object({
+  "businessName": zod.string().max(updateWorkspaceSettingsBodyBusinessNameMax),
+  "ownerName": zod.string().max(updateWorkspaceSettingsBodyOwnerNameMax),
+  "phone": zod.string().max(updateWorkspaceSettingsBodyPhoneMax),
+  "email": zod.string().max(updateWorkspaceSettingsBodyEmailMax),
+  "city": zod.string().max(updateWorkspaceSettingsBodyCityMax),
+  "currency": zod.enum(['PKR', 'USD', 'EUR', 'GBP', 'AED']),
+  "address": zod.string().max(updateWorkspaceSettingsBodyAddressMax),
+  "dateFormat": zod.enum(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']),
+  "timezone": zod.string().max(updateWorkspaceSettingsBodyTimezoneMax),
+  "rowsPerPage": zod.union([zod.literal(10),zod.literal(20),zod.literal(50),zod.literal(100)]),
+  "weekStart": zod.enum(['Monday', 'Sunday']),
+  "paymentMethods": zod.array(zod.enum(['Cash', 'Bank transfer', 'JazzCash', 'Easypaisa', 'Card', 'Other'])),
+  "receiptTitle": zod.string().max(updateWorkspaceSettingsBodyReceiptTitleMax),
+  "receiptPhone": zod.string().max(updateWorkspaceSettingsBodyReceiptPhoneMax),
+  "receiptFooter": zod.string().max(updateWorkspaceSettingsBodyReceiptFooterMax),
+  "showAddress": zod.boolean(),
+  "overdueAlerts": zod.boolean(),
+  "upcomingAlerts": zod.boolean(),
+  "manualReminders": zod.boolean()
+})
+
+export const UpdateWorkspaceSettingsResponse = zod.object({
+  "businessName": zod.string(),
+  "ownerName": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "city": zod.string(),
+  "currency": zod.enum(['PKR', 'USD', 'EUR', 'GBP', 'AED']),
+  "address": zod.string(),
+  "dateFormat": zod.enum(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD']),
+  "timezone": zod.string(),
+  "rowsPerPage": zod.union([zod.literal(10),zod.literal(20),zod.literal(50),zod.literal(100)]),
+  "weekStart": zod.enum(['Monday', 'Sunday']),
+  "paymentMethods": zod.array(zod.enum(['Cash', 'Bank transfer', 'JazzCash', 'Easypaisa', 'Card', 'Other'])),
+  "receiptTitle": zod.string(),
+  "receiptPhone": zod.string(),
+  "receiptFooter": zod.string(),
+  "showAddress": zod.boolean(),
+  "overdueAlerts": zod.boolean(),
+  "upcomingAlerts": zod.boolean(),
+  "manualReminders": zod.boolean()
 })
 
 

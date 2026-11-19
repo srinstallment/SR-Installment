@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -7,65 +7,98 @@ import './app.css';
 import {
   Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown,
   CircleAlert, Clock3, CreditCard, LayoutDashboard, LockKeyhole,
-  LogOut, Mail, Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
-  Smartphone, Users, X, KeyRound,
+  Download, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
+  Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
+  getGetReportSummaryQueryKey,
+  getGetAdminSessionQueryKey,
+  getGenerateOfflineUnlockPinQueryKey,
+  getGetShopPaymentDetailsQueryKey, getGetWorkspaceSettingsQueryKey,
   getListActivityQueryKey, getListCustomersQueryKey, getListDevicesQueryKey,
-  getListInstallmentsQueryKey, useCreateCustomer,
+  getListInstallmentsQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
+  useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
   useCreateDevice, useGetDashboard, useGetNotificationStatus, useHealthCheck,
-  useListActivity, useListCustomers, useListDevices,
-  useListInstallments, useQueueDeviceAction,
-  useRecordPayment, useUpdateDeviceSchedule,
+  useGenerateOfflineUnlockPin, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
+  useListActivity, useListCustomers, useListDevices, useListPayments, useListReminders,
+  useListInstallments, useQueueDeviceAction, useRecordPayment,
+  useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
+  useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
-import type { Customer, Device, Installment } from '@workspace/api-client-react';
+import type { AdminSession, Customer, Device, Installment, OfflineUnlockPin, PaymentRecord, Reminder, ShopPaymentDetails } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-type AdminSession = { authenticated: boolean; email: string | null };
-type ShopPaymentDetails = {
-  shopName: string;
-  supportPhone: string;
-  easypaisaAccountName: string;
-  easypaisaNumber: string;
-  jazzcashAccountName: string;
-  jazzcashNumber: string;
-  bankDetails: string;
-  paymentInstructions: string;
-};
-type OfflinePinResult = { pin: string; expiresAt: string; validForSeconds: number };
 const emptyShopPaymentDetails: ShopPaymentDetails = {
   shopName: '', supportPhone: '', easypaisaAccountName: '', easypaisaNumber: '',
   jazzcashAccountName: '', jazzcashNumber: '', bankDetails: '', paymentInstructions: '',
 };
-const adminSessionQueryKey = ['admin-session'] as const;
-async function loadAdminSession(): Promise<AdminSession> {
-  const response = await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' });
-  if (!response.ok) throw new Error('Could not verify administrator session.');
-  return response.json() as Promise<AdminSession>;
-}
 function useAdminSession() {
-  return useQuery({
-    queryKey: adminSessionQueryKey,
-    queryFn: loadAdminSession,
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
-  });
+  return useGetAdminSession({ query: { queryKey: getGetAdminSessionQueryKey(), refetchInterval: 60_000, refetchOnWindowFocus: true } });
 }
 
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard };
 const navItems: NavItem[] = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/customers', label: 'Customers', icon: Users },
-  { href: '/devices', label: 'Devices', icon: Smartphone },
   { href: '/installments', label: 'Installments', icon: CreditCard },
+  { href: '/devices', label: 'Devices', icon: Smartphone },
+  { href: '/payments', label: 'Payments', icon: ReceiptText },
+  { href: '/reports', label: 'Reports', icon: ChartNoAxesCombined },
+  { href: '/reminders', label: 'Reminders', icon: Bell },
   { href: '/settings', label: 'Settings', icon: Settings2 },
 ];
-const money = (value: number) => `Rs ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0)}`;
-const dateLabel = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value)) : '—';
-const dateTimeLabel = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : '—';
+const money = (value: number) => {
+  const currency = document.documentElement.dataset.currency || 'PKR';
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+  } catch {
+    return `Rs ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0)}`;
+  }
+};
+const dateLabel = (value?: string | null) => {
+  if (!value) return '—';
+  const format = document.documentElement.dataset.dateFormat || 'DD/MM/YYYY';
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = calendar
+    ? { year: calendar[1], month: calendar[2], day: calendar[3] }
+    : (() => {
+        const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' });
+        const parts = Object.fromEntries(formatter.formatToParts(new Date(value)).map((part) => [part.type, part.value]));
+        return { year: parts.year || '', month: parts.month || '', day: parts.day || '' };
+      })();
+  if (format === 'YYYY-MM-DD') return `${date.year}-${date.month}-${date.day}`;
+  if (format === 'MM/DD/YYYY') return `${date.month}/${date.day}/${date.year}`;
+  return `${date.day}/${date.month}/${date.year}`;
+};
+const dateTimeLabel = (value?: string | null) => {
+  if (!value) return '—';
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+  } catch {
+    return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+  }
+};
+function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
+  const escape = (value: string | number | null | undefined) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const content = [headers, ...rows].map((row) => row.map(escape).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+function downloadJson(filename: string, value: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 const statusClass = (value: string) => {
   if (/paid|active|released|applied/i.test(value)) return 'badge badge-green';
   if (/overdue|locked|failed/i.test(value)) return 'badge badge-red';
@@ -93,6 +126,13 @@ function QueryMessage({ error, retry }: { error?: boolean; retry: () => void }) 
     {error && <Button variant="outline" onClick={retry} data-testid="button-retry-load">Try again</Button>}
   </div>;
 }
+function PageControls({ page, pageCount, onChange }: { page: number; pageCount: number; onChange: (page: number) => void }) {
+  if (pageCount <= 1) return null;
+  return <div className="page-controls" aria-label="Page navigation">
+    <span>Page {page} of {pageCount}</span>
+    <div><Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button><Button variant="outline" type="button" disabled={page >= pageCount} onClick={() => onChange(page + 1)}>Next</Button></div>
+  </div>;
+}
 function PageTitle({ eyebrow, title, detail, action }: { eyebrow: string; title: string; detail: string; action?: ReactNode }) {
   return <div className="page-title enter"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{detail}</p></div>{action}</div>;
 }
@@ -113,18 +153,23 @@ function Shell({ children }: { children: ReactNode }) {
   const [path, setLocation] = useLocation();
   const [mobileNav, setMobileNav] = useState(false);
   const session = useAdminSession();
+  const settings = useGetWorkspaceSettings();
+  const logout = useAdminLogout();
   const [signOutError, setSignOutError] = useState(false);
   const current = navItems.find((item) => path === item.href) ?? navItems[0];
-  const signOut = async () => {
+  useEffect(() => {
+    if (!settings.data) return;
+    document.documentElement.dataset.currency = settings.data.currency;
+    document.documentElement.dataset.dateFormat = settings.data.dateFormat;
+    document.documentElement.dataset.timezone = settings.data.timezone;
+    document.documentElement.dataset.rowsPerPage = String(settings.data.rowsPerPage);
+  }, [settings.data]);
+  const signOut = () => {
     setSignOutError(false);
-    try {
-      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-      if (!response.ok) throw new Error('Sign out failed.');
-      queryClient.clear();
-      setLocation('/sign-in');
-    } catch {
-      setSignOutError(true);
-    }
+    logout.mutate(undefined, {
+      onSuccess: () => { queryClient.clear(); setLocation('/sign-in'); },
+      onError: () => setSignOutError(true),
+    });
   };
   return <div className="app-frame">
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation" data-testid="button-close-navigation" />}
@@ -134,7 +179,7 @@ function Shell({ children }: { children: ReactNode }) {
       <nav aria-label="Main navigation">{navItems.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMobileNav(false)} className={`nav-link ${path === href ? 'nav-active' : ''}`} data-testid={`nav-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></Link>)}</nav>
       <div className="sidebar-bottom">
         <div className="sidebar-note"><ShieldCheck size={17} /><span>Device actions are confirmed by the enrolled agent.</span></div>
-        <div className="profile-row"><div className="profile-avatar">{(session.data?.email?.[0] || 'A').toUpperCase()}</div><div className="profile-copy"><strong>{session.data?.email?.split('@')[0] || 'Administrator'}</strong><span>{signOutError ? 'Sign out failed · try again' : 'Shop administrator'}</span></div><button className="icon-button profile-logout" aria-label="Sign out" onClick={() => void signOut()} data-testid="button-sign-out"><LogOut size={17} /></button></div>
+        <div className="profile-row"><div className="profile-avatar">{(session.data?.email?.[0] || 'A').toUpperCase()}</div><div className="profile-copy"><strong>{session.data?.email?.split('@')[0] || 'Administrator'}</strong><span>{signOutError ? 'Sign out failed · try again' : 'Shop administrator'}</span></div><button className="icon-button profile-logout" aria-label="Sign out" onClick={signOut} disabled={logout.isPending} data-testid="button-sign-out"><LogOut size={17} /></button></div>
       </div>
     </aside>
     <main className="main-column">
@@ -152,31 +197,21 @@ function Shell({ children }: { children: ReactNode }) {
 function SignInPage() {
   const session = useAdminSession();
   const [, setLocation] = useLocation();
+  const login = useAdminLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    setSubmitting(true);
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error || 'Sign in failed. Check your details and try again.');
-      await queryClient.fetchQuery({ queryKey: adminSessionQueryKey, queryFn: loadAdminSession });
-      setPassword('');
-      setLocation('/dashboard');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Sign in failed. Check your details and try again.');
-    } finally {
-      setSubmitting(false);
-    }
+    login.mutate({ data: { email: email.trim(), password } }, {
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: getGetAdminSessionQueryKey() });
+        setPassword('');
+        setLocation('/dashboard');
+      },
+      onError: () => setError('Sign in failed. Check your details and try again.'),
+    });
   };
   if (session.data?.authenticated) return <Redirect to="/dashboard" />;
   return <div className="sign-in-page">
@@ -187,7 +222,7 @@ function SignInPage() {
         <Field label="Email address"><input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="admin@example.com" data-testid="input-admin-email" /></Field>
         <Field label="Password"><input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} data-testid="input-admin-password" /></Field>
         {error && <p className="admin-signin-error" role="alert" data-testid="status-admin-signin-error">{error}</p>}
-        <Button type="submit" disabled={submitting || !email.trim() || !password} className="admin-signin-submit" data-testid="button-admin-signin">{submitting ? 'Signing in…' : 'Sign in'}</Button>
+        <Button type="submit" disabled={login.isPending || !email.trim() || !password} className="admin-signin-submit" data-testid="button-admin-signin">{login.isPending ? 'Signing in…' : 'Sign in'}</Button>
       </form>
       <div className="admin-signin-note"><ShieldCheck size={15} />Private administrator access · no public registration</div>
     </section></div>
@@ -209,7 +244,7 @@ function DashboardPage() {
   const dashboard = useGetDashboard();
   const activity = useListActivity();
   const health = useHealthCheck();
-  const retry = () => { void dashboard.refetch(); void activity.refetch(); };
+  const retry = () => { void dashboard.refetch(); void activity.refetch(); void health.refetch(); };
   if (dashboard.isLoading) return <LoadingPanel />;
   if (dashboard.isError || !dashboard.data) return <QueryMessage error retry={retry} />;
   const d = dashboard.data;
@@ -220,7 +255,7 @@ function DashboardPage() {
     { label: 'Currently locked', value: d.lockedCount, icon: LockKeyhole, note: 'Confirmed device state', tone: 'coral' },
   ];
   return <div className="enter">
-    <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span>} />
+    <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
     <div className="metric-grid">{metrics.map(({ label, value, icon: Icon, note, tone }) => <Panel className={`metric-card metric-${tone}`} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17} /></span></div><strong data-testid={`metric-${label.toLowerCase().replaceAll(' ', '-')}`}>{value}</strong><small>{note}</small></Panel>)}</div>
     <div className="summary-grid">
       <Panel className="balance-panel"><div className="section-head"><div><div className="eyebrow">PORTFOLIO POSITION</div><h2>Money in motion</h2></div><span className="mini-mark"><ArrowUpRight size={17} /></span></div><div className="balance-main"><span>Outstanding balance</span><strong data-testid="amount-outstanding">{money(d.outstandingAmount)}</strong></div><div className="balance-divider" /><div className="balance-pair"><div><span><ArrowDownLeft size={14} /> Collected</span><b data-testid="amount-collected">{money(d.collectedAmount)}</b></div><div><span><CircleAlert size={14} /> Overdue</span><b data-testid="amount-overdue">{money(d.overdueAmount)}</b></div></div></Panel>
@@ -233,30 +268,47 @@ function DashboardPage() {
 
 function CustomersPage() {
   const customers = useListCustomers();
+  const devices = useListDevices();
   const create = useCreateCustomer();
+  const update = useUpdateCustomer();
+  const remove = useDeleteCustomer();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Customer | null>(null);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', email: '' });
   const rows = useMemo(() => (customers.data || []).filter((c) => `${c.name} ${c.phone} ${c.email || ''}`.toLowerCase().includes(search.toLowerCase())), [customers.data, search]);
+  const pageSize = Number(document.documentElement.dataset.rowsPerPage || 20);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const dismiss = () => { setOpen(false); setEditing(null); setForm({ name: '', phone: '', email: '' }); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate({ data: { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null } }, {
-      onSuccess: async () => { await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); await qc.invalidateQueries({ queryKey: getListActivityQueryKey() }); setForm({ name: '', phone: '', email: '' }); setOpen(false); setNotice('Customer record created.'); },
-      onError: () => setNotice('Customer could not be saved. Review the details and try again.'),
-    });
+    const data = { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null };
+    const onSuccess = async () => { await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); await qc.invalidateQueries({ queryKey: getListActivityQueryKey() }); dismiss(); setNotice(editing ? 'Customer record updated.' : 'Customer record created.'); };
+    if (editing) update.mutate({ customerId: editing.id, data }, { onSuccess, onError: () => setNotice('Customer could not be updated.') });
+    else create.mutate({ data }, { onSuccess, onError: () => setNotice('Customer could not be saved. Review the details and try again.') });
+  };
+  const deleteCustomer = (customer: Customer) => {
+    if (devices.data?.some((device) => device.customerId === customer.id)) {
+      setNotice('This customer has financed devices. Their record cannot be deleted while finance accounts are linked.');
+      return;
+    }
+    if (!window.confirm(`Delete customer record for ${customer.name}?`)) return;
+    remove.mutate({ customerId: customer.id }, { onSuccess: async () => { await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setNotice('Customer record deleted.'); }, onError: () => setNotice('Customer could not be deleted.') });
   };
   return <div className="enter">
-    <PageTitle eyebrow="PEOPLE & ACCOUNTS" title="Customers" detail="Keep customer contact details together with their financed devices." action={<Button onClick={() => { setNotice(''); setOpen(true); }} data-testid="button-add-customer"><Plus size={17} /> Add customer</Button>} />
+    <PageTitle eyebrow="PEOPLE & ACCOUNTS" title="Customers" detail="Keep customer contact details together with their financed devices." action={<Button onClick={() => { setNotice(''); setEditing(null); setForm({ name: '', phone: '', email: '' }); setOpen(true); }} data-testid="button-add-customer"><Plus size={17} /> Add customer</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-customer-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-customer-feedback"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer records</h2><span className="count-chip">{customers.data?.length ?? '—'}</span></div><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a customer" aria-label="Search customers" data-testid="input-search-customers" /></label></div>
-      {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Added</th></tr></thead><tbody>{rows.map((c) => <tr key={c.id} data-testid={`row-customer-${c.id}`}><td><div className="person-cell"><span className="person-initials">{c.name.trim().slice(0, 1).toUpperCase()}</span><strong>{c.name}</strong></div></td><td>{c.phone}</td><td>{c.email || <span className="muted">Not provided</span>}</td><td>{dateLabel(c.createdAt)}</td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void customers.refetch()} />}</Panel>
-    {open && <Dialog title="Add a customer" description="Create a customer record for a financed device." onClose={() => setOpen(false)} testId="dialog-create-customer"><form onSubmit={submit} className="form-stack">
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer records</h2><span className="count-chip">{customers.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Find a customer" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'Added'], rows.map((c, i) => [i + 1, c.name, c.phone, c.email, c.createdAt]))}><Download size={15} /> Export CSV</Button></div></div>
+      {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Phone</th><th>Email</th><th>Finance accounts</th><th>Added</th><th>Actions</th></tr></thead><tbody>{pageRows.map((c, i) => { const linked = devices.data?.filter((device) => device.customerId === c.id) || []; return <tr key={c.id} data-testid={`row-customer-${c.id}`}><td>{(page - 1) * pageSize + i + 1}</td><td><div className="person-cell"><span className="person-initials">{c.name.trim().slice(0, 1).toUpperCase()}</span><strong>{c.name}</strong></div></td><td>{c.phone}</td><td>{c.email || <span className="muted">Not provided</span>}</td><td>{devices.isLoading ? 'Loading…' : linked.length ? linked.map((d) => <Link key={d.id} href="/devices" className="account-chip">{d.model}</Link>) : <span className="muted">None</span>}</td><td>{dateLabel(c.createdAt)}</td><td><div className="row-actions"><button className="text-action" onClick={() => { setEditing(c); setForm({ name: c.name, phone: c.phone, email: c.email || '' }); setOpen(true); }}>Edit</button><button className="text-action text-danger" onClick={() => deleteCustomer(c)}>Delete</button></div></td></tr>; })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} /></> : <QueryMessage retry={() => void customers.refetch()} />}</Panel>
+    {open && <Dialog title={editing ? 'Edit customer' : 'Add a customer'} description={editing ? 'Update customer contact details.' : 'Create a customer record for a financed device.'} onClose={dismiss} testId="dialog-create-customer"><form onSubmit={submit} className="form-stack">
       <Field label="Full name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Customer name" data-testid="input-customer-name" /></Field>
       <Field label="Phone number"><input required minLength={5} maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555 000 0000" data-testid="input-customer-phone" /></Field>
       <Field label="Email address" hint="Optional; used for customer email notifications."><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" data-testid="input-customer-email" /></Field>
-      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setOpen(false)} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-submit-customer">{create.isPending ? 'Saving…' : 'Save customer'}</Button></div>
+      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Save customer'}</Button></div>
     </form></Dialog>}
   </div>;
 }
@@ -275,10 +327,22 @@ function DevicesPage() {
   const [scheduleDevice, setScheduleDevice] = useState<Device | null>(null);
   const [scheduleValues, setScheduleValues] = useState({ nextDueDate: '', graceDays: '3' });
   const [createdToken, setCreatedToken] = useState<{ token: string; endpoint: string; model: string } | null>(null);
-  const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflinePinResult } | null>(null);
+  const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflineUnlockPin } | null>(null);
   const [pinLoadingDeviceId, setPinLoadingDeviceId] = useState('');
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
+  const pinQuery = useGenerateOfflineUnlockPin(pinLoadingDeviceId, { query: { enabled: Boolean(pinLoadingDeviceId), queryKey: getGenerateOfflineUnlockPinQueryKey(pinLoadingDeviceId), staleTime: 0, gcTime: 0, refetchOnMount: 'always' } });
+  useEffect(() => {
+    if (!pinLoadingDeviceId) return;
+    const device = devices.data?.find((item) => item.id === pinLoadingDeviceId);
+    if (pinQuery.isFetchedAfterMount && pinQuery.data && device) {
+      setOfflinePin({ device, result: pinQuery.data });
+      setPinLoadingDeviceId('');
+    } else if (pinQuery.isError) {
+      setNotice('Could not generate the offline recovery PIN. Try again.');
+      setPinLoadingDeviceId('');
+    }
+  }, [pinLoadingDeviceId, pinQuery.data, pinQuery.isError, pinQuery.isFetchedAfterMount, devices.data]);
   const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
   const deviceCounts = useMemo(() => {
     const records = devices.data || [];
@@ -315,22 +379,9 @@ function DevicesPage() {
     if (!scheduleDevice) return;
     update.mutate({ deviceId: scheduleDevice.id, data: { nextDueDate: scheduleValues.nextDueDate, graceDays: Number(scheduleValues.graceDays) } }, { onSuccess: async () => { await invalidate(); setScheduleDevice(null); setNotice('Repayment schedule updated.'); }, onError: () => setNotice('Schedule could not be updated.') });
   };
-  const generateOfflinePin = async (device: Device) => {
+  const generateOfflinePin = (device: Device) => {
     setPinLoadingDeviceId(device.id);
     setNotice('');
-    try {
-      const response = await fetch(`/api/devices/${device.id}/offline-pin`, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
-      const data = await response.json() as OfflinePinResult & { error?: string };
-      if (!response.ok) throw new Error(data.error || 'Could not generate the offline PIN.');
-      setOfflinePin({ device, result: data });
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not generate the offline PIN.');
-    } finally {
-      setPinLoadingDeviceId('');
-    }
   };
   return <div className="enter">
     <PageTitle eyebrow="HARDWARE & ENROLLMENT" title="Devices" detail="Manage financed Android phones, schedules and agent-confirmed status." action={<Button onClick={() => { setNotice(''); setOpen(true); }} disabled={!customers.data?.length} data-testid="button-add-device"><Plus size={17} /> Finance a device</Button>} />
@@ -380,21 +431,27 @@ function InstallmentsPage() {
   const record = useRecordPayment();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<Installment | null>(null);
-  const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '' });
+  const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
   const rows = useMemo(() => (installments.data || []).filter((i) => `${i.customerName} ${i.model}`.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || i.status.toLowerCase() === filter)), [installments.data, search, filter]);
+  const pageSize = Number(document.documentElement.dataset.rowsPerPage || 20);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
-    record.mutate({ installmentId: selected.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null } }, {
+    record.mutate({ installmentId: selected.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
       onSuccess: async (result) => {
         await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() });
         await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() });
         await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         await qc.invalidateQueries({ queryKey: getListActivityQueryKey() });
-        setSelected(null); setForm({ amount: '', method: 'Cash', reference: '' });
+        await qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
+        await qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() });
+        setSelected(null); setForm({ amount: '', method: 'Cash', reference: '', notes: '' });
         setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued and still requires device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request was queued; it is not applied until acknowledged by the device.' : result.fullyPaid ? 'Final payment recorded. This device is marked Released because no agent is enrolled.' : 'Payment recorded.');
       },
       onError: () => setNotice('Payment could not be recorded. No payment was added.'),
@@ -403,14 +460,147 @@ function InstallmentsPage() {
   return <div className="enter">
     <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installments" detail="Review upcoming and overdue payments, then record received payments." />
     {notice && <div className="inline-notice" role="status" data-testid="status-payment-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-payment-feedback"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Repayment schedule</h2><span className="count-chip">{installments.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer or model" aria-label="Search installments" data-testid="input-search-installments" /></label><label className="select-filter"><span className="sr-only">Filter installments</span><select value={filter} onChange={(e) => setFilter(e.target.value)} data-testid="select-installment-filter"><option value="all">All status</option><option value="due">Due</option><option value="overdue">Overdue</option><option value="paid">Paid</option></select><ChevronDown size={14} /></label></div></div>
-      {installments.isLoading ? <LoadingPanel /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Installment</th><th>Customer / device</th><th>Due date</th><th>Amount due</th><th>Paid</th><th>Status</th><th /></tr></thead><tbody>{rows.map((i) => <tr key={i.id} data-testid={`row-installment-${i.id}`}><td><span className="installment-number">#{String(i.installmentNumber).padStart(2, '0')}</span></td><td><strong>{i.customerName}</strong><span className="table-subline">{i.model}</span></td><td>{dateLabel(i.dueDate)}</td><td><strong>{money(i.amount)}</strong></td><td>{money(i.paidAmount)}</td><td><span className={statusClass(i.status)} data-testid={`status-installment-${i.id}`}>{i.status}</span></td><td>{i.status !== 'Paid' && <button className="text-action" onClick={() => { setSelected(i); setForm({ amount: String(Math.max(0, i.amount - i.paidAmount)), method: 'Cash', reference: '' }); }} data-testid={`button-record-payment-${i.id}`}><Plus size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void installments.refetch()} />}</Panel>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Repayment schedule</h2><span className="count-chip">{installments.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer or model" aria-label="Search installments" data-testid="input-search-installments" /></label><label className="select-filter"><span className="sr-only">Filter installments</span><select value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All status</option><option value="due">Due</option><option value="overdue">Overdue</option><option value="paid">Paid</option></select><ChevronDown size={14} /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-installments.csv', ['No.', 'Installment', 'Customer', 'Device', 'Due date', 'Amount', 'Paid', 'Status'], rows.map((i, index) => [index + 1, i.installmentNumber, i.customerName, i.model, i.dueDate, i.amount, i.paidAmount, i.status]))}><Download size={15} /> Export CSV</Button></div></div>
+      {installments.isLoading ? <LoadingPanel /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>No.</th><th>Installment</th><th>Customer / device</th><th>Due date</th><th>Amount due</th><th>Paid</th><th>Status</th><th /></tr></thead><tbody>{pageRows.map((i, index) => <tr key={i.id} data-testid={`row-installment-${i.id}`}><td>{(page - 1) * pageSize + index + 1}</td><td><span className="installment-number">#{String(i.installmentNumber).padStart(2, '0')}</span></td><td><strong>{i.customerName}</strong><span className="table-subline">{i.model}</span></td><td>{dateLabel(i.dueDate)}</td><td><strong>{money(i.amount)}</strong></td><td>{money(i.paidAmount)}</td><td><span className={statusClass(i.status)} data-testid={`status-installment-${i.id}`}>{i.status}</span></td><td>{i.status !== 'Paid' && <button className="text-action" onClick={() => { setSelected(i); setForm({ amount: String(Math.max(0, i.amount - i.paidAmount)), method: 'Cash', reference: '', notes: '' }); }} data-testid={`button-record-payment-${i.id}`}><Plus size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} /></> : <QueryMessage retry={() => void installments.refetch()} />}</Panel>
     {selected && <Dialog title="Record a payment" description={`${selected.customerName} · installment ${selected.installmentNumber} · balance ${money(Math.max(0, selected.amount - selected.paidAmount))}`} onClose={() => setSelected(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
       <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selected.amount - selected.paidAmount)} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="input-payment-amount" /></Field>
       <Field label="Payment method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} data-testid="select-payment-method"><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
       <Field label="Reference" hint="Optional transaction or receipt reference."><input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} data-testid="input-payment-reference" /></Field>
+      <Field label="Payment notes"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
       {record.isError && <p className="form-error" role="alert">Payment failed. Please try again.</p>}
       <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelected(null)} data-testid="button-cancel-payment">Cancel</Button><Button type="submit" disabled={record.isPending} data-testid="button-submit-payment">{record.isPending ? 'Recording…' : 'Record payment'}</Button></div>
+    </form></Dialog>}
+  </div>;
+}
+
+function PaymentsPage() {
+  const payments = useListPayments();
+  const update = useUpdatePayment();
+  const voidPayment = useVoidPayment();
+  const qc = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [methodFilter, setMethodFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
+  const [selected, setSelected] = useState<PaymentRecord | null>(null);
+  const [receipt, setReceipt] = useState<PaymentRecord | null>(null);
+  const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
+  const [notice, setNotice] = useState('');
+  const rows = useMemo(() => (payments.data || []).filter((p) =>
+    `${p.customerName} ${p.customerPhone} ${p.model} ${p.reference || ''}`.toLowerCase().includes(search.toLowerCase()) &&
+    (methodFilter === 'all' || p.method === methodFilter) &&
+    (statusFilter === 'all' || (statusFilter === 'Voided' ? Boolean(p.voidedAt) : !p.voidedAt)) &&
+    (!dateFilter || new Date(p.paidAt).toISOString().slice(0, 10) === dateFilter)
+  ), [payments.data, search, methodFilter, statusFilter, dateFilter]);
+  const changed = async () => {
+    await qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
+    await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() });
+    await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() });
+    await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+    await qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() });
+    await qc.invalidateQueries({ queryKey: getListActivityQueryKey() });
+  };
+  const saveCorrection = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected) return;
+    update.mutate({ paymentId: selected.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
+      onSuccess: async () => { await changed(); setSelected(null); setNotice('Payment correction saved.'); },
+      onError: () => setNotice('This payment could not be corrected. Released-device protection may prevent changes.'),
+    });
+  };
+  const voidRecord = (payment: PaymentRecord) => {
+    if (!window.confirm(`Void the ${money(payment.amount)} payment for ${payment.customerName}? The audit record will be retained.`)) return;
+    voidPayment.mutate({ paymentId: payment.id }, {
+      onSuccess: async () => { await changed(); setNotice('Payment voided. The audit record remains available.'); },
+      onError: () => setNotice('This payment could not be voided. Released-device protection may prevent changes.'),
+    });
+  };
+  return <div className="enter">
+    <PageTitle eyebrow="COLLECTIONS & RECEIPTS" title="Payments" detail="Review the payment ledger, correct eligible entries, and open receipt details." />
+    {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Payment ledger</h2><span className="count-chip">{payments.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, model or reference" aria-label="Search payments" /></label><label className="select-filter"><span className="sr-only">Filter payment method</span><select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}><option value="all">All methods</option>{['Cash', 'Bank Transfer', 'Mobile Wallet', 'Other'].map((method) => <option key={method}>{method}</option>)}</select></label><label className="select-filter"><span className="sr-only">Filter payment status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All records</option><option>Active</option><option>Voided</option></select></label><Field label="Date"><input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} /></Field><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-payments.csv', ['Customer', 'Phone', 'Device', 'Paid at', 'Installment due', 'Amount received', 'Method', 'Reference', 'Notes', 'Recorded by', 'Status'], rows.map((p) => [p.customerName, p.customerPhone, p.model, p.paidAt, p.dueDate, p.amount, p.method, p.reference, p.notes, p.recordedBy, p.voidedAt ? 'Voided' : 'Active']))}><Download size={15} /> Export CSV</Button></div></div>
+      {payments.isLoading ? <LoadingPanel /> : payments.isError ? <QueryMessage error retry={() => void payments.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer / device</th><th>Paid at</th><th>Installment due</th><th>Amount received</th><th>Method / reference</th><th>Record</th><th>Actions</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td><strong>{p.customerName}</strong><span className="table-subline">{p.model} · {p.customerPhone}</span></td><td>{dateTimeLabel(p.paidAt)}</td><td>{dateLabel(p.dueDate)}<span className="table-subline">Installment {money(p.installmentAmount)}</span></td><td><strong>{money(p.amount)}</strong></td><td>{p.method}<span className="table-subline">{p.reference || 'No reference'}</span></td><td><span className={p.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{p.voidedAt ? 'Voided' : `By ${p.recordedBy}`}</span></td><td><div className="row-actions"><button className="text-action" onClick={() => setReceipt(p)} aria-label={`View receipt for ${p.customerName}`}>Receipt</button>{!p.voidedAt && <><button className="text-action" onClick={() => { setSelected(p); setForm({ amount: String(p.amount), method: p.method, reference: p.reference || '', notes: p.notes || '' }); }}>Correct</button><button className="text-action text-danger" onClick={() => voidRecord(p)}>Void</button></>}</div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void payments.refetch()} />}</Panel>
+    {selected && <Dialog title="Correct payment" description={`${selected.customerName} · ${selected.model}. Changes may be restricted after device release.`} onClose={() => setSelected(null)}><form onSubmit={saveCorrection} className="form-stack">
+      <Field label="Received amount (Rs)"><input required type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+      <Field label="Method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
+      <Field label="Reference"><input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
+      <Field label="Correction note"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelected(null)}>Cancel</Button><Button type="submit" disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save correction'}</Button></div>
+    </form></Dialog>}
+    {receipt && <Dialog title="Payment receipt" description="Receipt details from the payment ledger." onClose={() => setReceipt(null)}><div className="receipt-card"><div className="receipt-brand">{receipt.customerName}</div><div className="receipt-rule" /><div className="receipt-line"><span>Amount received</span><strong>{money(receipt.amount)}</strong></div><div className="receipt-line"><span>Method</span><strong>{receipt.method}</strong></div><div className="receipt-line"><span>Reference</span><strong>{receipt.reference || '—'}</strong></div><div className="receipt-line"><span>Device</span><strong>{receipt.model}</strong></div><div className="receipt-line"><span>Recorded</span><strong>{dateTimeLabel(receipt.paidAt)}</strong></div><p>Recorded by {receipt.recordedBy}. This view reflects the saved payment record.</p><Button variant="outline" onClick={() => window.print()}>Print receipt</Button></div></Dialog>}
+  </div>;
+}
+
+function ReportsPage() {
+  const [range, setRange] = useState({ from: '', to: '' });
+  const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
+  return <div className="enter">
+    <PageTitle eyebrow="PERIOD PERFORMANCE" title="Reports" detail="A live summary of collections and portfolio obligations. No costs or profit are inferred." action={report.data ? <Button variant="outline" onClick={() => downloadCsv('instashop-report.csv', ['Metric', 'Value'], [['Collected', report.data!.collectedAmount], ['Transactions', report.data!.transactionCount], ['Active customers', report.data!.activeCustomerCount], ['Outstanding', report.data!.outstandingAmount], ['Overdue', report.data!.overdueAmount], ['Pending value', report.data!.pendingValue], ['Period from', report.data!.periodFrom], ['Period to', report.data!.periodTo]])}><Download size={15} /> Export report</Button> : undefined} />
+    <Panel className="report-filter"><div><div className="eyebrow">REPORTING PERIOD</div><p>Choose dates to refresh the live summary.</p></div><div className="report-date-controls"><Field label="From"><input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field><Field label="To"><input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field><Button variant="outline" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button></div></Panel>
+    {report.isLoading ? <LoadingPanel /> : report.isError || !report.data ? <QueryMessage error retry={() => void report.refetch()} /> : <><div className="report-grid">{[
+      ['Collected', money(report.data.collectedAmount), 'Received in the selected period'],
+      ['Transactions', report.data.transactionCount, 'Payment records counted'],
+      ['Active customers', report.data.activeCustomerCount, 'Customers with active finance'],
+      ['Outstanding', money(report.data.outstandingAmount), 'Remaining scheduled balance'],
+      ['Overdue', money(report.data.overdueAmount), 'Past-due scheduled balance'],
+      ['Pending value', money(report.data.pendingValue), 'Unpaid installments not yet overdue'],
+    ].map(([label, value, note]) => <Panel className="report-stat" key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div><p className="report-period">API period: {dateLabel(report.data.periodFrom)} — {dateLabel(report.data.periodTo)}</p></>}
+  </div>;
+}
+
+function RemindersPage() {
+  const reminders = useListReminders();
+  const create = useCreateReminder();
+  const update = useUpdateReminder();
+  const remove = useDeleteReminder();
+  const qc = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Reminder | null>(null);
+  const [notice, setNotice] = useState('');
+  const blank = { customerName: '', phone: '', reminderType: 'Payment', dueDate: '', priority: 'Normal', status: 'Upcoming', subject: '', notes: '' };
+  const [form, setForm] = useState(blank);
+  const today = new Date().toLocaleDateString('en-CA');
+  const rows = useMemo(() => (reminders.data || []).filter((r) => {
+    const matchesSearch = `${r.customerName} ${r.phone} ${r.subject} ${r.notes}`.toLowerCase().includes(search.toLowerCase());
+    const due = new Date(r.dueDate).toISOString().slice(0, 10);
+    const matchesStatus = statusFilter === 'all' ||
+      (statusFilter === 'Overdue' && r.status === 'Overdue') ||
+      (statusFilter === 'Completed' && r.status === 'Completed') ||
+      (statusFilter === 'Due today' && r.status !== 'Completed' && due === today) ||
+      (statusFilter === 'Upcoming' && r.status !== 'Completed' && due > today);
+    return matchesSearch && matchesStatus;
+  }), [reminders.data, search, statusFilter, today]);
+  const invalidate = async () => qc.invalidateQueries({ queryKey: getListRemindersQueryKey() });
+  const dismiss = () => { setOpen(false); setEditing(null); setForm(blank); };
+  const startEdit = (item: Reminder) => {
+    setEditing(item);
+    setForm({ customerName: item.customerName, phone: item.phone, reminderType: item.reminderType, dueDate: item.dueDate.slice(0, 10), priority: item.priority, status: item.status, subject: item.subject, notes: item.notes });
+    setOpen(true);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const data = { ...form, customerName: form.customerName.trim(), phone: form.phone.trim(), subject: form.subject.trim(), notes: form.notes.trim(), reminderType: form.reminderType as 'Payment' | 'Follow-up' | 'Document' | 'Other', priority: form.priority as 'Low' | 'Normal' | 'High', status: form.status as 'Upcoming' | 'Completed' };
+    if (editing) update.mutate({ reminderId: editing.id, data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder updated. No message was sent.'); }, onError: () => setNotice('Reminder could not be updated.') });
+    else create.mutate({ data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder created. It is a follow-up record only; no message was sent.'); }, onError: () => setNotice('Reminder could not be created.') });
+  };
+  const toggleDone = (r: Reminder) => update.mutate({ reminderId: r.id, data: { status: r.status === 'Completed' ? 'Upcoming' : 'Completed' } }, { onSuccess: () => void invalidate(), onError: () => setNotice('Reminder status could not be changed.') });
+  const deleteReminder = (r: Reminder) => {
+    if (!window.confirm(`Delete reminder “${r.subject}”?`)) return;
+    remove.mutate({ reminderId: r.id }, { onSuccess: () => void invalidate(), onError: () => setNotice('Reminder could not be deleted.') });
+  };
+  return <div className="enter">
+    <PageTitle eyebrow="CUSTOMER FOLLOW-UP" title="Reminders" detail="Keep payment and service follow-ups organized. Reminders are records only; this page does not send SMS or email." action={<Button onClick={() => { setEditing(null); setForm(blank); setOpen(true); }}><Plus size={16} /> Add reminder</Button>} />
+    {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Follow-up list</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search reminders" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
+      {reminders.isLoading ? <LoadingPanel /> : reminders.isError ? <QueryMessage error retry={() => void reminders.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Follow-up</th><th>Due</th><th>Priority</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td><strong>{r.customerName}</strong><span className="table-subline">{r.phone}</span></td><td><strong>{r.subject}</strong><span className="table-subline">{r.reminderType}</span></td><td>{dateLabel(r.dueDate)}</td><td><span className={r.priority === 'High' ? 'badge badge-amber' : 'badge'}>{r.priority}</span></td><td><span className={statusClass(r.status)}>{r.status}</span></td><td className="reminder-notes">{r.notes || '—'}</td><td><div className="row-actions"><button className="text-action" onClick={() => toggleDone(r)}>{r.status === 'Completed' ? 'Reopen' : 'Complete'}</button><button className="text-action" onClick={() => startEdit(r)}>Edit</button><button className="text-action text-danger" onClick={() => deleteReminder(r)}>Delete</button></div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void reminders.refetch()} />}</Panel>
+    {open && <Dialog title={editing ? 'Edit reminder' : 'Add a reminder'} description="Save a follow-up record only. No message is sent." onClose={dismiss}><form className="form-stack form-grid reminder-form" onSubmit={submit}>
+      <Field label="Customer name"><input required minLength={2} maxLength={120} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></Field><Field label="Phone"><input maxLength={60} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+      <Field label="Reminder type"><select value={form.reminderType} onChange={(e) => setForm({ ...form, reminderType: e.target.value })}><option>Payment</option><option>Follow-up</option><option>Document</option><option>Other</option></select></Field><Field label="Due date"><input required type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
+      <Field label="Priority"><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option>Low</option><option>Normal</option><option>High</option></select></Field><Field label="Status"><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option>Upcoming</option><option>Completed</option></select></Field>
+      <Field label="Subject"><input required minLength={2} maxLength={240} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field><Field label="Notes"><textarea maxLength={2000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+      <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss}>Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending}>{create.isPending || update.isPending ? 'Saving…' : 'Save reminder'}</Button></div>
     </form></Dialog>}
   </div>;
 }
@@ -418,48 +608,93 @@ function InstallmentsPage() {
 function SettingsPage() {
   const status = useGetNotificationStatus();
   const qc = useQueryClient();
-  const paymentSettings = useQuery<ShopPaymentDetails>({
-    queryKey: ['shop-payment-details'],
-    queryFn: async () => {
-      const response = await fetch('/api/shop-payment-details', { credentials: 'same-origin', cache: 'no-store' });
-      if (!response.ok) throw new Error('Shop payment details could not be loaded.');
-      return response.json() as Promise<ShopPaymentDetails>;
-    },
-  });
+  const paymentSettings = useGetShopPaymentDetails();
+  const workspace = useGetWorkspaceSettings();
   const [paymentForm, setPaymentForm] = useState(emptyShopPaymentDetails);
   const [paymentNotice, setPaymentNotice] = useState('');
+  const [workspaceForm, setWorkspaceForm] = useState<import('@workspace/api-client-react').WorkspaceSettings | null>(null);
+  const [workspaceNotice, setWorkspaceNotice] = useState('');
+  const [exportPending, setExportPending] = useState(false);
   useEffect(() => {
     if (paymentSettings.data) setPaymentForm(paymentSettings.data);
   }, [paymentSettings.data]);
-  const savePayment = useMutation({
-    mutationFn: async (values: ShopPaymentDetails) => {
-      const response = await fetch('/api/shop-payment-details', {
-        method: 'PATCH',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      const result = await response.json() as ShopPaymentDetails & { error?: string };
-      if (!response.ok) throw new Error(result.error || 'Shop payment details could not be saved.');
-      return result;
-    },
-    onSuccess: async (values) => {
-      setPaymentForm(values);
-      setPaymentNotice('Payment details saved. Enrolled phones will receive them on their next check-in.');
-      await qc.invalidateQueries({ queryKey: ['shop-payment-details'] });
-    },
-    onError: (error) => setPaymentNotice(error instanceof Error ? error.message : 'Payment details could not be saved.'),
-  });
+  useEffect(() => { if (workspace.data) setWorkspaceForm(workspace.data); }, [workspace.data]);
+  const savePayment = useUpdateShopPaymentDetails();
+  const saveWorkspace = useUpdateWorkspaceSettings();
   const savePaymentForm = (event: FormEvent) => {
     event.preventDefault();
     setPaymentNotice('');
-    savePayment.mutate(paymentForm);
+    savePayment.mutate({ data: paymentForm }, {
+      onSuccess: async (values) => {
+        setPaymentForm(values);
+        setPaymentNotice('Payment details saved. Enrolled phones will receive them on their next check-in.');
+        await qc.invalidateQueries({ queryKey: getGetShopPaymentDetailsQueryKey() });
+      },
+      onError: () => setPaymentNotice('Payment details could not be saved.'),
+    });
+  };
+  const saveWorkspaceForm = (event: FormEvent) => {
+    event.preventDefault();
+    if (!workspaceForm) return;
+    setWorkspaceNotice('');
+    saveWorkspace.mutate({ data: workspaceForm }, {
+      onSuccess: async (values) => { setWorkspaceForm(values); setWorkspaceNotice('Workspace preferences saved.'); await qc.invalidateQueries({ queryKey: getGetWorkspaceSettingsQueryKey() }); },
+      onError: () => setWorkspaceNotice('Workspace preferences could not be saved.'),
+    });
+  };
+  const exportWorkspace = async () => {
+    setWorkspaceNotice('');
+    setExportPending(true);
+    try {
+      const endpoints = [
+        ['customers', '/api/customers'],
+        ['devices', '/api/devices'],
+        ['installments', '/api/installments'],
+        ['payments', '/api/payments'],
+        ['reminders', '/api/reminders'],
+        ['workspaceSettings', '/api/settings'],
+        ['shopPaymentDetails', '/api/shop-payment-details'],
+      ] as const;
+      const entries = await Promise.all(endpoints.map(async ([key, url]) => {
+        const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) throw new Error('Workspace data could not be exported.');
+        return [key, await response.json()] as const;
+      }));
+      downloadJson('instashop-workspace-export.json', { exportedAt: new Date().toISOString(), data: Object.fromEntries(entries) });
+      setWorkspaceNotice('Workspace data export downloaded. This is a data file, not a database backup.');
+    } catch (error) {
+      setWorkspaceNotice(error instanceof Error ? error.message : 'Workspace data could not be exported.');
+    } finally {
+      setExportPending(false);
+    }
   };
   return <div className="enter">
     <PageTitle eyebrow="WORKSPACE CONFIGURATION" title="Settings" detail="Installation and safety notes for shop administrators and device enrollment." />
     <div className="settings-layout"><div className="settings-main">
+      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Settings2 size={18} /></span><div><div className="eyebrow">BUSINESS & RECEIPT PREFERENCES</div><h2>Workspace settings</h2></div></div>
+        {workspaceNotice && <div className="inline-notice" role="status">{workspaceNotice}<button onClick={() => setWorkspaceNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
+        {workspace.isLoading ? <LoadingPanel /> : workspace.isError || !workspaceForm ? <QueryMessage error retry={() => void workspace.refetch()} /> : <form className="form-stack form-grid settings-form" onSubmit={saveWorkspaceForm}>
+          <Field label="Business name"><input maxLength={120} value={workspaceForm.businessName} onChange={(e) => setWorkspaceForm({ ...workspaceForm, businessName: e.target.value })} /></Field>
+          <Field label="Owner name"><input maxLength={120} value={workspaceForm.ownerName} onChange={(e) => setWorkspaceForm({ ...workspaceForm, ownerName: e.target.value })} /></Field>
+          <Field label="Business phone"><input maxLength={60} value={workspaceForm.phone} onChange={(e) => setWorkspaceForm({ ...workspaceForm, phone: e.target.value })} /></Field>
+          <Field label="Business email"><input type="email" maxLength={254} value={workspaceForm.email} onChange={(e) => setWorkspaceForm({ ...workspaceForm, email: e.target.value })} /></Field>
+          <Field label="City"><input maxLength={120} value={workspaceForm.city} onChange={(e) => setWorkspaceForm({ ...workspaceForm, city: e.target.value })} /></Field>
+          <Field label="Currency"><select value={workspaceForm.currency} onChange={(e) => setWorkspaceForm({ ...workspaceForm, currency: e.target.value as typeof workspaceForm.currency })}>{['PKR', 'USD', 'EUR', 'GBP', 'AED'].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Address"><input maxLength={500} value={workspaceForm.address} onChange={(e) => setWorkspaceForm({ ...workspaceForm, address: e.target.value })} /></Field>
+          <Field label="Timezone"><input maxLength={100} value={workspaceForm.timezone} onChange={(e) => setWorkspaceForm({ ...workspaceForm, timezone: e.target.value })} /></Field>
+          <Field label="Date format"><select value={workspaceForm.dateFormat} onChange={(e) => setWorkspaceForm({ ...workspaceForm, dateFormat: e.target.value as typeof workspaceForm.dateFormat })}>{['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'].map((v) => <option key={v}>{v}</option>)}</select></Field>
+          <Field label="Rows per page"><select value={workspaceForm.rowsPerPage} onChange={(e) => setWorkspaceForm({ ...workspaceForm, rowsPerPage: Number(e.target.value) as typeof workspaceForm.rowsPerPage })}>{[10, 20, 50, 100].map((v) => <option key={v} value={v}>{v}</option>)}</select></Field>
+          <Field label="Week starts"><select value={workspaceForm.weekStart} onChange={(e) => setWorkspaceForm({ ...workspaceForm, weekStart: e.target.value as typeof workspaceForm.weekStart })}><option>Monday</option><option>Sunday</option></select></Field>
+          <Field label="Receipt title"><input maxLength={120} value={workspaceForm.receiptTitle} onChange={(e) => setWorkspaceForm({ ...workspaceForm, receiptTitle: e.target.value })} /></Field>
+          <Field label="Receipt phone"><input maxLength={60} value={workspaceForm.receiptPhone} onChange={(e) => setWorkspaceForm({ ...workspaceForm, receiptPhone: e.target.value })} /></Field>
+          <Field label="Receipt footer"><input maxLength={500} value={workspaceForm.receiptFooter} onChange={(e) => setWorkspaceForm({ ...workspaceForm, receiptFooter: e.target.value })} /></Field>
+          <Field label="Payment methods" hint="Select the methods accepted by your business."><div className="check-group">{['Cash', 'Bank transfer', 'JazzCash', 'Easypaisa', 'Card', 'Other'].map((method) => <label key={method}><input type="checkbox" checked={workspaceForm.paymentMethods.includes(method as typeof workspaceForm.paymentMethods[number])} onChange={(e) => setWorkspaceForm({ ...workspaceForm, paymentMethods: e.target.checked ? [...workspaceForm.paymentMethods, method as typeof workspaceForm.paymentMethods[number]] : workspaceForm.paymentMethods.filter((v) => v !== method) })} />{method}</label>)}</div></Field>
+          <div className="form-full check-group settings-toggles">{([['showAddress', 'Show business address on receipts'], ['overdueAlerts', 'Overdue alerts'], ['upcomingAlerts', 'Upcoming installment alerts'], ['manualReminders', 'Manual reminders']] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={workspaceForm[key]} onChange={(e) => setWorkspaceForm({ ...workspaceForm, [key]: e.target.checked })} />{label}</label>)}</div>
+          <div className="form-full"><Button type="submit" disabled={saveWorkspace.isPending}>{saveWorkspace.isPending ? 'Saving…' : 'Save workspace settings'}</Button></div>
+        </form>}
+      </Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Smartphone size={18} /></span><div><div className="eyebrow">ANDROID DEVICE OWNER</div><h2>Agent installation</h2></div></div><p className="settings-intro">Each financed phone must be enrolled with the shop’s Android Device Owner agent before remote device actions can be executed.</p><div className="setup-steps"><div><span>01</span><div><strong>Create the finance record</strong><p>Add a customer and device in Devices. Store the one-time enrollment token securely.</p></div></div><div><span>02</span><div><strong>Provision the Android phone</strong><p>Install the approved agent and provision the device as Device Owner using your managed setup process.</p></div></div><div><span>03</span><div><strong>Enroll and verify check-in</strong><p>The agent exchanges the token, checks in securely and reports its enrolled status here.</p></div></div><div><span>04</span><div><strong>Wait for command acknowledgment</strong><p>Lock, unlock and release requests remain queued until the device agent reports the result.</p></div></div></div></Panel>
-      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon warm"><Mail size={18} /></span><div><div className="eyebrow">CUSTOMER COMMUNICATION</div><h2>Email delivery</h2></div></div><div className="settings-status-line"><span>Provider status</span><strong data-testid="settings-email-status">{status.isLoading ? 'Checking…' : status.isError ? 'Status unavailable' : status.data?.configured ? 'Configured' : 'Not configured'}</strong></div><p className="settings-intro">{status.isError ? 'Delivery configuration could not be confirmed. Sending remains disabled until the status check succeeds.' : status.data?.configured ? `Email provider: ${status.data.provider}${status.data.senderEmail ? ` · ${status.data.senderEmail}` : ''}` : 'Add a Resend API key to the server environment to enable branded email delivery. Until then, send controls stay disabled.'}</p><Link href="/email-templates" className="text-link" data-testid="link-settings-email">Review email templates <ArrowRight size={15} /></Link></Panel>
+      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon warm"><Mail size={18} /></span><div><div className="eyebrow">CUSTOMER COMMUNICATION</div><h2>Email delivery</h2></div></div><div className="settings-status-line"><span>Provider status</span><strong data-testid="settings-email-status">{status.isLoading ? 'Checking…' : status.isError ? 'Status unavailable' : status.data?.configured ? 'Configured' : 'Not configured'}</strong></div><p className="settings-intro">{status.isError ? 'Delivery configuration could not be confirmed. Sending remains disabled until the status check succeeds.' : status.data?.configured ? `Email provider: ${status.data.provider}${status.data.senderEmail ? ` · ${status.data.senderEmail}` : ''}` : 'Add a Resend API key to the server environment to enable branded email delivery. Reminders remain records only; this screen does not send messages.'}</p></Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><CreditCard size={18} /></span><div><div className="eyebrow">CUSTOMER PAYMENT SUPPORT</div><h2>Shop payment details</h2></div></div><p className="settings-intro">These details are sent to enrolled phones at their next server check-in and shown on the payment-status screen.</p>
         {paymentSettings.isError && <p className="form-error" role="alert">Payment details could not be loaded. Try refreshing before editing.</p>}
         {paymentNotice && <div className="inline-notice" role="status" data-testid="status-payment-settings">{paymentNotice}<button onClick={() => setPaymentNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
@@ -475,7 +710,7 @@ function SettingsPage() {
           <div className="form-full"><Button type="submit" disabled={savePayment.isPending || paymentSettings.isError} data-testid="button-save-shop-payment-details">{savePayment.isPending ? 'Saving…' : 'Save payment details'}</Button></div>
         </form>}
       </Panel>
-    </div><aside className="settings-aside"><Panel className="safety-card"><ShieldCheck size={22} /><div className="eyebrow">SAFETY PRINCIPLE</div><h2>Queued is not applied.</h2><p>The shop console only requests actions. The enrolled agent controls execution and is the source of truth for applied device state.</p><div className="safety-state"><span className="state-pulse" /> Server queued <ArrowRight size={13} /> Agent confirms</div></Panel><Panel className="help-card"><div className="eyebrow">PRIVATE BY DESIGN</div><p>This workspace has no public sign-up and contains no demonstration customer or payment records.</p></Panel></aside></div>
+    </div><aside className="settings-aside"><Panel className="safety-card"><ShieldCheck size={22} /><div className="eyebrow">SAFETY PRINCIPLE</div><h2>Queued is not applied.</h2><p>The shop console only requests actions. The enrolled agent controls execution and is the source of truth for applied device state.</p><div className="safety-state"><span className="state-pulse" /> Server queued <ArrowRight size={13} /> Agent confirms</div></Panel><Panel className="help-card"><div className="eyebrow">PRIVATE BY DESIGN</div><p>This workspace has no public sign-up and contains no demonstration customer or payment records.</p><Button variant="outline" type="button" disabled={exportPending} onClick={() => void exportWorkspace()}><Download size={15} />{exportPending ? 'Preparing export…' : 'Export workspace data'}</Button></Panel></aside></div>
   </div>;
 }
 
@@ -488,6 +723,9 @@ function Router() {
     <Route path="/customers"><ProtectedShell><CustomersPage /></ProtectedShell></Route>
     <Route path="/devices"><ProtectedShell><DevicesPage /></ProtectedShell></Route>
     <Route path="/installments"><ProtectedShell><InstallmentsPage /></ProtectedShell></Route>
+    <Route path="/payments"><ProtectedShell><PaymentsPage /></ProtectedShell></Route>
+    <Route path="/reports"><ProtectedShell><ReportsPage /></ProtectedShell></Route>
+    <Route path="/reminders"><ProtectedShell><RemindersPage /></ProtectedShell></Route>
     <Route path="/settings"><ProtectedShell><SettingsPage /></ProtectedShell></Route>
     <Route><Protected><div className="not-found"><h1>Page not found</h1><Link href="/dashboard" data-testid="link-not-found-dashboard">Return to overview</Link></div></Protected></Route>
   </Switch></ErrorBoundary>;

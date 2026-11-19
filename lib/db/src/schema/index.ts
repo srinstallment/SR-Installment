@@ -24,4 +24,6 @@ export * from "./devices";
 export * from "./email-logs";
 export * from "./installments";
 export * from "./payments";
+export * from "./reminders";
 export * from "./shop-payment-settings";
+export * from "./workspace-settings";

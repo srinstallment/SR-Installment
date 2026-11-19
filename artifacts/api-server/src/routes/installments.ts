@@ -136,6 +136,7 @@ router.post(
         amount: body.data.amount,
         method: body.data.method,
         reference: body.data.reference?.trim() || null,
+        notes: body.data.notes?.trim() || "",
         recordedBy: req.adminUserId ?? "admin",
       });
       const [updated] = await tx

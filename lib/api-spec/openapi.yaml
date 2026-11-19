@@ -20,6 +20,14 @@ tags:
     description: Financed phones and device command requests
   - name: installments
     description: Repayment schedule and payments
+  - name: payments
+    description: Payment ledger
+  - name: reminders
+    description: Customer follow-up reminders
+  - name: reports
+    description: Finance and portfolio summaries
+  - name: settings
+    description: Workspace preferences and receipt settings
   - name: agent
     description: Device enrollment and check-in endpoints
 paths:
@@ -138,6 +146,47 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Customer" }
+  /customers/{customerId}:
+    patch:
+      operationId: updateCustomer
+      tags: [customers]
+      summary: Update customer contact details
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: customerId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Customer updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "404":
+          description: Customer not found
+    delete:
+      operationId: deleteCustomer
+      tags: [customers]
+      summary: Delete a customer without linked finance records
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: customerId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Customer deleted
+        "404":
+          description: Customer not found
+        "409":
+          description: Customer still has linked devices or finance history
   /devices:
     get:
       operationId: listDevices
@@ -313,6 +362,202 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PaymentResult" }
+  /payments:
+    get:
+      operationId: listPayments
+      tags: [payments]
+      summary: List payment ledger entries
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: method
+          schema: { type: string, maxLength: 40 }
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: status
+          schema: { type: string, enum: [all, Active, Voided] }
+      responses:
+        "200":
+          description: Payment ledger records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PaymentRecord" }
+  /payments/{paymentId}:
+    patch:
+      operationId: updatePayment
+      tags: [payments]
+      summary: Correct a payment record
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentUpdate" }
+      responses:
+        "200":
+          description: Payment updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentRecord" }
+        "404":
+          description: Payment not found
+        "409":
+          description: Payment cannot be changed after device release
+    delete:
+      operationId: voidPayment
+      tags: [payments]
+      summary: Void a payment without deleting its audit record
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: paymentId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Payment voided
+        "404":
+          description: Payment not found
+        "409":
+          description: Payment cannot be voided after device release
+  /reports/summary:
+    get:
+      operationId: getReportSummary
+      tags: [reports]
+      summary: Summarize collections and outstanding installments
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Finance totals for the selected period
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportSummary" }
+  /reminders:
+    get:
+      operationId: listReminders
+      tags: [reminders]
+      summary: List customer follow-up reminders
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: status
+          schema: { type: string, enum: [all, Upcoming, Completed, Overdue] }
+      responses:
+        "200":
+          description: Reminder records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Reminder" }
+    post:
+      operationId: createReminder
+      tags: [reminders]
+      summary: Add a customer follow-up reminder
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReminderInput" }
+      responses:
+        "201":
+          description: Reminder created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+  /reminders/{reminderId}:
+    patch:
+      operationId: updateReminder
+      tags: [reminders]
+      summary: Update reminder details or completion status
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: reminderId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReminderUpdate" }
+      responses:
+        "200":
+          description: Reminder updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+        "404":
+          description: Reminder not found
+    delete:
+      operationId: deleteReminder
+      tags: [reminders]
+      summary: Delete a reminder
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: reminderId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Reminder deleted
+        "404":
+          description: Reminder not found
+  /settings:
+    get:
+      operationId: getWorkspaceSettings
+      tags: [settings]
+      summary: Get saved workspace and receipt preferences
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: Workspace settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+    patch:
+      operationId: updateWorkspaceSettings
+      tags: [settings]
+      summary: Save workspace and receipt preferences
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceSettingsInput" }
+      responses:
+        "200":
+          description: Updated workspace settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspaceSettings" }
   /activity:
     get:
       operationId: listActivity
@@ -474,6 +719,129 @@ components:
         name: { type: string, minLength: 2, maxLength: 120 }
         phone: { type: string, minLength: 5, maxLength: 40 }
         email: { type: ["string", "null"], format: email }
+    PaymentRecord:
+      type: object
+      required: [id, installmentId, deviceId, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        installmentId: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        model: { type: string }
+        dueDate: { type: string, format: date }
+        installmentAmount: { type: number }
+        amount: { type: number }
+        method: { type: string }
+        reference: { type: ["string", "null"] }
+        notes: { type: string }
+        recordedBy: { type: string }
+        paidAt: { type: string, format: date-time }
+        voidedAt: { type: ["string", "null"], format: date-time }
+    PaymentUpdate:
+      type: object
+      required: [amount, method, reference, notes]
+      properties:
+        amount: { type: number, exclusiveMinimum: 0 }
+        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, Other] }
+        reference: { type: ["string", "null"], maxLength: 120 }
+        notes: { type: string, maxLength: 1000 }
+    ReportSummary:
+      type: object
+      required: [collectedAmount, transactionCount, activeCustomerCount, outstandingAmount, overdueAmount, pendingValue, periodFrom, periodTo]
+      properties:
+        collectedAmount: { type: number }
+        transactionCount: { type: integer }
+        activeCustomerCount: { type: integer }
+        outstandingAmount: { type: number }
+        overdueAmount: { type: number }
+        pendingValue: { type: number }
+        periodFrom: { type: ["string", "null"], format: date }
+        periodTo: { type: ["string", "null"], format: date }
+    Reminder:
+      type: object
+      required: [id, customerName, phone, reminderType, dueDate, priority, status, subject, notes, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerName: { type: string }
+        phone: { type: string }
+        reminderType: { type: string, enum: [Payment, Follow-up, Document, Other] }
+        dueDate: { type: string, format: date }
+        priority: { type: string, enum: [Low, Normal, High] }
+        status: { type: string, enum: [Upcoming, Overdue, Completed] }
+        subject: { type: string }
+        notes: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ReminderInput:
+      type: object
+      required: [customerName, phone, reminderType, dueDate, priority, status, subject, notes]
+      properties:
+        customerName: { type: string, minLength: 2, maxLength: 120 }
+        phone: { type: string, maxLength: 60 }
+        reminderType: { type: string, enum: [Payment, Follow-up, Document, Other] }
+        dueDate: { type: string, format: date }
+        priority: { type: string, enum: [Low, Normal, High] }
+        status: { type: string, enum: [Upcoming, Completed] }
+        subject: { type: string, minLength: 2, maxLength: 240 }
+        notes: { type: string, maxLength: 2000 }
+    ReminderUpdate:
+      type: object
+      properties:
+        customerName: { type: string, minLength: 2, maxLength: 120 }
+        phone: { type: string, maxLength: 60 }
+        reminderType: { type: string, enum: [Payment, Follow-up, Document, Other] }
+        dueDate: { type: string, format: date }
+        priority: { type: string, enum: [Low, Normal, High] }
+        status: { type: string, enum: [Upcoming, Completed] }
+        subject: { type: string, minLength: 2, maxLength: 240 }
+        notes: { type: string, maxLength: 2000 }
+    WorkspaceSettings:
+      type: object
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders]
+      properties:
+        businessName: { type: string }
+        ownerName: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        city: { type: string }
+        currency: { type: string, enum: [PKR, USD, EUR, GBP, AED] }
+        address: { type: string }
+        dateFormat: { type: string, enum: [DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD] }
+        timezone: { type: string }
+        rowsPerPage: { type: integer, enum: [10, 20, 50, 100] }
+        weekStart: { type: string, enum: [Monday, Sunday] }
+        paymentMethods: { type: array, items: { type: string, enum: [Cash, Bank transfer, JazzCash, Easypaisa, Card, Other] } }
+        receiptTitle: { type: string }
+        receiptPhone: { type: string }
+        receiptFooter: { type: string }
+        showAddress: { type: boolean }
+        overdueAlerts: { type: boolean }
+        upcomingAlerts: { type: boolean }
+        manualReminders: { type: boolean }
+    WorkspaceSettingsInput:
+      type: object
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders]
+      properties:
+        businessName: { type: string, maxLength: 120 }
+        ownerName: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 60 }
+        email: { type: string, maxLength: 254 }
+        city: { type: string, maxLength: 120 }
+        currency: { type: string, enum: [PKR, USD, EUR, GBP, AED] }
+        address: { type: string, maxLength: 500 }
+        dateFormat: { type: string, enum: [DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD] }
+        timezone: { type: string, maxLength: 100 }
+        rowsPerPage: { type: integer, enum: [10, 20, 50, 100] }
+        weekStart: { type: string, enum: [Monday, Sunday] }
+        paymentMethods: { type: array, items: { type: string, enum: [Cash, Bank transfer, JazzCash, Easypaisa, Card, Other] } }
+        receiptTitle: { type: string, maxLength: 120 }
+        receiptPhone: { type: string, maxLength: 60 }
+        receiptFooter: { type: string, maxLength: 500 }
+        showAddress: { type: boolean }
+        overdueAlerts: { type: boolean }
+        upcomingAlerts: { type: boolean }
+        manualReminders: { type: boolean }
     Device:
       type: object
       required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]
@@ -554,6 +922,7 @@ components:
         amount: { type: number, exclusiveMinimum: 0 }
         method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, Other] }
         reference: { type: ["string", "null"], maxLength: 120 }
+        notes: { type: string, maxLength: 1000 }
     PaymentResult:
       type: object
       required: [installment, recordedAmount, unlockQueued, releaseQueued, fullyPaid]

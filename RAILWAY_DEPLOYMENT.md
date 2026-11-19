@@ -11,15 +11,16 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
    the root `Dockerfile` builds the InstaShop admin and API together.
 2. Set the variables listed below on the application service. Use the PostgreSQL
    service's generated `DATABASE_URL`; do not commit it to this repository.
-3. Before the first deploy, run the schema migration once from the repository root
-   with the Railway database URL available in the shell:
+3. Set this pre-deploy command on the application service:
 
    ```sh
-   pnpm install --frozen-lockfile
    pnpm --filter @workspace/db run migrate
    ```
 
-   The migration creates empty tables only. It does not load sample records.
+   Railway runs pending, journaled migrations before each deploy using the
+   application's `DATABASE_URL`. A migration failure stops that deploy before
+   the new app version starts. Migrations create schema only; they do not load
+   sample records or overwrite existing business data.
 4. Configure the app service to build from the repository root with `Dockerfile`.
    The app reads Railway's `PORT` and uses `/api/healthz` for its health check.
 5. Set `PUBLIC_APP_URL` to the full HTTPS Railway domain and redeploy so enrollment
@@ -74,8 +75,8 @@ actually applied.
 - Health: `GET /api/healthz`
 - The due-date/grace worker runs in the API process and checks on a one-minute
   interval.
-- Migrations are manual by design; do not run schema-push commands automatically
-  at production startup.
+- Production schema changes run through the pre-deploy migration command above.
+  Do not use `drizzle-kit push` or run schema-push commands at app startup.
 - Use the app's audit/activity and email-log views when reconciling shop records.
 
 This package is a Railway-deployable admin/API foundation, not a ready-to-install

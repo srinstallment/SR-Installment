@@ -98,6 +98,354 @@ export interface CustomerInput {
   email?: string | null;
 }
 
+export interface PaymentRecord {
+  id: string;
+  installmentId: string;
+  deviceId: string;
+  customerName: string;
+  customerPhone: string;
+  model: string;
+  dueDate: string;
+  installmentAmount: number;
+  amount: number;
+  method: string;
+  /** @nullable */
+  reference: string | null;
+  notes: string;
+  recordedBy: string;
+  paidAt: string;
+  /** @nullable */
+  voidedAt: string | null;
+}
+
+export type PaymentUpdateMethod = typeof PaymentUpdateMethod[keyof typeof PaymentUpdateMethod];
+
+
+export const PaymentUpdateMethod = {
+  Cash: 'Cash',
+  Bank_Transfer: 'Bank Transfer',
+  Mobile_Wallet: 'Mobile Wallet',
+  Other: 'Other',
+} as const;
+
+export interface PaymentUpdate {
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  method: PaymentUpdateMethod;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  reference: string | null;
+  /** @maxLength 1000 */
+  notes: string;
+}
+
+export interface ReportSummary {
+  collectedAmount: number;
+  transactionCount: number;
+  activeCustomerCount: number;
+  outstandingAmount: number;
+  overdueAmount: number;
+  pendingValue: number;
+  /** @nullable */
+  periodFrom: string | null;
+  /** @nullable */
+  periodTo: string | null;
+}
+
+export type ReminderReminderType = typeof ReminderReminderType[keyof typeof ReminderReminderType];
+
+
+export const ReminderReminderType = {
+  Payment: 'Payment',
+  'Follow-up': 'Follow-up',
+  Document: 'Document',
+  Other: 'Other',
+} as const;
+
+export type ReminderPriority = typeof ReminderPriority[keyof typeof ReminderPriority];
+
+
+export const ReminderPriority = {
+  Low: 'Low',
+  Normal: 'Normal',
+  High: 'High',
+} as const;
+
+export type ReminderStatus = typeof ReminderStatus[keyof typeof ReminderStatus];
+
+
+export const ReminderStatus = {
+  Upcoming: 'Upcoming',
+  Overdue: 'Overdue',
+  Completed: 'Completed',
+} as const;
+
+export interface Reminder {
+  id: string;
+  customerName: string;
+  phone: string;
+  reminderType: ReminderReminderType;
+  dueDate: string;
+  priority: ReminderPriority;
+  status: ReminderStatus;
+  subject: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReminderInputReminderType = typeof ReminderInputReminderType[keyof typeof ReminderInputReminderType];
+
+
+export const ReminderInputReminderType = {
+  Payment: 'Payment',
+  'Follow-up': 'Follow-up',
+  Document: 'Document',
+  Other: 'Other',
+} as const;
+
+export type ReminderInputPriority = typeof ReminderInputPriority[keyof typeof ReminderInputPriority];
+
+
+export const ReminderInputPriority = {
+  Low: 'Low',
+  Normal: 'Normal',
+  High: 'High',
+} as const;
+
+export type ReminderInputStatus = typeof ReminderInputStatus[keyof typeof ReminderInputStatus];
+
+
+export const ReminderInputStatus = {
+  Upcoming: 'Upcoming',
+  Completed: 'Completed',
+} as const;
+
+export interface ReminderInput {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  customerName: string;
+  /** @maxLength 60 */
+  phone: string;
+  reminderType: ReminderInputReminderType;
+  dueDate: string;
+  priority: ReminderInputPriority;
+  status: ReminderInputStatus;
+  /**
+     * @minLength 2
+     * @maxLength 240
+     */
+  subject: string;
+  /** @maxLength 2000 */
+  notes: string;
+}
+
+export type ReminderUpdateReminderType = typeof ReminderUpdateReminderType[keyof typeof ReminderUpdateReminderType];
+
+
+export const ReminderUpdateReminderType = {
+  Payment: 'Payment',
+  'Follow-up': 'Follow-up',
+  Document: 'Document',
+  Other: 'Other',
+} as const;
+
+export type ReminderUpdatePriority = typeof ReminderUpdatePriority[keyof typeof ReminderUpdatePriority];
+
+
+export const ReminderUpdatePriority = {
+  Low: 'Low',
+  Normal: 'Normal',
+  High: 'High',
+} as const;
+
+export type ReminderUpdateStatus = typeof ReminderUpdateStatus[keyof typeof ReminderUpdateStatus];
+
+
+export const ReminderUpdateStatus = {
+  Upcoming: 'Upcoming',
+  Completed: 'Completed',
+} as const;
+
+export interface ReminderUpdate {
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  customerName?: string;
+  /** @maxLength 60 */
+  phone?: string;
+  reminderType?: ReminderUpdateReminderType;
+  dueDate?: string;
+  priority?: ReminderUpdatePriority;
+  status?: ReminderUpdateStatus;
+  /**
+     * @minLength 2
+     * @maxLength 240
+     */
+  subject?: string;
+  /** @maxLength 2000 */
+  notes?: string;
+}
+
+export type WorkspaceSettingsCurrency = typeof WorkspaceSettingsCurrency[keyof typeof WorkspaceSettingsCurrency];
+
+
+export const WorkspaceSettingsCurrency = {
+  PKR: 'PKR',
+  USD: 'USD',
+  EUR: 'EUR',
+  GBP: 'GBP',
+  AED: 'AED',
+} as const;
+
+export type WorkspaceSettingsDateFormat = typeof WorkspaceSettingsDateFormat[keyof typeof WorkspaceSettingsDateFormat];
+
+
+export const WorkspaceSettingsDateFormat = {
+  'DD/MM/YYYY': 'DD/MM/YYYY',
+  'MM/DD/YYYY': 'MM/DD/YYYY',
+  'YYYY-MM-DD': 'YYYY-MM-DD',
+} as const;
+
+export type WorkspaceSettingsRowsPerPage = typeof WorkspaceSettingsRowsPerPage[keyof typeof WorkspaceSettingsRowsPerPage];
+
+
+export const WorkspaceSettingsRowsPerPage = {
+  NUMBER_10: 10,
+  NUMBER_20: 20,
+  NUMBER_50: 50,
+  NUMBER_100: 100,
+} as const;
+
+export type WorkspaceSettingsWeekStart = typeof WorkspaceSettingsWeekStart[keyof typeof WorkspaceSettingsWeekStart];
+
+
+export const WorkspaceSettingsWeekStart = {
+  Monday: 'Monday',
+  Sunday: 'Sunday',
+} as const;
+
+export type WorkspaceSettingsPaymentMethodsItem = typeof WorkspaceSettingsPaymentMethodsItem[keyof typeof WorkspaceSettingsPaymentMethodsItem];
+
+
+export const WorkspaceSettingsPaymentMethodsItem = {
+  Cash: 'Cash',
+  Bank_transfer: 'Bank transfer',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
+  Other: 'Other',
+} as const;
+
+export interface WorkspaceSettings {
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  email: string;
+  city: string;
+  currency: WorkspaceSettingsCurrency;
+  address: string;
+  dateFormat: WorkspaceSettingsDateFormat;
+  timezone: string;
+  rowsPerPage: WorkspaceSettingsRowsPerPage;
+  weekStart: WorkspaceSettingsWeekStart;
+  paymentMethods: WorkspaceSettingsPaymentMethodsItem[];
+  receiptTitle: string;
+  receiptPhone: string;
+  receiptFooter: string;
+  showAddress: boolean;
+  overdueAlerts: boolean;
+  upcomingAlerts: boolean;
+  manualReminders: boolean;
+}
+
+export type WorkspaceSettingsInputCurrency = typeof WorkspaceSettingsInputCurrency[keyof typeof WorkspaceSettingsInputCurrency];
+
+
+export const WorkspaceSettingsInputCurrency = {
+  PKR: 'PKR',
+  USD: 'USD',
+  EUR: 'EUR',
+  GBP: 'GBP',
+  AED: 'AED',
+} as const;
+
+export type WorkspaceSettingsInputDateFormat = typeof WorkspaceSettingsInputDateFormat[keyof typeof WorkspaceSettingsInputDateFormat];
+
+
+export const WorkspaceSettingsInputDateFormat = {
+  'DD/MM/YYYY': 'DD/MM/YYYY',
+  'MM/DD/YYYY': 'MM/DD/YYYY',
+  'YYYY-MM-DD': 'YYYY-MM-DD',
+} as const;
+
+export type WorkspaceSettingsInputRowsPerPage = typeof WorkspaceSettingsInputRowsPerPage[keyof typeof WorkspaceSettingsInputRowsPerPage];
+
+
+export const WorkspaceSettingsInputRowsPerPage = {
+  NUMBER_10: 10,
+  NUMBER_20: 20,
+  NUMBER_50: 50,
+  NUMBER_100: 100,
+} as const;
+
+export type WorkspaceSettingsInputWeekStart = typeof WorkspaceSettingsInputWeekStart[keyof typeof WorkspaceSettingsInputWeekStart];
+
+
+export const WorkspaceSettingsInputWeekStart = {
+  Monday: 'Monday',
+  Sunday: 'Sunday',
+} as const;
+
+export type WorkspaceSettingsInputPaymentMethodsItem = typeof WorkspaceSettingsInputPaymentMethodsItem[keyof typeof WorkspaceSettingsInputPaymentMethodsItem];
+
+
+export const WorkspaceSettingsInputPaymentMethodsItem = {
+  Cash: 'Cash',
+  Bank_transfer: 'Bank transfer',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
+  Other: 'Other',
+} as const;
+
+export interface WorkspaceSettingsInput {
+  /** @maxLength 120 */
+  businessName: string;
+  /** @maxLength 120 */
+  ownerName: string;
+  /** @maxLength 60 */
+  phone: string;
+  /** @maxLength 254 */
+  email: string;
+  /** @maxLength 120 */
+  city: string;
+  currency: WorkspaceSettingsInputCurrency;
+  /** @maxLength 500 */
+  address: string;
+  dateFormat: WorkspaceSettingsInputDateFormat;
+  /** @maxLength 100 */
+  timezone: string;
+  rowsPerPage: WorkspaceSettingsInputRowsPerPage;
+  weekStart: WorkspaceSettingsInputWeekStart;
+  paymentMethods: WorkspaceSettingsInputPaymentMethodsItem[];
+  /** @maxLength 120 */
+  receiptTitle: string;
+  /** @maxLength 60 */
+  receiptPhone: string;
+  /** @maxLength 500 */
+  receiptFooter: string;
+  showAddress: boolean;
+  overdueAlerts: boolean;
+  upcomingAlerts: boolean;
+  manualReminders: boolean;
+}
+
 export interface Device {
   id: string;
   customerId: string;
@@ -242,6 +590,8 @@ export interface PaymentInput {
      * @nullable
      */
   reference?: string | null;
+  /** @maxLength 1000 */
+  notes?: string;
 }
 
 export interface PaymentResult {
@@ -421,5 +771,51 @@ export const ListInstallmentsStatus = {
   paid: 'paid',
   overdue: 'overdue',
   all: 'all',
+} as const;
+
+export type ListPaymentsParams = {
+/**
+ * @maxLength 120
+ */
+search?: string;
+/**
+ * @maxLength 40
+ */
+method?: string;
+from?: string;
+to?: string;
+status?: ListPaymentsStatus;
+};
+
+export type ListPaymentsStatus = typeof ListPaymentsStatus[keyof typeof ListPaymentsStatus];
+
+
+export const ListPaymentsStatus = {
+  all: 'all',
+  Active: 'Active',
+  Voided: 'Voided',
+} as const;
+
+export type GetReportSummaryParams = {
+from?: string;
+to?: string;
+};
+
+export type ListRemindersParams = {
+/**
+ * @maxLength 120
+ */
+search?: string;
+status?: ListRemindersStatus;
+};
+
+export type ListRemindersStatus = typeof ListRemindersStatus[keyof typeof ListRemindersStatus];
+
+
+export const ListRemindersStatus = {
+  all: 'all',
+  Upcoming: 'Upcoming',
+  Completed: 'Completed',
+  Overdue: 'Overdue',
 } as const;
 

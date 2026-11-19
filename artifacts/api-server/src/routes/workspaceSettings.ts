@@ -1,0 +1,93 @@
+import { Router, type IRouter } from "express";
+import { eq } from "drizzle-orm";
+import {
+  GetWorkspaceSettingsResponse,
+  UpdateWorkspaceSettingsBody,
+  UpdateWorkspaceSettingsResponse,
+} from "@workspace/api-zod";
+import { db, workspaceSettingsTable } from "@workspace/db";
+
+const router: IRouter = Router();
+const settingsId = 1;
+
+const defaultSettings = {
+  businessName: "InstaShop Business Suite",
+  ownerName: "",
+  phone: "",
+  email: "",
+  city: "",
+  currency: "PKR" as const,
+  address: "",
+  dateFormat: "DD/MM/YYYY" as const,
+  timezone: process.env.SHOP_TIMEZONE || "Asia/Karachi",
+  rowsPerPage: 20 as const,
+  weekStart: "Monday" as const,
+  paymentMethods: ["Cash", "Bank transfer", "JazzCash", "Easypaisa"] as (
+    | "Cash"
+    | "Bank transfer"
+    | "JazzCash"
+    | "Easypaisa"
+    | "Card"
+    | "Other"
+  )[],
+  receiptTitle: "Payment Receipt",
+  receiptPhone: "",
+  receiptFooter: "",
+  showAddress: true,
+  overdueAlerts: true,
+  upcomingAlerts: true,
+  manualReminders: true,
+};
+
+router.get("/settings", async (_req, res): Promise<void> => {
+  const [row] = await db
+    .select({ settings: workspaceSettingsTable.settings })
+    .from(workspaceSettingsTable)
+    .where(eq(workspaceSettingsTable.id, settingsId))
+    .limit(1);
+  const parsed = GetWorkspaceSettingsResponse.parse({
+    ...defaultSettings,
+    ...(row?.settings ?? {}),
+  });
+  res.json(parsed);
+});
+
+router.patch("/settings", async (req, res): Promise<void> => {
+  const body = UpdateWorkspaceSettingsBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+  const normalized = {
+    ...body.data,
+    businessName: body.data.businessName.trim(),
+    ownerName: body.data.ownerName.trim(),
+    phone: body.data.phone.trim(),
+    email: body.data.email.trim(),
+    city: body.data.city.trim(),
+    address: body.data.address.trim(),
+    timezone: body.data.timezone.trim(),
+    receiptTitle: body.data.receiptTitle.trim(),
+    receiptPhone: body.data.receiptPhone.trim(),
+    receiptFooter: body.data.receiptFooter.trim(),
+  };
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: normalized.timezone }).format();
+  } catch {
+    res.status(400).json({ error: "Enter a valid time zone such as Asia/Karachi." });
+    return;
+  }
+  const [row] = await db
+    .insert(workspaceSettingsTable)
+    .values({ id: settingsId, settings: normalized })
+    .onConflictDoUpdate({
+      target: workspaceSettingsTable.id,
+      set: { settings: normalized, updatedAt: new Date() },
+    })
+    .returning({ settings: workspaceSettingsTable.settings });
+  const response = UpdateWorkspaceSettingsResponse.parse(row.settings);
+  req.log.info({ settingsId }, "Workspace settings updated");
+  res.json(response);
+});
+
+export default router;

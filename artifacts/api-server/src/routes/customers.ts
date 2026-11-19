@@ -1,12 +1,21 @@
 import { Router, type IRouter } from "express";
-import { asc, ilike, or } from "drizzle-orm";
+import { asc, eq, ilike, or } from "drizzle-orm";
 import {
   CreateCustomerBody,
   CreateCustomerResponse,
+  DeleteCustomerParams,
   ListCustomersQueryParams,
   ListCustomersResponse,
+  UpdateCustomerBody,
+  UpdateCustomerParams,
+  UpdateCustomerResponse,
 } from "@workspace/api-zod";
-import { activityTable, customersTable, db } from "@workspace/db";
+import {
+  activityTable,
+  customersTable,
+  db,
+  devicesTable,
+} from "@workspace/db";
 
 const router: IRouter = Router();
 
@@ -58,6 +67,70 @@ router.post("/customers", async (req, res): Promise<void> => {
 
   req.log.info({ customerId: customer.id }, "Customer created");
   res.status(201).json(CreateCustomerResponse.parse(customer));
+});
+
+router.patch("/customers/:customerId", async (req, res): Promise<void> => {
+  const params = UpdateCustomerParams.safeParse(req.params);
+  const body = UpdateCustomerBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({
+      error: params.error?.message ?? body.error?.message ?? "Invalid request.",
+    });
+    return;
+  }
+
+  const [customer] = await db
+    .update(customersTable)
+    .set({
+      name: body.data.name.trim(),
+      phone: body.data.phone.trim(),
+      email: body.data.email?.trim() || null,
+    })
+    .where(eq(customersTable.id, params.data.customerId))
+    .returning();
+  if (!customer) {
+    res.status(404).json({ error: "Customer not found." });
+    return;
+  }
+
+  await db.insert(activityTable).values({
+    eventType: "customer.updated",
+    message: `Customer contact details updated for ${customer.name}.`,
+    customerId: customer.id,
+  });
+  req.log.info({ customerId: customer.id }, "Customer updated");
+  res.json(UpdateCustomerResponse.parse(customer));
+});
+
+router.delete("/customers/:customerId", async (req, res): Promise<void> => {
+  const params = DeleteCustomerParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [device] = await db
+    .select({ id: devicesTable.id })
+    .from(devicesTable)
+    .where(eq(devicesTable.customerId, params.data.customerId))
+    .limit(1);
+  if (device) {
+    res.status(409).json({
+      error: "This customer has linked device and finance records. Keep the record to preserve its history.",
+    });
+    return;
+  }
+
+  const [customer] = await db
+    .delete(customersTable)
+    .where(eq(customersTable.id, params.data.customerId))
+    .returning({ id: customersTable.id, name: customersTable.name });
+  if (!customer) {
+    res.status(404).json({ error: "Customer not found." });
+    return;
+  }
+  req.log.info({ customerId: customer.id }, "Customer deleted");
+  res.sendStatus(204);
 });
 
 export default router;

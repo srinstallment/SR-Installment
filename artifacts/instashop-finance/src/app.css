@@ -303,3 +303,49 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .send-form { align-items: stretch; flex-direction: column; }.send-form .button { align-self: stretch; }
   .email-config { flex-wrap: wrap; }.email-config > div { flex-basis: calc(100% - 55px); }.config-state { margin-left: 47px; }
 }
+
+.report-filter { display:flex; align-items:center; justify-content:space-between; gap:22px; margin-bottom:16px; padding:18px 20px; }
+.report-filter p { margin:6px 0 0; color:var(--ui-text-soft); font-size:11px; }
+.report-date-controls { display:flex; align-items:flex-end; gap:10px; }
+.report-date-controls .field { min-width:145px; }
+.report-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+.report-stat { min-height:130px; display:flex; flex-direction:column; align-items:flex-start; padding:19px; }
+.report-stat > span { color:var(--ui-text-soft); font-size:11px; }
+.report-stat strong { margin-top:16px; color:var(--ui-text); font:700 clamp(20px,2.6vw,28px) var(--app-font-display); letter-spacing:-.7px; }
+.report-stat small { margin-top:5px; color:var(--ui-text-muted); font-size:10px; }
+.report-period { margin:14px 2px; color:var(--ui-text-muted); font:10px var(--app-font-mono); }
+.receipt-card { display:grid; gap:12px; padding:18px; border:1px solid var(--ui-border); border-radius:10px; background:var(--ui-surface-raised); }
+.receipt-brand { color:var(--ui-text); font:700 19px var(--app-font-display); }
+.receipt-rule { height:1px; background:var(--ui-border); }
+.receipt-line { display:flex; justify-content:space-between; gap:15px; color:var(--ui-text-soft); font-size:11px; }
+.receipt-line strong { color:var(--ui-text); font-weight:600; text-align:right; }
+.receipt-card > p { margin:5px 0; color:var(--ui-text-muted); font-size:10px; line-height:1.5; }
+.text-danger { color:var(--ui-danger-text); }
+.account-chip { display:inline-block; margin:2px 4px 2px 0; padding:4px 7px; border:1px solid var(--ui-blue-border); border-radius:6px; color:var(--ui-blue-soft); background:var(--ui-surface-raised); font-size:9px; text-decoration:none; }
+.account-chip:hover { color:var(--ui-text); border-color:var(--ui-blue); }
+.reminder-notes { max-width:190px; overflow:hidden; text-overflow:ellipsis; }
+.check-group { display:flex; flex-wrap:wrap; gap:10px 15px; padding:8px 0; }
+.check-group label { display:inline-flex; align-items:center; gap:7px; color:var(--ui-text-soft); font-size:10px; font-weight:400; }
+.check-group input { width:15px; height:15px; accent-color:var(--ui-blue); }
+.settings-toggles { padding-top:13px; border-top:1px solid var(--ui-border); }
+.settings-form { margin-top:18px; }
+.reminder-form { gap:12px; }
+.page-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 15px; border-top:1px solid var(--ui-border); color:var(--ui-text-soft); font-size:10px; }
+.page-controls > div { display:flex; gap:8px; }
+.help-card .button { width:100%; margin-top:13px; }
+@media (max-width:760px) {
+  .report-filter { align-items:stretch; flex-direction:column; }
+  .report-date-controls { align-items:stretch; flex-direction:column; }
+  .report-date-controls .field { min-width:0; }
+  .report-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .report-stat { min-height:116px; padding:14px; }
+  .reminder-form { grid-template-columns:1fr; }
+  .page-controls { align-items:stretch; flex-direction:column; }
+  .page-controls > div { width:100%; }
+  .page-controls .button { flex:1; }
+}
+@media print {
+  body * { visibility:hidden; }
+  .receipt-card, .receipt-card * { visibility:visible; }
+  .receipt-card { position:absolute; inset:0; width:100%; border:0; color:#142344; background:white; }
+}
