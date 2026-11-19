@@ -13,4 +13,15 @@ export interface DeviceScheduleUpdate {
      * @maximum 30
      */
   graceDays?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     * @nullable
+     */
+  profitPercent?: number | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  planNotes?: string | null;
 }

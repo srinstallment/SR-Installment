@@ -84,6 +84,16 @@ export interface Customer {
   phone: string;
   /** @nullable */
   email: string | null;
+  /** @nullable */
+  nationalId: string | null;
+  /** @nullable */
+  city: string | null;
+  /** @nullable */
+  joinedDate: string | null;
+  /** @nullable */
+  address: string | null;
+  /** @nullable */
+  notes: string | null;
   createdAt: string;
 }
 
@@ -100,6 +110,28 @@ export interface CustomerInput {
   phone: string;
   /** @nullable */
   email?: string | null;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  nationalId?: string | null;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  city?: string | null;
+  /** @nullable */
+  joinedDate?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  address?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
 }
 
 export interface PaymentRecord {
@@ -145,6 +177,24 @@ export interface PaymentUpdate {
   notes: string;
 }
 
+export interface PortfolioPlanFinancial {
+  deviceId: string;
+  customerName: string;
+  customerPhone: string;
+  model: string;
+  total: number;
+  estimatedCost: number;
+  received: number;
+  outstanding: number;
+  /** @nullable */
+  profitPercent: number | null;
+  expectedProfit: number;
+  realizedProfit: number;
+  /** @nullable */
+  nextDueDate: string | null;
+  status: string;
+}
+
 export interface ReportSummary {
   collectedAmount: number;
   transactionCount: number;
@@ -152,6 +202,13 @@ export interface ReportSummary {
   outstandingAmount: number;
   overdueAmount: number;
   pendingValue: number;
+  portfolioPurchaseCost: number;
+  portfolioReceivedAmount: number;
+  portfolioMarketBalance: number;
+  portfolioExpectedProfit: number;
+  portfolioRealizedProfit: number;
+  missingMarkupCount: number;
+  portfolioPlans: PortfolioPlanFinancial[];
   /** @nullable */
   periodFrom: string | null;
   /** @nullable */
@@ -462,6 +519,10 @@ export interface Device {
   /** @nullable */
   serialNumber: string | null;
   principal: number;
+  /** @nullable */
+  profitPercent: number | null;
+  /** @nullable */
+  planNotes: string | null;
   installmentCount: number;
   startDate: string;
   nextDueDate: string;
@@ -492,6 +553,17 @@ export interface DeviceInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     * @nullable
+     */
+  profitPercent?: number | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  planNotes?: string | null;
   /**
      * @minimum 1
      * @maximum 60
@@ -552,6 +624,17 @@ export interface DeviceScheduleUpdate {
      * @maximum 30
      */
   graceDays?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     * @nullable
+     */
+  profitPercent?: number | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  planNotes?: string | null;
 }
 
 export type InstallmentStatus = typeof InstallmentStatus[keyof typeof InstallmentStatus];

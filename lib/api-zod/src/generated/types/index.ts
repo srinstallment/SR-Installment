@@ -52,6 +52,7 @@ export * from './paymentRecord';
 export * from './paymentResult';
 export * from './paymentUpdate';
 export * from './paymentUpdateMethod';
+export * from './portfolioPlanFinancial';
 export * from './reminder';
 export * from './reminderInput';
 export * from './reminderInputPriority';

@@ -12,5 +12,15 @@ export interface Customer {
   phone: string;
   /** @nullable */
   email: string | null;
+  /** @nullable */
+  nationalId: string | null;
+  /** @nullable */
+  city: string | null;
+  /** @nullable */
+  joinedDate: Date | null;
+  /** @nullable */
+  address: string | null;
+  /** @nullable */
+  notes: string | null;
   createdAt: Date;
 }

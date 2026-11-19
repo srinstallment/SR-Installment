@@ -9,6 +9,7 @@ import {
   CircleAlert, Clock3, CreditCard, LayoutDashboard, LockKeyhole,
   Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
+  CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
@@ -81,6 +82,20 @@ const dateTimeLabel = (value?: string | null) => {
   } catch {
     return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
   }
+};
+const todayForWorkspace = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date());
+const nextCalendarMonth = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month - 1, 1));
+  target.setUTCMonth(target.getUTCMonth() + 1);
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().slice(0, 10);
 };
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
   const escape = (value: string | number | null | undefined) => `"${String(value ?? '').replaceAll('"', '""')}"`;
@@ -313,50 +328,292 @@ function DashboardPage() {
   </div>;
 }
 
+function FinancePlanDialog({ customers, selectedCustomerId, onClose }: { customers: Customer[]; selectedCustomerId?: string; onClose: () => void }) {
+  const create = useCreateDevice();
+  const qc = useQueryClient();
+  const today = todayForWorkspace();
+  const [form, setForm] = useState({
+    customerId: selectedCustomerId || '',
+    model: '',
+    imei: '',
+    serialNumber: '',
+    principal: '',
+    installmentCount: '12',
+    startDate: today,
+    firstDueDate: nextCalendarMonth(today),
+    graceDays: '3',
+    profitPercent: '',
+    planNotes: '',
+  });
+  const [created, setCreated] = useState<{ token: string; endpoint: string; model: string } | null>(null);
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    create.mutate({
+      data: {
+        customerId: form.customerId,
+        model: form.model.trim(),
+        imei: form.imei.trim(),
+        serialNumber: form.serialNumber.trim() || null,
+        principal: Number(form.principal),
+        installmentCount: Number(form.installmentCount),
+        startDate: form.startDate,
+        firstDueDate: form.firstDueDate,
+        graceDays: Number(form.graceDays),
+        profitPercent: form.profitPercent.trim() ? Number(form.profitPercent) : null,
+        planNotes: form.planNotes.trim() || null,
+      },
+    }, {
+      onSuccess: async (result) => {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
+          qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+          qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
+          qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
+          qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+          qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+          qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+        ]);
+        setCreated({ token: result.enrollmentToken, endpoint: result.enrollmentEndpoint, model: result.device.model });
+      },
+    });
+  };
+  if (created) return <Dialog title="Finance plan created" description="The repayment schedule is saved. Keep the one-time device enrollment token private." onClose={onClose} testId="dialog-plan-created">
+    <div className="token-panel"><span>ENROLLMENT TOKEN</span><code>{created.token}</code><span>ENROLLMENT ENDPOINT</span><code>{created.endpoint}</code><p>{created.model} remains pending until an enrolled agent completes setup.</p></div>
+    <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => { void navigator.clipboard?.writeText(created.token); }}>Copy token</Button><Button type="button" onClick={onClose}>Done</Button></div>
+  </Dialog>;
+  return <Dialog title="Create installment plan" description="Save the customer's financed device, repayment dates, and optional markup for portfolio estimates." onClose={onClose} testId="dialog-create-finance-plan">
+    <form onSubmit={save} className="form-stack form-grid">
+      <Field label="Customer"><select required value={form.customerId} onChange={(event) => setForm({ ...form, customerId: event.target.value })} disabled={Boolean(selectedCustomerId)} data-testid="select-plan-customer"><option value="">Choose a customer</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
+      <Field label="Product / device model"><input required minLength={2} maxLength={100} value={form.model} onChange={(event) => setForm({ ...form, model: event.target.value })} data-testid="input-plan-model" /></Field>
+      <Field label="IMEI"><input required minLength={8} maxLength={32} inputMode="numeric" value={form.imei} onChange={(event) => setForm({ ...form, imei: event.target.value })} data-testid="input-plan-imei" /></Field>
+      <Field label="Serial number"><input maxLength={80} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></Field>
+      <Field label="Total plan amount"><input required type="number" min="0.01" step="0.01" value={form.principal} onChange={(event) => setForm({ ...form, principal: event.target.value })} data-testid="input-plan-total" /></Field>
+      <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
+      <Field label="Plan start date"><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} data-testid="input-plan-start-date" /></Field>
+      <Field label="First installment due"><input required type="date" value={form.firstDueDate} onChange={(event) => setForm({ ...form, firstDueDate: event.target.value })} data-testid="input-plan-first-due" /></Field>
+      <Field label="Grace period (days)"><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
+      <Field label="Profit markup on purchase cost (%)" hint="Leave blank if unknown. Reports will assume 0% until you enter it."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
+      <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={form.planNotes} onChange={(event) => setForm({ ...form, planNotes: event.target.value })} /></Field>
+      {create.isError && <p className="form-error form-full" role="alert">The plan could not be saved. Check the customer, IMEI, and schedule, then try again.</p>}
+      <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={onClose}>Cancel</Button><Button type="submit" disabled={create.isPending || !customers.length} data-testid="button-submit-finance-plan">{create.isPending ? 'Saving plan…' : 'Create plan'}</Button></div>
+    </form>
+  </Dialog>;
+}
+
 function CustomersPage() {
   const customers = useListCustomers();
   const devices = useListDevices();
+  const installments = useListInstallments(undefined);
+  const payments = useListPayments();
   const create = useCreateCustomer();
   const update = useUpdateCustomer();
   const remove = useDeleteCustomer();
+  const record = useRecordPayment();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
+  const [profile, setProfile] = useState<Customer | null>(null);
+  const [planCustomerId, setPlanCustomerId] = useState('');
+  const [selectedInstallment, setSelectedInstallment] = useState<Installment | null>(null);
+  const [paymentForm, setPaymentForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState({ name: '', phone: '', email: '' });
-  const rows = useMemo(() => (customers.data || []).filter((c) => `${c.name} ${c.phone} ${c.email || ''}`.toLowerCase().includes(search.toLowerCase())), [customers.data, search]);
-  const pageSize = Number(document.documentElement.dataset.rowsPerPage || 20);
+  const emptyForm = () => ({ name: '', phone: '', email: '', nationalId: '', city: '', joinedDate: todayForWorkspace(), address: '', notes: '' });
+  const [form, setForm] = useState(emptyForm);
+  const rows = useMemo(() => (customers.data || []).filter((customer) =>
+    `${customer.name} ${customer.phone} ${customer.email || ''} ${customer.nationalId || ''} ${customer.city || ''}`.toLowerCase().includes(search.toLowerCase())
+  ), [customers.data, search]);
+  const pageSize = Math.min(20, Number(document.documentElement.dataset.rowsPerPage || 20));
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const dismiss = () => { setOpen(false); setEditing(null); setForm({ name: '', phone: '', email: '' }); };
+  const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
+  const scheduleFor = (deviceId: string) => (installments.data || []).filter((item) => item.deviceId === deviceId);
+  const financialsFor = (customer: Customer) => {
+    const accounts = linkedDevices(customer.id);
+    const plans = accounts.map((device) => scheduleFor(device.id));
+    const paid = plans.flat().reduce((sum, item) => sum + item.paidAmount, 0);
+    const outstanding = plans.flat().reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+    const financed = accounts.reduce((sum, device) => sum + device.principal, 0);
+    const status = !accounts.length ? 'No plans'
+      : outstanding <= 0 ? 'Completed'
+        : plans.flat().some((item) => item.status === 'Overdue') ? 'Overdue'
+          : accounts.some((device) => device.status === 'Pending') ? 'Pending'
+            : accounts.some((device) => device.status === 'Grace Period') ? 'Grace Period'
+              : accounts.some((device) => /locked/i.test(device.status)) ? 'Locked'
+                : 'Active';
+    return { accounts, financed, paid, outstanding, status };
+  };
+  const dismiss = () => { setOpen(false); setEditing(null); setForm(emptyForm()); };
+  const invalidateFinance = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+    ]);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const data = { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null };
-    const onSuccess = async () => { await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); await qc.invalidateQueries({ queryKey: getListActivityQueryKey() }); dismiss(); setNotice(editing ? 'Customer record updated.' : 'Customer record created.'); };
+    const data = {
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      email: form.email.trim() || null,
+      nationalId: form.nationalId.trim() || null,
+      city: form.city.trim() || null,
+      joinedDate: form.joinedDate || null,
+      address: form.address.trim() || null,
+      notes: form.notes.trim() || null,
+    };
+    const onSuccess = async () => {
+      await invalidateFinance();
+      dismiss();
+      setNotice(editing ? 'Customer record updated.' : 'Customer record created.');
+    };
     if (editing) update.mutate({ customerId: editing.id, data }, { onSuccess, onError: () => setNotice('Customer could not be updated.') });
     else create.mutate({ data }, { onSuccess, onError: () => setNotice('Customer could not be saved. Review the details and try again.') });
   };
+  const editCustomer = (customer: Customer) => {
+    setEditing(customer);
+    setForm({
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email || '',
+      nationalId: customer.nationalId || '',
+      city: customer.city || '',
+      joinedDate: customer.joinedDate ? String(customer.joinedDate).slice(0, 10) : '',
+      address: customer.address || '',
+      notes: customer.notes || '',
+    });
+    setProfile(null);
+    setOpen(true);
+  };
   const deleteCustomer = (customer: Customer) => {
-    if (devices.data?.some((device) => device.customerId === customer.id)) {
-      setNotice('This customer has financed devices. Their record cannot be deleted while finance accounts are linked.');
+    if (linkedDevices(customer.id).length) {
+      setNotice('This customer has financed devices. Their record is retained to protect finance and payment history.');
       return;
     }
     if (!window.confirm(`Delete customer record for ${customer.name}?`)) return;
-    remove.mutate({ customerId: customer.id }, { onSuccess: async () => { await qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setNotice('Customer record deleted.'); }, onError: () => setNotice('Customer could not be deleted.') });
+    remove.mutate({ customerId: customer.id }, {
+      onSuccess: async () => { await invalidateFinance(); setProfile(null); setNotice('Customer record deleted.'); },
+      onError: () => setNotice('Customer could not be deleted.'),
+    });
+  };
+  const startPayment = (installment: Installment) => {
+    setProfile(null);
+    setSelectedInstallment(installment);
+    setPaymentForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', reference: '', notes: '' });
+  };
+  const submitPayment = (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedInstallment) return;
+    record.mutate({
+      installmentId: selectedInstallment.id,
+      data: {
+        amount: Number(paymentForm.amount),
+        method: paymentForm.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other',
+        reference: paymentForm.reference.trim() || null,
+        notes: paymentForm.notes.trim(),
+      },
+    }, {
+      onSuccess: async (result) => {
+        await invalidateFinance();
+        setSelectedInstallment(null);
+        setNotice(result.releaseQueued ? 'Final payment recorded. Device release is queued for agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request is queued for agent confirmation.' : 'Payment recorded.');
+      },
+      onError: () => setNotice('Payment could not be recorded. No payment was added.'),
+    });
+  };
+  const exportCustomer = (customer: Customer) => {
+    const accounts = linkedDevices(customer.id);
+    const deviceIds = accounts.map((device) => device.id);
+    downloadJson(`instashop-customer-${customer.id}.json`, {
+      customer,
+      financePlans: accounts,
+      installments: (installments.data || []).filter((item) => deviceIds.includes(item.deviceId)),
+      payments: (payments.data || []).filter((payment) => deviceIds.includes(payment.deviceId)),
+    });
   };
   return <div className="enter">
-    <PageTitle eyebrow="PEOPLE & ACCOUNTS" title="Customers" detail="Keep customer contact details together with their financed devices." action={<Button onClick={() => { setNotice(''); setEditing(null); setForm({ name: '', phone: '', email: '' }); setOpen(true); }} data-testid="button-add-customer"><Plus size={17} /> Add customer</Button>} />
+    <PageTitle eyebrow="PEOPLE & ACCOUNTS" title="Customers" detail="Customer profiles, financed plans, balances, and payment history." action={<Button onClick={() => { setNotice(''); setEditing(null); setForm(emptyForm()); setOpen(true); }} data-testid="button-add-customer"><Plus size={17} /> Add customer</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-customer-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-customer-feedback"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer records</h2><span className="count-chip">{customers.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Find a customer" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'Added'], rows.map((c, i) => [i + 1, c.name, c.phone, c.email, c.createdAt]))}><Download size={15} /> Export CSV</Button></div></div>
-      {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Phone</th><th>Email</th><th>Finance accounts</th><th>Added</th><th>Actions</th></tr></thead><tbody>{pageRows.map((c, i) => { const linked = devices.data?.filter((device) => device.customerId === c.id) || []; return <tr key={c.id} data-testid={`row-customer-${c.id}`}><td>{(page - 1) * pageSize + i + 1}</td><td><div className="person-cell"><span className="person-initials">{c.name.trim().slice(0, 1).toUpperCase()}</span><strong>{c.name}</strong></div></td><td>{c.phone}</td><td>{c.email || <span className="muted">Not provided</span>}</td><td>{devices.isLoading ? 'Loading…' : linked.length ? linked.map((d) => <Link key={d.id} href="/devices" className="account-chip">{d.model}</Link>) : <span className="muted">None</span>}</td><td>{dateLabel(c.createdAt)}</td><td><div className="row-actions"><button className="text-action" onClick={() => { setEditing(c); setForm({ name: c.name, phone: c.phone, email: c.email || '' }); setOpen(true); }}>Edit</button><button className="text-action text-danger" onClick={() => deleteCustomer(c)}>Delete</button></div></td></tr>; })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} /></> : <QueryMessage retry={() => void customers.refetch()} />}</Panel>
-    {open && <Dialog title={editing ? 'Edit customer' : 'Add a customer'} description={editing ? 'Update customer contact details.' : 'Create a customer record for a financed device.'} onClose={dismiss} testId="dialog-create-customer"><form onSubmit={submit} className="form-stack">
-      <Field label="Full name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Customer name" data-testid="input-customer-name" /></Field>
-      <Field label="Phone number"><input required minLength={5} maxLength={40} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555 000 0000" data-testid="input-customer-phone" /></Field>
-      <Field label="Email address" hint="Optional; used for customer email notifications."><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" data-testid="input-customer-email" /></Field>
-      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Save customer'}</Button></div>
-    </form></Dialog>}
+    <div className="finance-summary-grid customer-summary-grid">
+      <Panel className="finance-summary-card"><span>All customer profiles</span><strong>{customers.data?.length ?? '—'}</strong><small>Ordered with first-added customers at the top</small></Panel>
+      <Panel className="finance-summary-card"><span>Finance accounts</span><strong>{devices.data?.length ?? '—'}</strong><small>Linked to saved customer profiles</small></Panel>
+      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money((installments.data || []).reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining scheduled customer payments</small></Panel>
+      <Panel className="finance-summary-card"><span>Overdue accounts</span><strong>{new Set((installments.data || []).filter((item) => item.status === 'Overdue').map((item) => item.deviceId)).size}</strong><small>Plans with unpaid past-due installments</small></Panel>
+    </div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.accounts.length, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
+      {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <>
+        <div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Contact</th><th>Plans</th><th>Financed</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map((customer, index) => {
+          const summary = financialsFor(customer);
+          return <tr key={customer.id} data-testid={`row-customer-${customer.id}`}>
+            <td>{(page - 1) * pageSize + index + 1}</td>
+            <td><div className="person-cell"><span className="person-initials">{customer.name.trim().slice(0, 1).toUpperCase()}</span><div><strong>{customer.name}</strong><span className="table-subline">{customer.city || 'City not provided'} · {customer.id.slice(0, 8)}</span></div></div></td>
+            <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
+            <td>{summary.accounts.length}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
+            <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
+            <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button><button className="text-action text-danger" type="button" onClick={() => deleteCustomer(customer)}>Delete</button></div></td>
+          </tr>;
+        })}</tbody></table></div>
+        <PageControls page={page} pageCount={pageCount} onChange={setPage} />
+      </> : <QueryMessage retry={() => void customers.refetch()} />}
+    </Panel>
+    {open && <Dialog title={editing ? 'Edit customer details' : 'Add a customer'} description={editing ? 'Update the saved legal, contact, and address information.' : 'Create a customer profile before adding a finance plan.'} onClose={dismiss} testId="dialog-create-customer">
+      <form onSubmit={submit} className="form-stack form-grid">
+        <Field label="Full legal name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} data-testid="input-customer-name" /></Field>
+        <Field label="Mobile / WhatsApp"><input required minLength={5} maxLength={40} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} data-testid="input-customer-phone" /></Field>
+        <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} data-testid="input-customer-email" /></Field>
+        <Field label="National ID / CNIC"><input maxLength={80} value={form.nationalId} onChange={(event) => setForm({ ...form, nationalId: event.target.value })} data-testid="input-customer-national-id" /></Field>
+        <Field label="City"><input maxLength={120} value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} data-testid="input-customer-city" /></Field>
+        <Field label="Date joined"><input type="date" value={form.joinedDate} onChange={(event) => setForm({ ...form, joinedDate: event.target.value })} data-testid="input-customer-joined-date" /></Field>
+        <Field label="Full residential address"><input maxLength={500} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} className="field-wide" data-testid="input-customer-address" /></Field>
+        <Field label="Internal notes"><textarea rows={3} maxLength={2000} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} data-testid="input-customer-notes" /></Field>
+        {(create.isError || update.isError) && <p className="form-error form-full" role="alert">Customer details could not be saved. Check the required name and phone number.</p>}
+        <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create customer'}</Button></div>
+      </form>
+    </Dialog>}
+    {profile && (() => {
+      const summary = financialsFor(profile);
+      const accountIds = summary.accounts.map((device) => device.id);
+      const customerPayments = (payments.data || []).filter((payment) => accountIds.includes(payment.deviceId));
+      return <Dialog title="Customer profile" description={`${profile.name} · ${profile.id}`} onClose={() => setProfile(null)} testId="dialog-customer-profile">
+        <div className="customer-profile-grid">
+          {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+        </div>
+        <div className="profile-section-head"><div><h3>Finance plans</h3><p>Devices, schedules, and current repayment progress.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
+        {devices.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.accounts.length ? <div className="customer-plan-list">{summary.accounts.map((device) => {
+          const schedule = scheduleFor(device.id);
+          const devicePayments = customerPayments.filter((payment) => payment.deviceId === device.id);
+          const due = schedule.filter((item) => item.paidAmount + 0.005 < item.amount).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
+          const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+          const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+          return <section className="customer-plan-card" key={device.id}>
+            <div className="customer-plan-title"><div><strong>{device.model}</strong><span>{device.imei} · Started {dateLabel(device.startDate)}</span></div><span className={statusClass(device.status)}>{device.status}</span></div>
+            <div className="customer-plan-metrics"><span>Plan total <b>{money(device.principal)}</b></span><span>Paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup <b>{device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`}</b></span></div>
+            {device.planNotes && <p className="customer-plan-notes">{device.planNotes}</p>}
+            <div className="table-scroll customer-subtable"><table><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div>
+            <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
+          </section>;
+        })}</div> : <div className="empty-state compact-empty"><strong>No finance plans yet</strong><p>Create a plan to add the first device and repayment schedule.</p></div>}
+        {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded. Try again after closing this profile.</p>}
+        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button><Button type="button" onClick={() => setProfile(null)}>Close</Button></div>
+      </Dialog>;
+    })()}
+    {planCustomerId && <FinancePlanDialog customers={customers.data || []} selectedCustomerId={planCustomerId} onClose={() => setPlanCustomerId('')} />}
+    {selectedInstallment && <Dialog title="Record customer payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · remaining ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-customer-record-payment">
+      <form onSubmit={submitPayment} className="form-stack">
+        <Field label="Payment amount"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm({ ...paymentForm, amount: event.target.value })} /></Field>
+        <Field label="Payment method"><select value={paymentForm.method} onChange={(event) => setPaymentForm({ ...paymentForm, method: event.target.value })}><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
+        <Field label="Reference"><input maxLength={120} value={paymentForm.reference} onChange={(event) => setPaymentForm({ ...paymentForm, reference: event.target.value })} /></Field>
+        <Field label="Payment notes"><textarea rows={3} maxLength={1000} value={paymentForm.notes} onChange={(event) => setPaymentForm({ ...paymentForm, notes: event.target.value })} /></Field>
+        {record.isError && <p className="form-error" role="alert">Payment could not be recorded.</p>}
+        <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelectedInstallment(null)}>Cancel</Button><Button type="submit" disabled={record.isPending}>{record.isPending ? 'Recording…' : 'Record payment'}</Button></div>
+      </form>
+    </Dialog>}
   </div>;
 }
 
@@ -474,48 +731,154 @@ function DevicesPage() {
 }
 
 function InstallmentsPage() {
+  const devices = useListDevices();
   const installments = useListInstallments(undefined);
+  const payments = useListPayments();
+  const customers = useListCustomers();
   const record = useRecordPayment();
+  const updateSchedule = useUpdateDeviceSchedule();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState('all');
-  const [selected, setSelected] = useState<Installment | null>(null);
+  const [sort, setSort] = useState('due');
+  const [selectedInstallment, setSelectedInstallment] = useState<Installment | null>(null);
+  const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
+  const [markupDevice, setMarkupDevice] = useState<{ device: Device; value: string } | null>(null);
+  const [planDialog, setPlanDialog] = useState(false);
   const [form, setForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
-  const rows = useMemo(() => (installments.data || []).filter((i) => `${i.customerName} ${i.model}`.toLowerCase().includes(search.toLowerCase()) && (filter === 'all' || i.status.toLowerCase() === filter)), [installments.data, search, filter]);
-  const pageSize = Number(document.documentElement.dataset.rowsPerPage || 20);
+  const planRows = useMemo(() => (devices.data || []).map((device) => {
+    const schedule = (installments.data || []).filter((item) => item.deviceId === device.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+    const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+    const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+    const next = schedule.find((item) => item.paidAmount + 0.005 < item.amount) || null;
+    const status = outstanding <= 0 ? (device.status === 'Released' ? 'Released' : 'Completed')
+      : schedule.some((item) => item.status === 'Overdue') ? 'Overdue'
+        : device.status === 'Pending' ? 'Pending'
+          : device.status === 'Grace Period' ? 'Grace Period'
+            : /locked/i.test(device.status) ? 'Locked'
+              : device.status === 'Released' ? 'Released'
+                : 'Active';
+    return { device, schedule, paid, outstanding, next, status };
+  }), [devices.data, installments.data]);
+  const rows = useMemo(() => {
+    const matching = planRows.filter(({ device, status }) =>
+      `${device.customerName} ${device.customerPhone} ${device.model} ${device.imei}`.toLowerCase().includes(search.toLowerCase()) &&
+      (filter === 'all' || status.toLowerCase() === filter)
+    );
+    return [...matching].sort((a, b) => sort === 'balance'
+      ? b.outstanding - a.outstanding
+      : sort === 'customer'
+        ? a.device.customerName.localeCompare(b.device.customerName)
+        : String(a.next?.dueDate || '9999').localeCompare(String(b.next?.dueDate || '9999')));
+  }, [planRows, search, filter, sort]);
+  const pageSize = Math.min(20, Number(document.documentElement.dataset.rowsPerPage || 20));
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const invalidateFinance = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+    ]);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!selected) return;
-    record.mutate({ installmentId: selected.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
+    if (!selectedInstallment) return;
+    record.mutate({ installmentId: selectedInstallment.id, data: { amount: Number(form.amount), method: form.method as 'Cash' | 'Bank Transfer' | 'Mobile Wallet' | 'Other', reference: form.reference.trim() || null, notes: form.notes.trim() } }, {
       onSuccess: async (result) => {
-        await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() });
-        await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() });
-        await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-        await qc.invalidateQueries({ queryKey: getListActivityQueryKey() });
-        await qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
-        await qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() });
-        setSelected(null); setForm({ amount: '', method: 'Cash', reference: '', notes: '' });
-        setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued and still requires device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request was queued; it is not applied until acknowledged by the device.' : result.fullyPaid ? 'Final payment recorded. This device is marked Released because no agent is enrolled.' : 'Payment recorded.');
+        await invalidateFinance();
+        setSelectedInstallment(null); setForm({ amount: '', method: 'Cash', reference: '', notes: '' });
+        setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued for device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request is queued for device-agent confirmation.' : result.fullyPaid ? 'Final payment recorded. This device is marked released because no agent is enrolled.' : 'Payment recorded.');
       },
       onError: () => setNotice('Payment could not be recorded. No payment was added.'),
     });
   };
+  const saveMarkup = (event: FormEvent) => {
+    event.preventDefault();
+    if (!markupDevice) return;
+    updateSchedule.mutate({
+      deviceId: markupDevice.device.id,
+      data: { profitPercent: markupDevice.value.trim() ? Number(markupDevice.value) : null },
+    }, {
+      onSuccess: async () => { await invalidateFinance(); setMarkupDevice(null); setNotice('Profit markup saved. Reports now use the updated plan estimate.'); },
+      onError: () => setNotice('Profit markup could not be saved.'),
+    });
+  };
+  const openPayment = (installment: Installment) => {
+    setSelectedDevice(null);
+    setSelectedInstallment(installment);
+    setForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', reference: '', notes: '' });
+  };
+  const totalPlans = planRows.length;
+  const totalFinanced = planRows.reduce((sum, plan) => sum + plan.device.principal, 0);
+  const totalCollected = planRows.reduce((sum, plan) => sum + plan.paid, 0);
+  const totalOutstanding = planRows.reduce((sum, plan) => sum + plan.outstanding, 0);
   return <div className="enter">
-    <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installments" detail="Review upcoming and overdue payments, then record received payments." />
+    <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installment portfolio" detail="Search financed plans, track payment progress, and manage each repayment schedule." action={<Button onClick={() => setPlanDialog(true)} disabled={!customers.data?.length} data-testid="button-add-installment-plan"><Plus size={16} /> Create plan</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-payment-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-payment-feedback"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Repayment schedule</h2><span className="count-chip">{installments.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer or model" aria-label="Search installments" data-testid="input-search-installments" /></label><label className="select-filter"><span className="sr-only">Filter installments</span><select value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All status</option><option value="due">Due</option><option value="overdue">Overdue</option><option value="paid">Paid</option></select><ChevronDown size={14} /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-installments.csv', ['No.', 'Installment', 'Customer', 'Device', 'Due date', 'Amount', 'Paid', 'Status'], rows.map((i, index) => [index + 1, i.installmentNumber, i.customerName, i.model, i.dueDate, i.amount, i.paidAmount, i.status]))}><Download size={15} /> Export CSV</Button></div></div>
-      {installments.isLoading ? <LoadingPanel /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>No.</th><th>Installment</th><th>Customer / device</th><th>Due date</th><th>Amount due</th><th>Paid</th><th>Status</th><th /></tr></thead><tbody>{pageRows.map((i, index) => <tr key={i.id} data-testid={`row-installment-${i.id}`}><td>{(page - 1) * pageSize + index + 1}</td><td><span className="installment-number">#{String(i.installmentNumber).padStart(2, '0')}</span></td><td><strong>{i.customerName}</strong><span className="table-subline">{i.model}</span></td><td>{dateLabel(i.dueDate)}</td><td><strong>{money(i.amount)}</strong></td><td>{money(i.paidAmount)}</td><td><span className={statusClass(i.status)} data-testid={`status-installment-${i.id}`}>{i.status}</span></td><td>{i.status !== 'Paid' && <button className="text-action" onClick={() => { setSelected(i); setForm({ amount: String(Math.max(0, i.amount - i.paidAmount)), method: 'Cash', reference: '', notes: '' }); }} data-testid={`button-record-payment-${i.id}`}><Plus size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} /></> : <QueryMessage retry={() => void installments.refetch()} />}</Panel>
-    {selected && <Dialog title="Record a payment" description={`${selected.customerName} · installment ${selected.installmentNumber} · balance ${money(Math.max(0, selected.amount - selected.paidAmount))}`} onClose={() => setSelected(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
-      <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selected.amount - selected.paidAmount)} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="input-payment-amount" /></Field>
-      <Field label="Payment method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} data-testid="select-payment-method"><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
-      <Field label="Reference" hint="Optional transaction or receipt reference."><input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} data-testid="input-payment-reference" /></Field>
+    <div className="finance-summary-grid">
+      <Panel className="finance-summary-card"><span>Total installment plans</span><strong>{devices.isLoading ? '—' : totalPlans}</strong><small>Saved financed devices</small></Panel>
+      <Panel className="finance-summary-card"><span>Total financed</span><strong>{money(totalFinanced)}</strong><small>Across all portfolio plans</small></Panel>
+      <Panel className="finance-summary-card"><span>Collected payments</span><strong>{money(totalCollected)}</strong><small>Recorded against schedules</small></Panel>
+      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(totalOutstanding)}</strong><small>Still due from customers</small></Panel>
+    </div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Installment portfolio</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls portfolio-controls">
+      <label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search customer, product or IMEI" aria-label="Search installment plans" data-testid="input-search-installments" /></label>
+      <label className="select-filter"><span className="sr-only">Filter plans by status</span><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All statuses</option><option value="active">Active</option><option value="overdue">Overdue</option><option value="locked">Locked</option><option value="completed">Completed</option></select><ChevronDown size={14} /></label>
+      <label className="select-filter"><span className="sr-only">Sort plans</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="due">Sort: next due</option><option value="balance">Sort: highest balance</option><option value="customer">Sort: customer</option></select><ChevronDown size={14} /></label>
+      <Button variant="outline" type="button" onClick={() => downloadCsv('instashop-installments.csv', ['No.', 'Customer', 'Phone', 'Product', 'IMEI', 'Plan total', 'Paid', 'Remaining', 'Installments', 'Next due', 'Markup', 'Status'], rows.map(({ device, schedule, paid, outstanding, next, status }, index) => [index + 1, device.customerName, device.customerPhone, device.model, device.imei, device.principal, paid, outstanding, schedule.length, next?.dueDate || '', device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`, status]))}><Download size={15} /> Export CSV</Button>
+    </div></div>
+      {devices.isLoading || installments.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <>
+        <div className="table-scroll"><table><thead><tr><th>No.</th><th>Plan / customer</th><th>Plan value</th><th>Paid</th><th>Remaining</th><th>Next due</th><th>Progress</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map(({ device, schedule, paid, outstanding, next, status }, index) => {
+          const progress = device.principal > 0 ? Math.min(100, Math.round((paid / device.principal) * 100)) : 0;
+          return <tr key={device.id} data-testid={`row-installment-plan-${device.id}`}>
+            <td>{(page - 1) * pageSize + index + 1}</td>
+            <td><div className="person-cell"><span className="person-initials">{device.customerName.slice(0, 1).toUpperCase()}</span><div><strong>{device.model}</strong><span className="table-subline">{device.customerName} · {device.customerPhone}</span></div></div></td>
+            <td><strong>{money(device.principal)}</strong><span className="table-subline">{schedule.length} installments</span></td><td>{money(paid)}</td><td><strong>{money(outstanding)}</strong></td><td>{next ? dateLabel(next.dueDate) : <span className="muted">Complete</span>}</td>
+            <td><div className="progress-cell"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><small>{progress}%</small></div></td>
+            <td><span className={statusClass(status)}>{status}</span></td>
+            <td><div className="row-actions plan-actions"><button className="text-action" type="button" onClick={() => setSelectedDevice(device)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => setMarkupDevice({ device, value: device.profitPercent == null ? '' : String(device.profitPercent) })}><Percent size={14} /> Markup</button>{next && <button className="text-action" type="button" onClick={() => openPayment(next)}><CircleDollarSign size={14} /> Pay</button>}</div></td>
+          </tr>;
+        })}</tbody></table></div>
+        <PageControls page={page} pageCount={pageCount} onChange={setPage} />
+      </> : <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching installment plans</strong><p>Try another search or status filter, or create a finance plan.</p><Button variant="outline" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</Button></div>}
+    </Panel>
+    {selectedDevice && (() => {
+      const schedule = (installments.data || []).filter((item) => item.deviceId === selectedDevice.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+      const devicePayments = (payments.data || []).filter((payment) => payment.deviceId === selectedDevice.id);
+      const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+      const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+      return <Dialog title="Installment plan details" description={`${selectedDevice.customerName} · ${selectedDevice.model}`} onClose={() => setSelectedDevice(null)} testId="dialog-installment-plan-details">
+        <div className="customer-detail-grid">
+          {[['Customer', selectedDevice.customerName], ['Phone', selectedDevice.customerPhone], ['IMEI', selectedDevice.imei], ['Start date', dateLabel(selectedDevice.startDate)], ['First / next due', dateLabel(selectedDevice.nextDueDate)], ['Installment count', String(selectedDevice.installmentCount)], ['Plan total', money(selectedDevice.principal)], ['Paid', money(paid)], ['Outstanding', money(outstanding)], ['Profit markup', selectedDevice.profitPercent == null ? 'Not set · 0% assumed' : `${selectedDevice.profitPercent}%`], ['Device status', selectedDevice.status], ['Plan notes', selectedDevice.planNotes || 'No notes']].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+        </div>
+        <div className="profile-section-head"><div><h3>Repayment schedule</h3><p>Payment actions update saved balances and eligible device commands.</p></div></div>
+        <div className="table-scroll customer-subtable"><table><thead><tr><th>No.</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => openPayment(item)}><CircleDollarSign size={14} /> Pay</button>}</td></tr>)}</tbody></table></div>
+        <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 15).map((payment) => <div key={payment.id}><span>{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
+        {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded.</p>}
+        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setMarkupDevice({ device: selectedDevice, value: selectedDevice.profitPercent == null ? '' : String(selectedDevice.profitPercent) })}><Percent size={14} /> Edit markup</Button><Button type="button" onClick={() => setSelectedDevice(null)}>Close</Button></div>
+      </Dialog>;
+    })()}
+    {markupDevice && <Dialog title="Profit markup" description={`${markupDevice.device.customerName} · ${markupDevice.device.model}. Markup is calculated on estimated purchase cost.`} onClose={() => setMarkupDevice(null)} testId="dialog-edit-plan-markup">
+      <form onSubmit={saveMarkup} className="form-stack">
+        <Field label="Profit markup (%)" hint="Leave blank if the purchase markup is unknown. The report will assume 0% and count this plan as missing markup."><input type="number" min="0" max="1000" step="0.01" value={markupDevice.value} onChange={(event) => setMarkupDevice({ ...markupDevice, value: event.target.value })} data-testid="input-edit-plan-markup" /></Field>
+        {updateSchedule.isError && <p className="form-error" role="alert">Markup could not be saved.</p>}
+        <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setMarkupDevice(null)}>Cancel</Button><Button type="submit" disabled={updateSchedule.isPending}>{updateSchedule.isPending ? 'Saving…' : 'Save markup'}</Button></div>
+      </form>
+    </Dialog>}
+    {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} />}
+    {selectedInstallment && <Dialog title="Record a payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · balance ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
+      <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="input-payment-amount" /></Field>
+      <Field label="Payment method"><select value={form.method} onChange={(event) => setForm({ ...form, method: event.target.value })} data-testid="select-payment-method"><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>Other</option></select></Field>
+      <Field label="Reference" hint="Optional transaction or receipt reference."><input maxLength={120} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} data-testid="input-payment-reference" /></Field>
       <Field label="Payment notes"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
       {record.isError && <p className="form-error" role="alert">Payment failed. Please try again.</p>}
-      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelected(null)} data-testid="button-cancel-payment">Cancel</Button><Button type="submit" disabled={record.isPending} data-testid="button-submit-payment">{record.isPending ? 'Recording…' : 'Record payment'}</Button></div>
+      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setSelectedInstallment(null)} data-testid="button-cancel-payment">Cancel</Button><Button type="submit" disabled={record.isPending} data-testid="button-submit-payment">{record.isPending ? 'Recording…' : 'Record payment'}</Button></div>
     </form></Dialog>}
   </div>;
 }
@@ -581,17 +944,100 @@ function PaymentsPage() {
 function ReportsPage() {
   const [range, setRange] = useState({ from: '', to: '' });
   const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
-  return <div className="enter">
-    <PageTitle eyebrow="PERIOD PERFORMANCE" title="Reports" detail="A live summary of collections and portfolio obligations. No costs or profit are inferred." action={report.data ? <Button variant="outline" onClick={() => downloadCsv('instashop-report.csv', ['Metric', 'Value'], [['Collected', report.data!.collectedAmount], ['Transactions', report.data!.transactionCount], ['Active customers', report.data!.activeCustomerCount], ['Outstanding', report.data!.outstandingAmount], ['Overdue', report.data!.overdueAmount], ['Pending value', report.data!.pendingValue], ['Period from', report.data!.periodFrom], ['Period to', report.data!.periodTo]])}><Download size={15} /> Export report</Button> : undefined} />
-    <Panel className="report-filter"><div><div className="eyebrow">REPORTING PERIOD</div><p>Choose dates to refresh the live summary.</p></div><div className="report-date-controls"><Field label="From"><input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field><Field label="To"><input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field><Button variant="outline" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button></div></Panel>
-    {report.isLoading ? <LoadingPanel /> : report.isError || !report.data ? <QueryMessage error retry={() => void report.refetch()} /> : <><div className="report-grid">{[
-      ['Collected', money(report.data.collectedAmount), 'Received in the selected period'],
-      ['Transactions', report.data.transactionCount, 'Payment records counted'],
-      ['Active customers', report.data.activeCustomerCount, 'Customers with active finance'],
-      ['Outstanding', money(report.data.outstandingAmount), 'Remaining scheduled balance'],
-      ['Overdue', money(report.data.overdueAmount), 'Past-due scheduled balance'],
-      ['Pending value', money(report.data.pendingValue), 'Unpaid installments not yet overdue'],
-    ].map(([label, value, note]) => <Panel className="report-stat" key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div><p className="report-period">API period: {dateLabel(report.data.periodFrom)} — {dateLabel(report.data.periodTo)}</p></>}
+  const payments = useListPayments(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
+  const paymentRows = payments.data || [];
+  const recordedPayments = paymentRows.filter((payment) => !payment.voidedAt);
+  const voidedPayments = paymentRows.filter((payment) => Boolean(payment.voidedAt));
+  const methodTotals = useMemo(() => {
+    const values = new Map<string, number>();
+    for (const payment of recordedPayments) values.set(payment.method || 'Unspecified', (values.get(payment.method || 'Unspecified') || 0) + Number(payment.amount || 0));
+    return [...values.entries()].sort((a, b) => b[1] - a[1]);
+  }, [payments.data]);
+  const statusTotals = [
+    { label: 'Recorded', count: recordedPayments.length, amount: recordedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0), tone: 'recorded' },
+    { label: 'Voided', count: voidedPayments.length, amount: voidedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0), tone: 'voided' },
+  ];
+  const monthlyCollections = useMemo(() => {
+    const grouped = new Map<string, number>();
+    const timezone = document.documentElement.dataset.timezone || 'Asia/Karachi';
+    for (const payment of recordedPayments) {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit' }).formatToParts(new Date(payment.paidAt)).map((part) => [part.type, part.value]));
+      const key = `${parts.year}-${parts.month}`;
+      grouped.set(key, (grouped.get(key) || 0) + Number(payment.amount || 0));
+    }
+    return [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
+  }, [payments.data]);
+  const exportReport = () => {
+    if (!report.data) return;
+    const summaryRows: Array<Array<string | number | null | undefined>> = [
+      ['Summary', 'Collections in selected period', '', report.data.collectedAmount, '', report.data.transactionCount, ''],
+      ['Summary', 'Active finance customers', '', report.data.activeCustomerCount, '', '', ''],
+      ['Summary', 'Outstanding schedule balance', '', report.data.outstandingAmount, '', '', ''],
+      ['Summary', 'Overdue schedule balance', '', report.data.overdueAmount, '', '', ''],
+      ['Summary', 'Pending value', '', report.data.pendingValue, '', '', ''],
+      ['Portfolio', 'Estimated purchase cost', '', report.data.portfolioPurchaseCost, '', '', ''],
+      ['Portfolio', 'Received from customers', '', report.data.portfolioReceivedAmount, '', '', ''],
+      ['Portfolio', 'Balance in market', '', report.data.portfolioMarketBalance, '', '', ''],
+      ['Portfolio', 'Expected gross profit', '', report.data.portfolioExpectedProfit, '', '', ''],
+      ['Portfolio', 'Profit received so far (estimate)', '', report.data.portfolioRealizedProfit, '', '', ''],
+      ['Portfolio', 'Plans without markup', '', report.data.missingMarkupCount, '', '', ''],
+      ...report.data.portfolioPlans.map((plan) => [
+        'Plan', plan.customerName, plan.model, plan.total, plan.estimatedCost, plan.received,
+        plan.outstanding, plan.profitPercent == null ? 'Not set · 0% assumed' : `${plan.profitPercent}%`,
+        plan.expectedProfit, plan.nextDueDate || '', plan.status,
+      ]),
+    ];
+    downloadCsv('instashop-financial-report.csv', ['Type', 'Metric / customer', 'Product / plan', 'Total / amount', 'Estimated cost', 'Received / paid', 'Outstanding', 'Markup', 'Expected profit', 'Next due', 'Status / details'], summaryRows);
+  };
+  const exportTransactions = () => downloadCsv('instashop-report-transactions.csv', ['Receipt ID', 'Customer', 'Phone', 'Product', 'Date', 'Method', 'Amount', 'Reference', 'Status', 'Notes'], paymentRows.map((payment) => [payment.id, payment.customerName, payment.customerPhone, payment.model, payment.paidAt, payment.method, payment.amount, payment.reference, payment.voidedAt ? 'Voided' : 'Recorded', payment.notes]));
+  return <div className="enter reports-page" data-testid="reports-page">
+    <PageTitle eyebrow="FINANCE & PORTFOLIO" title="Reports" detail="Review period collections alongside the full financed portfolio, estimated cost, and profit." action={<div className="toolbar-controls report-actions"><Button variant="outline" onClick={() => window.print()}><Printer size={15} /> Print report</Button><Button variant="outline" onClick={exportTransactions} disabled={!payments.data}><Download size={15} /> Export transactions</Button><Button onClick={exportReport} disabled={!report.data}><FileText size={15} /> Export report CSV</Button></div>} />
+    <Panel className="report-filter"><div><div className="eyebrow">REPORTING PERIOD</div><p>Collections, methods, statuses, and transactions update to match these dates.</p></div><div className="report-date-controls"><Field label="From"><input type="date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></Field><Field label="To"><input type="date" value={range.to} onChange={(event) => setRange({ ...range, to: event.target.value })} /></Field><Button variant="outline" type="button" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button></div></Panel>
+    {report.isLoading ? <LoadingPanel /> : report.isError || !report.data ? <QueryMessage error retry={() => void report.refetch()} /> : <>
+      <div className="report-section-heading"><div><div className="eyebrow">SELECTED PERIOD</div><h2>Collections and obligations</h2></div><span className="report-period">{dateLabel(report.data.periodFrom)} — {dateLabel(report.data.periodTo)}</span></div>
+      <div className="report-grid">{[
+        ['Collected', money(report.data.collectedAmount), 'Successfully recorded in this period'],
+        ['Transactions', report.data.transactionCount, 'Non-voided payment records'],
+        ['Customers', report.data.activeCustomerCount, 'Customers with active finance'],
+        ['Outstanding', money(report.data.outstandingAmount), 'Remaining scheduled balance'],
+        ['Overdue', money(report.data.overdueAmount), 'Past-due unpaid installments'],
+        ['Pending value', money(report.data.pendingValue), 'Unpaid installments not yet overdue'],
+      ].map(([label, value, note]) => <Panel className="report-stat" key={String(label)}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div>
+      <Panel className="portfolio-report-panel">
+        <div className="report-panel-heading"><div><div className="eyebrow">ALL SAVED PLANS</div><h2>Installment portfolio financials</h2><p>Purchase cost and profit are estimates based on each plan’s saved markup.</p></div><span className="report-count"><FileText size={15} /> {report.data.portfolioPlans.length} plans</span></div>
+        <div className="report-grid portfolio-report-stats">{[
+          ['Estimated money spent', money(report.data.portfolioPurchaseCost), 'Estimated purchase cost'],
+          ['Received from customers', money(report.data.portfolioReceivedAmount), 'All recorded plan payments'],
+          ['In the market', money(report.data.portfolioMarketBalance), 'Outstanding customer balances'],
+          ['Expected gross profit', money(report.data.portfolioExpectedProfit), 'Estimated across all plans'],
+          ['Profit received so far', money(report.data.portfolioRealizedProfit), 'Estimated proportion of collections'],
+          ['Plans without markup', report.data.missingMarkupCount, 'Assumed 0% until entered'],
+        ].map(([label, value, note]) => <Panel className="report-stat report-finance-stat" key={String(label)}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div>
+        <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Product / plan</th><th>Plan total</th><th>Estimated cost</th><th>Received</th><th>In market</th><th>Markup</th><th>Expected profit</th></tr></thead><tbody>{report.data.portfolioPlans.length ? report.data.portfolioPlans.map((plan) => <tr key={plan.deviceId}><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td><td>{plan.model}<span className="table-subline">Due {dateLabel(plan.nextDueDate)}</span></td><td>{money(plan.total)}</td><td>{money(plan.estimatedCost)}</td><td>{money(plan.received)}</td><td>{money(plan.outstanding)}</td><td>{plan.profitPercent == null ? <span className="badge badge-amber">Not set · 0% assumed</span> : `${plan.profitPercent}%`}</td><td><strong>{money(plan.expectedProfit)}</strong></td></tr>) : <tr><td colSpan={8} className="report-empty-cell">No finance plans have been saved yet.</td></tr>}</tbody></table></div>
+        <p className="finance-explainer">Estimated purchase cost = plan total ÷ (1 + markup ÷ 100). Expected profit is plan total minus estimated cost. Older plans with no saved markup remain unchanged and are counted above as 0% assumed. Profit received so far is an estimate prorated by the amount collected.</p>
+      </Panel>
+    </>}
+    {payments.isError && <div className="inline-notice report-error" role="alert">Payment details for the selected reporting period could not be loaded. Retry the page after checking the connection.</div>}
+    {payments.isLoading ? <LoadingPanel /> : payments.isError ? null : <>
+      <div className="report-detail-grid">
+        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>Recorded payment amounts grouped by month in the selected period.</p></div><CalendarDays size={18} /></div>
+          {monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => <div key={month}><span>{new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00Z`))}</span><strong>{money(amount)}</strong></div>)}</div> : <div className="report-empty">No successful payments in this period.</div>}
+        </Panel>
+        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">COLLECTION CHANNELS</div><h2>Collections by method</h2><p>Recorded payments only; voided entries are excluded.</p></div><CircleDollarSign size={18} /></div>
+          {methodTotals.length ? <div className="report-breakdown-list">{methodTotals.map(([method, amount]) => {
+            const share = report.data?.collectedAmount ? Math.min(100, (amount / report.data.collectedAmount) * 100) : 0;
+            return <div className="report-breakdown-row" key={method}><div><span>{method}</span><strong>{money(amount)}</strong></div><div className="progress-track"><span style={{ width: `${share}%` }} /></div></div>;
+          })}</div> : <div className="report-empty">No payment methods in this period.</div>}
+        </Panel>
+      </div>
+      <Panel className="report-status-panel"><div className="report-panel-heading"><div><div className="eyebrow">PAYMENT RECORDS</div><h2>Payment status summary</h2><p>Active records are counted as recorded; voided entries remain visible for audit.</p></div><ReceiptText size={18} /></div>
+        <div className="report-status-grid">{statusTotals.map(({ label, count, amount, tone }) => <div className={`report-status-item ${tone}`} key={label}><span>{label}</span><strong>{money(amount)}</strong><small>{count} {count === 1 ? 'transaction' : 'transactions'}</small></div>)}</div>
+      </Panel>
+      <Panel className="report-transactions-panel"><div className="report-panel-heading"><div><div className="eyebrow">LATEST RECORDS</div><h2>Recent transactions</h2><p>Latest saved payments included in the selected reporting period.</p></div><span className="report-count">{paymentRows.length} transactions</span></div>
+        <div className="table-scroll"><table><thead><tr><th>Receipt ID</th><th>Customer</th><th>Product / plan</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{paymentRows.slice(0, 50).map((payment) => <tr key={payment.id}><td><span className="report-reference">{payment.reference || payment.id.slice(0, 8)}</span></td><td><strong>{payment.customerName}</strong><span className="table-subline">{payment.customerPhone}</span></td><td>{payment.model}<span className="table-subline">Installment due {dateLabel(payment.dueDate)}</span></td><td>{dateTimeLabel(payment.paidAt)}</td><td>{payment.method}</td><td><strong>{money(payment.amount)}</strong></td><td><span className={payment.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{payment.voidedAt ? 'Voided' : 'Recorded'}</span></td></tr>)}{!paymentRows.length && <tr><td colSpan={7} className="report-empty-cell">No payment records in this period.</td></tr>}</tbody></table></div>
+      </Panel>
+      <p className="report-data-note"><ShieldCheck size={15} /> All figures come from saved InstaShop customer, installment, and payment records. Profit figures are estimates, not audited accounting results.</p>
+    </>}
   </div>;
 }
 

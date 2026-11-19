@@ -708,12 +708,17 @@ components:
           items: { $ref: "#/components/schemas/ActivityItem" }
     Customer:
       type: object
-      required: [id, name, phone, email, createdAt]
+      required: [id, name, phone, email, nationalId, city, joinedDate, address, notes, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         phone: { type: string }
         email: { type: ["string", "null"] }
+        nationalId: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        joinedDate: { type: ["string", "null"], format: date }
+        address: { type: ["string", "null"] }
+        notes: { type: ["string", "null"] }
         createdAt: { type: string, format: date-time }
     CustomerInput:
       type: object
@@ -722,6 +727,11 @@ components:
         name: { type: string, minLength: 2, maxLength: 120 }
         phone: { type: string, minLength: 5, maxLength: 40 }
         email: { type: ["string", "null"], format: email }
+        nationalId: { type: ["string", "null"], maxLength: 80 }
+        city: { type: ["string", "null"], maxLength: 120 }
+        joinedDate: { type: ["string", "null"], format: date }
+        address: { type: ["string", "null"], maxLength: 500 }
+        notes: { type: ["string", "null"], maxLength: 2000 }
     PaymentRecord:
       type: object
       required: [id, installmentId, deviceId, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
@@ -751,7 +761,7 @@ components:
         notes: { type: string, maxLength: 1000 }
     ReportSummary:
       type: object
-      required: [collectedAmount, transactionCount, activeCustomerCount, outstandingAmount, overdueAmount, pendingValue, periodFrom, periodTo]
+      required: [collectedAmount, transactionCount, activeCustomerCount, outstandingAmount, overdueAmount, pendingValue, portfolioPurchaseCost, portfolioReceivedAmount, portfolioMarketBalance, portfolioExpectedProfit, portfolioRealizedProfit, missingMarkupCount, portfolioPlans, periodFrom, periodTo]
       properties:
         collectedAmount: { type: number }
         transactionCount: { type: integer }
@@ -759,8 +769,34 @@ components:
         outstandingAmount: { type: number }
         overdueAmount: { type: number }
         pendingValue: { type: number }
+        portfolioPurchaseCost: { type: number }
+        portfolioReceivedAmount: { type: number }
+        portfolioMarketBalance: { type: number }
+        portfolioExpectedProfit: { type: number }
+        portfolioRealizedProfit: { type: number }
+        missingMarkupCount: { type: integer }
+        portfolioPlans:
+          type: array
+          items: { $ref: "#/components/schemas/PortfolioPlanFinancial" }
         periodFrom: { type: ["string", "null"], format: date }
         periodTo: { type: ["string", "null"], format: date }
+    PortfolioPlanFinancial:
+      type: object
+      required: [deviceId, customerName, customerPhone, model, total, estimatedCost, received, outstanding, profitPercent, expectedProfit, realizedProfit, nextDueDate, status]
+      properties:
+        deviceId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        model: { type: string }
+        total: { type: number }
+        estimatedCost: { type: number }
+        received: { type: number }
+        outstanding: { type: number }
+        profitPercent: { type: ["number", "null"] }
+        expectedProfit: { type: number }
+        realizedProfit: { type: number }
+        nextDueDate: { type: ["string", "null"], format: date }
+        status: { type: string }
     Reminder:
       type: object
       required: [id, customerName, phone, reminderType, dueDate, priority, status, subject, notes, createdAt, updatedAt]
@@ -849,7 +885,7 @@ components:
         emailOtpEnabled: { type: boolean }
     Device:
       type: object
-      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]
+      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
@@ -859,6 +895,8 @@ components:
         imei: { type: string }
         serialNumber: { type: ["string", "null"] }
         principal: { type: number }
+        profitPercent: { type: ["number", "null"] }
+        planNotes: { type: ["string", "null"] }
         installmentCount: { type: integer }
         startDate: { type: string, format: date }
         nextDueDate: { type: string, format: date }
@@ -876,6 +914,8 @@ components:
         imei: { type: string, minLength: 8, maxLength: 32 }
         serialNumber: { type: ["string", "null"], maxLength: 80 }
         principal: { type: number, exclusiveMinimum: 0 }
+        profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
+        planNotes: { type: ["string", "null"], maxLength: 2000 }
         installmentCount: { type: integer, minimum: 1, maximum: 60 }
         startDate: { type: string, format: date }
         firstDueDate: { type: string, format: date }
@@ -906,6 +946,8 @@ components:
       properties:
         nextDueDate: { type: string, format: date }
         graceDays: { type: integer, minimum: 0, maximum: 30 }
+        profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
+        planNotes: { type: ["string", "null"], maxLength: 2000 }
     Installment:
       type: object
       required: [id, deviceId, installmentNumber, customerName, model, dueDate, amount, paidAmount, status, paidAt]

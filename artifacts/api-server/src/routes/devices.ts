@@ -99,6 +99,8 @@ async function getDeviceView(deviceId: string) {
       imei: devicesTable.imei,
       serialNumber: devicesTable.serialNumber,
       principal: devicesTable.principal,
+      profitPercent: devicesTable.profitPercent,
+      planNotes: devicesTable.planNotes,
       installmentCount: devicesTable.installmentCount,
       startDate: devicesTable.startDate,
       nextDueDate: devicesTable.nextDueDate,
@@ -132,6 +134,8 @@ router.get("/devices", async (req, res): Promise<void> => {
       imei: devicesTable.imei,
       serialNumber: devicesTable.serialNumber,
       principal: devicesTable.principal,
+      profitPercent: devicesTable.profitPercent,
+      planNotes: devicesTable.planNotes,
       installmentCount: devicesTable.installmentCount,
       startDate: devicesTable.startDate,
       nextDueDate: devicesTable.nextDueDate,
@@ -201,6 +205,8 @@ router.post("/devices", async (req, res): Promise<void> => {
           imei,
           serialNumber: body.data.serialNumber?.trim() || null,
           principal: body.data.principal,
+          profitPercent: body.data.profitPercent ?? null,
+          planNotes: body.data.planNotes?.trim() || null,
           installmentCount: body.data.installmentCount,
           startDate,
           nextDueDate: firstDueDate,
@@ -392,8 +398,15 @@ router.patch("/devices/:deviceId", async (req, res): Promise<void> => {
     });
     return;
   }
-  if (!body.data.nextDueDate && body.data.graceDays === undefined) {
-    res.status(400).json({ error: "Provide a new due date or grace period." });
+  if (
+    !body.data.nextDueDate &&
+    body.data.graceDays === undefined &&
+    body.data.profitPercent === undefined &&
+    body.data.planNotes === undefined
+  ) {
+    res.status(400).json({
+      error: "Provide a new due date, grace period, profit markup, or plan notes.",
+    });
     return;
   }
   const [current] = await db
@@ -434,6 +447,12 @@ router.patch("/devices/:deviceId", async (req, res): Promise<void> => {
             : {}),
           ...(body.data.graceDays !== undefined
             ? { graceDays: body.data.graceDays }
+            : {}),
+          ...(body.data.profitPercent !== undefined
+            ? { profitPercent: body.data.profitPercent }
+            : {}),
+          ...(body.data.planNotes !== undefined
+            ? { planNotes: body.data.planNotes?.trim() || null }
             : {}),
         })
         .where(eq(devicesTable.id, current.id))

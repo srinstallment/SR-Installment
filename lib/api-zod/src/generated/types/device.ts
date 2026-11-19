@@ -17,6 +17,10 @@ export interface Device {
   /** @nullable */
   serialNumber: string | null;
   principal: number;
+  /** @nullable */
+  profitPercent: number | null;
+  /** @nullable */
+  planNotes: string | null;
   installmentCount: number;
   startDate: Date;
   nextDueDate: Date;

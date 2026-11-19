@@ -33,6 +33,12 @@ export const devicesTable = pgTable(
     serialNumber: text("serial_number"),
     principal: numeric("principal", { precision: 14, scale: 2, mode: "number" })
       .notNull(),
+    profitPercent: numeric("profit_percent", {
+      precision: 7,
+      scale: 2,
+      mode: "number",
+    }),
+    planNotes: text("plan_notes"),
     installmentCount: integer("installment_count").notNull(),
     startDate: date("start_date", { mode: "string" }).notNull(),
     nextDueDate: date("next_due_date", { mode: "string" }).notNull(),

@@ -5,6 +5,7 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { PortfolioPlanFinancial } from './portfolioPlanFinancial';
 
 export interface ReportSummary {
   collectedAmount: number;
@@ -13,6 +14,13 @@ export interface ReportSummary {
   outstandingAmount: number;
   overdueAmount: number;
   pendingValue: number;
+  portfolioPurchaseCost: number;
+  portfolioReceivedAmount: number;
+  portfolioMarketBalance: number;
+  portfolioExpectedProfit: number;
+  portfolioRealizedProfit: number;
+  missingMarkupCount: number;
+  portfolioPlans: PortfolioPlanFinancial[];
   /** @nullable */
   periodFrom: Date | null;
   /** @nullable */

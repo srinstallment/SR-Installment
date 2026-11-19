@@ -19,4 +19,26 @@ export interface CustomerInput {
   phone: string;
   /** @nullable */
   email?: string | null;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  nationalId?: string | null;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  city?: string | null;
+  /** @nullable */
+  joinedDate?: Date | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  address?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  notes?: string | null;
 }

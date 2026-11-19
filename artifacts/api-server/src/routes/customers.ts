@@ -18,6 +18,8 @@ import {
 } from "@workspace/db";
 
 const router: IRouter = Router();
+const dateOnly = (value: Date | string | null | undefined) =>
+  value instanceof Date ? value.toISOString().slice(0, 10) : value ?? null;
 
 router.get("/customers", async (req, res): Promise<void> => {
   const query = ListCustomersQueryParams.safeParse(req.query);
@@ -36,6 +38,8 @@ router.get("/customers", async (req, res): Promise<void> => {
             ilike(customersTable.name, `%${term}%`),
             ilike(customersTable.phone, `%${term}%`),
             ilike(customersTable.email, `%${term}%`),
+            ilike(customersTable.nationalId, `%${term}%`),
+            ilike(customersTable.city, `%${term}%`),
           )
         : undefined,
     )
@@ -56,6 +60,11 @@ router.post("/customers", async (req, res): Promise<void> => {
       name: body.data.name.trim(),
       phone: body.data.phone.trim(),
       email: body.data.email?.trim() || null,
+      nationalId: body.data.nationalId?.trim() || null,
+      city: body.data.city?.trim() || null,
+      joinedDate: dateOnly(body.data.joinedDate),
+      address: body.data.address?.trim() || null,
+      notes: body.data.notes?.trim() || null,
     })
     .returning();
 
@@ -85,6 +94,22 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
       name: body.data.name.trim(),
       phone: body.data.phone.trim(),
       email: body.data.email?.trim() || null,
+      nationalId:
+        body.data.nationalId === undefined
+          ? undefined
+          : body.data.nationalId?.trim() || null,
+      city:
+        body.data.city === undefined ? undefined : body.data.city?.trim() || null,
+      joinedDate:
+        body.data.joinedDate === undefined
+          ? undefined
+          : dateOnly(body.data.joinedDate),
+      address:
+        body.data.address === undefined
+          ? undefined
+          : body.data.address?.trim() || null,
+      notes:
+        body.data.notes === undefined ? undefined : body.data.notes?.trim() || null,
     })
     .where(eq(customersTable.id, params.data.customerId))
     .returning();

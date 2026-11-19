@@ -1,10 +1,21 @@
 import { Router, type IRouter } from "express";
-import { and, count, gte, isNull, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  isNull,
+  lte,
+  ne,
+  sql,
+} from "drizzle-orm";
 import {
   GetReportSummaryQueryParams,
   GetReportSummaryResponse,
 } from "@workspace/api-zod";
 import {
+  customersTable,
   db,
   devicesTable,
   installmentsTable,
@@ -56,6 +67,85 @@ router.get("/reports/summary", async (req, res): Promise<void> => {
     .select({ value: count(sql`distinct ${devicesTable.customerId}`) })
     .from(devicesTable)
     .where(ne(devicesTable.status, "Released"));
+  const rawPortfolioPlans = await db
+    .select({
+      deviceId: devicesTable.id,
+      customerName: customersTable.name,
+      customerPhone: customersTable.phone,
+      model: devicesTable.model,
+      total: devicesTable.principal,
+      profitPercent: devicesTable.profitPercent,
+      dueDate: sql<string | null>`min(case when ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.dueDate} end)`,
+      receivedBeforeCap: sql<number>`coalesce(sum(${installmentsTable.paidAmount}), 0)`,
+      overdueBalance: sql<number>`coalesce(sum(case when ${installmentsTable.dueDate} < ${getTodayCalendarDate()}::date and ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.amount} - ${installmentsTable.paidAmount} else 0 end), 0)`,
+      status: devicesTable.status,
+    })
+    .from(devicesTable)
+    .innerJoin(customersTable, eq(devicesTable.customerId, customersTable.id))
+    .leftJoin(installmentsTable, eq(installmentsTable.deviceId, devicesTable.id))
+    .groupBy(
+      devicesTable.id,
+      customersTable.name,
+      customersTable.phone,
+      devicesTable.model,
+      devicesTable.principal,
+      devicesTable.profitPercent,
+      devicesTable.status,
+    )
+    .orderBy(asc(devicesTable.createdAt));
+  let portfolioPurchaseCost = 0;
+  let portfolioReceivedAmount = 0;
+  let portfolioMarketBalance = 0;
+  let portfolioExpectedProfit = 0;
+  let portfolioRealizedProfit = 0;
+  let missingMarkupCount = 0;
+  const portfolioPlans = rawPortfolioPlans.map((row) => {
+    const total = Number(row.total || 0);
+    const received = Math.min(total, Math.max(0, Number(row.receivedBeforeCap || 0)));
+    const outstanding = Math.max(0, total - received);
+    const markup = row.profitPercent === null ? null : Number(row.profitPercent);
+    if (markup === null) missingMarkupCount += 1;
+    const effectiveMarkup = markup ?? 0;
+    const estimatedCost = total / (1 + effectiveMarkup / 100);
+    const expectedProfit = Math.max(0, total - estimatedCost);
+    const realizedProfit = total > 0 ? expectedProfit * (received / total) : 0;
+    const status =
+      outstanding <= 0
+        ? row.status === "Released"
+          ? "Released"
+          : "Completed"
+        : Number(row.overdueBalance || 0) > 0
+          ? "Overdue"
+          : ["Locked", "Lock Queued"].includes(row.status)
+            ? "Locked"
+            : row.status === "Pending"
+              ? "Pending"
+              : row.status === "Grace Period"
+                ? "Grace Period"
+            : row.status === "Released"
+              ? "Released"
+              : "Active";
+    portfolioPurchaseCost += estimatedCost;
+    portfolioReceivedAmount += received;
+    portfolioMarketBalance += outstanding;
+    portfolioExpectedProfit += expectedProfit;
+    portfolioRealizedProfit += realizedProfit;
+    return {
+      deviceId: row.deviceId,
+      customerName: row.customerName,
+      customerPhone: row.customerPhone,
+      model: row.model,
+      total,
+      estimatedCost,
+      received,
+      outstanding,
+      profitPercent: markup,
+      expectedProfit,
+      realizedProfit,
+      nextDueDate: row.dueDate,
+      status,
+    };
+  });
 
   res.json(
     GetReportSummaryResponse.parse({
@@ -65,6 +155,13 @@ router.get("/reports/summary", async (req, res): Promise<void> => {
       outstandingAmount: Number(balances?.outstandingAmount ?? 0),
       overdueAmount: Number(balances?.overdueAmount ?? 0),
       pendingValue: Number(balances?.pendingValue ?? 0),
+      portfolioPurchaseCost,
+      portfolioReceivedAmount,
+      portfolioMarketBalance,
+      portfolioExpectedProfit,
+      portfolioRealizedProfit,
+      missingMarkupCount,
+      portfolioPlans,
       periodFrom: toDateString(from),
       periodTo: toDateString(to),
     }),

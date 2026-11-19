@@ -100,6 +100,11 @@ export const ListCustomersResponseItem = zod.object({
   "name": zod.string(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
+  "nationalId": zod.string().nullable(),
+  "city": zod.string().nullable(),
+  "joinedDate": zod.coerce.date().nullable(),
+  "address": zod.string().nullable(),
+  "notes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })
 export const ListCustomersResponse = zod.array(ListCustomersResponseItem)
@@ -114,12 +119,25 @@ export const createCustomerBodyNameMax = 120;
 export const createCustomerBodyPhoneMin = 5;
 export const createCustomerBodyPhoneMax = 40;
 
+export const createCustomerBodyNationalIdMax = 80;
+
+export const createCustomerBodyCityMax = 120;
+
+export const createCustomerBodyAddressMax = 500;
+
+export const createCustomerBodyNotesMax = 2000;
+
 
 
 export const CreateCustomerBody = zod.object({
   "name": zod.string().min(createCustomerBodyNameMin).max(createCustomerBodyNameMax),
   "phone": zod.string().min(createCustomerBodyPhoneMin).max(createCustomerBodyPhoneMax),
-  "email": zod.string().email().nullish()
+  "email": zod.string().email().nullish(),
+  "nationalId": zod.string().max(createCustomerBodyNationalIdMax).nullish(),
+  "city": zod.string().max(createCustomerBodyCityMax).nullish(),
+  "joinedDate": zod.coerce.date().nullish(),
+  "address": zod.string().max(createCustomerBodyAddressMax).nullish(),
+  "notes": zod.string().max(createCustomerBodyNotesMax).nullish()
 })
 
 export const CreateCustomerResponse = zod.object({
@@ -127,6 +145,11 @@ export const CreateCustomerResponse = zod.object({
   "name": zod.string(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
+  "nationalId": zod.string().nullable(),
+  "city": zod.string().nullable(),
+  "joinedDate": zod.coerce.date().nullable(),
+  "address": zod.string().nullable(),
+  "notes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })
 
@@ -144,12 +167,25 @@ export const updateCustomerBodyNameMax = 120;
 export const updateCustomerBodyPhoneMin = 5;
 export const updateCustomerBodyPhoneMax = 40;
 
+export const updateCustomerBodyNationalIdMax = 80;
+
+export const updateCustomerBodyCityMax = 120;
+
+export const updateCustomerBodyAddressMax = 500;
+
+export const updateCustomerBodyNotesMax = 2000;
+
 
 
 export const UpdateCustomerBody = zod.object({
   "name": zod.string().min(updateCustomerBodyNameMin).max(updateCustomerBodyNameMax),
   "phone": zod.string().min(updateCustomerBodyPhoneMin).max(updateCustomerBodyPhoneMax),
-  "email": zod.string().email().nullish()
+  "email": zod.string().email().nullish(),
+  "nationalId": zod.string().max(updateCustomerBodyNationalIdMax).nullish(),
+  "city": zod.string().max(updateCustomerBodyCityMax).nullish(),
+  "joinedDate": zod.coerce.date().nullish(),
+  "address": zod.string().max(updateCustomerBodyAddressMax).nullish(),
+  "notes": zod.string().max(updateCustomerBodyNotesMax).nullish()
 })
 
 export const UpdateCustomerResponse = zod.object({
@@ -157,6 +193,11 @@ export const UpdateCustomerResponse = zod.object({
   "name": zod.string(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
+  "nationalId": zod.string().nullable(),
+  "city": zod.string().nullable(),
+  "joinedDate": zod.coerce.date().nullable(),
+  "address": zod.string().nullable(),
+  "notes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })
 
@@ -192,6 +233,8 @@ export const ListDevicesResponseItem = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),
@@ -217,6 +260,11 @@ export const createDeviceBodySerialNumberMax = 80;
 
 export const createDeviceBodyPrincipalExclusiveMin = 0;
 
+export const createDeviceBodyProfitPercentMin = 0;
+export const createDeviceBodyProfitPercentMax = 1000;
+
+export const createDeviceBodyPlanNotesMax = 2000;
+
 export const createDeviceBodyInstallmentCountMax = 60;
 
 export const createDeviceBodyGraceDaysMin = 0;
@@ -230,6 +278,8 @@ export const CreateDeviceBody = zod.object({
   "imei": zod.string().min(createDeviceBodyImeiMin).max(createDeviceBodyImeiMax),
   "serialNumber": zod.string().max(createDeviceBodySerialNumberMax).nullish(),
   "principal": zod.number().gt(createDeviceBodyPrincipalExclusiveMin),
+  "profitPercent": zod.number().min(createDeviceBodyProfitPercentMin).max(createDeviceBodyProfitPercentMax).nullish(),
+  "planNotes": zod.string().max(createDeviceBodyPlanNotesMax).nullish(),
   "installmentCount": zod.number().int().min(1).max(createDeviceBodyInstallmentCountMax),
   "startDate": zod.coerce.date(),
   "firstDueDate": zod.coerce.date(),
@@ -246,6 +296,8 @@ export const CreateDeviceResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),
@@ -287,6 +339,8 @@ export const QueueDeviceActionResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),
@@ -390,11 +444,18 @@ export const UpdateDeviceScheduleParams = zod.object({
 export const updateDeviceScheduleBodyGraceDaysMin = 0;
 export const updateDeviceScheduleBodyGraceDaysMax = 30;
 
+export const updateDeviceScheduleBodyProfitPercentMin = 0;
+export const updateDeviceScheduleBodyProfitPercentMax = 1000;
+
+export const updateDeviceScheduleBodyPlanNotesMax = 2000;
+
 
 
 export const UpdateDeviceScheduleBody = zod.object({
   "nextDueDate": zod.coerce.date().optional(),
-  "graceDays": zod.number().int().min(updateDeviceScheduleBodyGraceDaysMin).max(updateDeviceScheduleBodyGraceDaysMax).optional()
+  "graceDays": zod.number().int().min(updateDeviceScheduleBodyGraceDaysMin).max(updateDeviceScheduleBodyGraceDaysMax).optional(),
+  "profitPercent": zod.number().min(updateDeviceScheduleBodyProfitPercentMin).max(updateDeviceScheduleBodyProfitPercentMax).nullish(),
+  "planNotes": zod.string().max(updateDeviceScheduleBodyPlanNotesMax).nullish()
 })
 
 export const UpdateDeviceScheduleResponse = zod.object({
@@ -406,6 +467,8 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),
@@ -589,6 +652,27 @@ export const GetReportSummaryResponse = zod.object({
   "outstandingAmount": zod.number(),
   "overdueAmount": zod.number(),
   "pendingValue": zod.number(),
+  "portfolioPurchaseCost": zod.number(),
+  "portfolioReceivedAmount": zod.number(),
+  "portfolioMarketBalance": zod.number(),
+  "portfolioExpectedProfit": zod.number(),
+  "portfolioRealizedProfit": zod.number(),
+  "missingMarkupCount": zod.number().int(),
+  "portfolioPlans": zod.array(zod.object({
+  "deviceId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "model": zod.string(),
+  "total": zod.number(),
+  "estimatedCost": zod.number(),
+  "received": zod.number(),
+  "outstanding": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "expectedProfit": zod.number(),
+  "realizedProfit": zod.number(),
+  "nextDueDate": zod.coerce.date().nullable(),
+  "status": zod.string()
+})),
   "periodFrom": zod.coerce.date().nullable(),
   "periodTo": zod.coerce.date().nullable()
 })
@@ -895,6 +979,8 @@ export const AgentCheckInResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),
@@ -950,6 +1036,8 @@ export const ReportAgentCommandResultResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
   "startDate": zod.coerce.date(),
   "nextDueDate": zod.coerce.date(),

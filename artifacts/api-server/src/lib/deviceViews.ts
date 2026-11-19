@@ -10,6 +10,8 @@ type DeviceRow = {
   imei: string;
   serialNumber: string | null;
   principal: number;
+  profitPercent: number | null;
+  planNotes: string | null;
   installmentCount: number;
   startDate: string;
   nextDueDate: string;
@@ -30,6 +32,8 @@ export function toDeviceView(row: DeviceRow): Device {
     imei: row.imei,
     serialNumber: row.serialNumber,
     principal: row.principal,
+    profitPercent: row.profitPercent,
+    planNotes: row.planNotes,
     installmentCount: row.installmentCount,
     startDate: new Date(`${row.startDate}T00:00:00.000Z`),
     nextDueDate: new Date(`${row.nextDueDate}T00:00:00.000Z`),
