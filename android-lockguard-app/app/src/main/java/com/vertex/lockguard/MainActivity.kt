@@ -61,7 +61,7 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.rgb(7, 18, 37))
-            fillViewport = true
+            setFillViewport(true)
         }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
