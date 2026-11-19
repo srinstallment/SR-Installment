@@ -1,0 +1,134 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "v8Mo1CMr657gnyiMbexVl"
+uri = "file://.local/conversation-workspace/files/attached_assets/instashop_integrated_dashboard.html"
+type = "html"
+title = "InstaShop Integrated Dashboard"
+description = "Single offline-ready HTML dashboard with all seven sections embedded, shared navigation, no Help & Support entry, and Sign out directly beneath Settings."
+logical_id = "70aa35e4-b199-4835-89e9-8fc8e8c71660"
+content_hash = "sha256:07fcb09f95654de85ba401456c8d3e3a83a0353f5f5dfab3b1f6fa317796557c"
+size = 725589
+mtime_ms = 1794564496316
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/70aa35e4-b199-4835-89e9-8fc8e8c71660/29f38392-4304-4be2-81b6-87bacdec93ff"
+storage_version_token = "1794564498358447"
+content_type = "text/html"
+source_uri = "file://attached_assets/instashop_integrated_dashboard.html"
+
+[[outputs]]
+id = "QKf9a5oPFw4aV8msBOhJR"
+uri = "file://.local/conversation-workspace/files/attached_assets/instashop_complete_demo.html"
+type = "html"
+title = "InstaShop Complete Demo — Updated"
+description = "One standalone HTML file. Demo credentials are hidden from the login screen; customer and installment lists page at 20 rows with serial numbers; modal close buttons work; plan markup feeds the expanded financial report."
+logical_id = "31b8f29c-3ee2-4939-9aaf-6e0866c999e1"
+content_hash = "sha256:c25ca004a83c1dba8ecd63778d2de3154658f700ba101fccb4346c9511619351"
+size = 1192517
+mtime_ms = 1794908321575
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/31b8f29c-3ee2-4939-9aaf-6e0866c999e1/1dd4b4f5-2cb1-42c4-956a-05e4d957c14c"
+storage_version_token = "1794908408889488"
+content_type = "text/html"
+source_uri = "file://attached_assets/instashop_complete_demo.html"
+
+[[outputs]]
+id = "9ci2B58EzLGV02j9Vu9js"
+uri = "file://.local/conversation-workspace/files/attached_assets/instashop_lockguard_demo.html"
+type = "html"
+title = "InstaShop + LockGuard Device Demo"
+description = "Single-file frontend demo. Adds an isolated Devices admin tab and a separate LockGuard Agent view at /agent-app, with sample data, filters, state updates, and interactive mock actions. The original dashboard file is unchanged; no real devices, servers, calls, or payments are contacted."
+logical_id = "f71b6d78-37f6-4b1e-88d3-0411bd6521eb"
+content_hash = "sha256:265c6d273e9d20870670f760cb905193360803630db0cb43df3df17bb3e67a18"
+size = 767641
+mtime_ms = 1794910725129
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/f71b6d78-37f6-4b1e-88d3-0411bd6521eb/b9c454eb-e4ca-4870-ad4a-ff16659d622b"
+storage_version_token = "1794910781645820"
+content_type = "text/html"
+source_uri = "file://attached_assets/instashop_lockguard_demo.html"
+
+[[outputs]]
+id = "Zlo_4BfLKIUqRGIB8fuK6"
+uri = "file://.local/conversation-workspace/files/attached_assets/lockguard_agent_frontend.html"
+type = "html"
+title = "LockGuard Agent — Complete Standalone Frontend"
+description = "Screenshot-inspired standalone mobile agent UI using the admin navy/blue palette. Includes customer and installment details, security diagnostics, consent and pairing steps, endpoint settings, preview states, payment support, and an interactive overdue lock screen. All data/actions remain local mock states; QR, credentials, endpoint, and contact information are demo placeholders."
+logical_id = "7d71a975-60b1-4a8e-ab56-fd0c8f96ef81"
+content_hash = "sha256:827fb7c000f44f46c447cd5c2712b6539665ad1128e79d57ad26a5b3926f57fb"
+size = 33140
+mtime_ms = 1794912548927
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/7d71a975-60b1-4a8e-ab56-fd0c8f96ef81/d64a1c64-9d27-4a8d-bcf0-d3441041fc4f"
+storage_version_token = "1794912630998315"
+content_type = "text/html"
+source_uri = "file://attached_assets/lockguard_agent_frontend.html"
+
+[[outputs]]
+id = "6tkmVQJa0IUH3TwkO5AG3"
+uri = "file://.local/conversation-workspace/files/attached_assets/instashop_admin_devices.html"
+type = "html"
+title = "Vertex Admin — Devices & Installments"
+description = "Standalone admin HTML with device enrollment, installment schedules, mock payment and lock states, and popup close fixes."
+logical_id = "746690f0-b730-4d1c-b333-9ad6bb56e48b"
+content_hash = "sha256:312a9e87666cec839b4619fb2d7811e9f086cb39eadeabc05f6185ee318a2e63"
+size = 769974
+mtime_ms = 1794914865069
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/746690f0-b730-4d1c-b333-9ad6bb56e48b/863f94d6-a031-42ed-bac9-b404d0afd3c8"
+storage_version_token = "1794915190061150"
+content_type = "text/html"
+source_uri = "file://attached_assets/instashop_admin_devices.html"
+
+[[outputs]]
+id = "G4f3865vI3TxsPJiAeWDP"
+uri = "file://.local/conversation-workspace/files/attached_assets/instashop_email_templates.html"
+type = "html"
+title = "InstaShop Business Suite — Email Templates"
+description = "Updated single-file library with the dashboard name, I-mark logo, matching navy-blue palette, and eight customer/admin email previews."
+logical_id = "f823d3bc-c5f7-4c97-9479-b6bf13a113c4"
+content_hash = "sha256:2e26013e8e7ff293e20674b01844e62150b0969df4d50b2df7673c7971477443"
+size = 36226
+mtime_ms = 1794916435846
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/conversation:7c514034-e0b5-464f-9d1d-e73c7724f5ac/f823d3bc-c5f7-4c97-9479-b6bf13a113c4/f5e4fb92-efbb-4164-90c9-e70a66171e05"
+storage_version_token = "1794916478108986"
+content_type = "text/html"
+source_uri = "file://attached_assets/instashop_email_templates.html"
+
+[[outputs]]
+id = "1m_gVcYcaQpwNhycRLd1v"
+uri = "file://generated-artifacts/instashop-business-suite-railway.zip"
+type = "unspecified"
+title = "InstaShop Business Suite — Railway ZIP"
+description = "Updated source package with email/password-only admin login, private automatic email notifications, and the supplied LockGuard Agent frontend preserved unchanged at /agent-app.html."
+logical_id = "7bb550ca-692a-4b66-8a77-9b673c90e004"
+content_hash = "sha256:6d230579ad474ee6407fed44662ca93ef097370334150f5246181ee15334f4a2"
+size = 313124
+mtime_ms = 1795044614743
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:58b0b03b-15b6-4a0f-b28d-6cbb1c6e234f/7bb550ca-692a-4b66-8a77-9b673c90e004/2253e2ed-06da-4ff8-9d2f-1814834012ef"
+storage_version_token = "1795044654830886"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "8u-slyUq4_ECr9fbk18G8"
+uri = "file://generated-artifacts/android-lockguard-app-source.zip"
+type = "unspecified"
+title = "Updated LockGuard Android source"
+description = "Native Android source updated with device-specific offline recovery PIN verification and synced shop payment details."
+logical_id = "c2c6bd84-d379-4cf2-a6a9-b0ab9fb9c267"
+content_hash = "sha256:f7b65f8378efdae9c38eef00cb470ac656f6cb4cc3f72d11d41c2f637e84a0eb"
+size = 32915
+mtime_ms = 1795058084142
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:58b0b03b-15b6-4a0f-b28d-6cbb1c6e234f/c2c6bd84-d379-4cf2-a6a9-b0ab9fb9c267/da21d0df-c448-4e4e-bc25-4c38865d21d2"
+storage_version_token = "1795058134276496"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "9MwDzeXEEjc_md_FyH1MU"
+uri = "file://generated-artifacts/instashop-admin-railway.zip"
+type = "unspecified"
+title = "Complete InstaShop admin source"
+description = "Railway-ready source ZIP for the admin dashboard, API, database schema and migrations, including the current offline PIN and shop payment settings updates."
+logical_id = "8c155f4f-934c-4b97-bb99-bb6a139f2b10"
+content_hash = "sha256:7b032bf8ca5588973644c936c207d031eed9b2609fd7790c12eead2dd069149f"
+size = 362744
+mtime_ms = 1795072278897
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:58b0b03b-15b6-4a0f-b28d-6cbb1c6e234f/8c155f4f-934c-4b97-bb99-bb6a139f2b10/18c952ad-a2d1-4b65-9133-262b93784819"
+storage_version_token = "1795072294407740"
+content_type = "application/octet-stream"

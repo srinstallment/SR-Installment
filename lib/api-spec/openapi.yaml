@@ -1,0 +1,652 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Service status
+  - name: auth
+    description: Private administrator sign-in and session
+  - name: dashboard
+    description: Business overview and activity
+  - name: customers
+    description: Customer records
+  - name: devices
+    description: Financed phones and device command requests
+  - name: installments
+    description: Repayment schedule and payments
+  - name: agent
+    description: Device enrollment and check-in endpoints
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server and database health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: Database connection unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /auth/login:
+    post:
+      operationId: adminLogin
+      tags: [auth]
+      summary: Start a private administrator session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminLoginInput" }
+      responses:
+        "200":
+          description: Administrator session started in an HTTP-only cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminSession" }
+        "400":
+          description: Invalid sign-in request
+        "401":
+          description: Email or password did not match
+        "429":
+          description: Too many sign-in attempts
+        "503":
+          description: Administrator sign-in is not configured
+  /auth/session:
+    get:
+      operationId: getAdminSession
+      tags: [auth]
+      summary: Check the current administrator session
+      security: []
+      responses:
+        "200":
+          description: Session state without exposing credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminSession" }
+  /auth/logout:
+    post:
+      operationId: adminLogout
+      tags: [auth]
+      summary: End the current administrator session
+      security: []
+      responses:
+        "200":
+          description: Session cookie cleared
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminLogoutPayload" }
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get live dashboard totals
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: Dashboard totals and recent activity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List customers
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: Customers ordered newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Customer" }
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Add a customer
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "201":
+          description: Customer created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+  /devices:
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: List financed devices
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: status
+          schema: { $ref: "#/components/schemas/DeviceStatus" }
+      responses:
+        "200":
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Device" }
+    post:
+      operationId: createDevice
+      tags: [devices]
+      summary: Create a financed device and repayment schedule
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceInput" }
+      responses:
+        "201":
+          description: Device created, with one-time enrollment token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceCreated" }
+  /devices/{deviceId}/actions:
+    post:
+      operationId: queueDeviceAction
+      tags: [devices]
+      summary: Queue a lock, unlock, or release request
+      description: A queued request is not reported as applied until an enrolled Device Owner agent acknowledges it.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceActionInput" }
+      responses:
+        "202":
+          description: Action queued for the enrolled agent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceActionResult" }
+  /devices/{deviceId}/offline-pin:
+    get:
+      operationId: generateOfflineUnlockPin
+      tags: [devices]
+      summary: Generate the current time-limited offline recovery PIN
+      description: Returns a device-specific code that the enrolled agent can verify offline for a limited period.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Current recovery PIN and expiration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfflineUnlockPin" }
+        "404":
+          description: Device not found
+        "409":
+          description: Device has not received its recovery credential
+  /shop-payment-details:
+    get:
+      operationId: getShopPaymentDetails
+      tags: [devices]
+      summary: Get the shop payment details displayed on enrolled phones
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: Shop payment details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShopPaymentDetails" }
+    patch:
+      operationId: updateShopPaymentDetails
+      tags: [devices]
+      summary: Update the shop payment details displayed on enrolled phones
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShopPaymentDetailsUpdate" }
+      responses:
+        "200":
+          description: Updated shop payment details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShopPaymentDetails" }
+  /devices/{deviceId}:
+    patch:
+      operationId: updateDeviceSchedule
+      tags: [devices]
+      summary: Update next due date or grace days
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceScheduleUpdate" }
+      responses:
+        "200":
+          description: Schedule updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+  /installments:
+    get:
+      operationId: listInstallments
+      tags: [installments]
+      summary: List scheduled installments
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [due, paid, overdue, all] }
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: Installment records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Installment" }
+  /installments/{installmentId}/payments:
+    post:
+      operationId: recordPayment
+      tags: [installments]
+      summary: Record an installment payment
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: installmentId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentInput" }
+      responses:
+        "201":
+          description: Payment recorded; any eligible unlock action is queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentResult" }
+  /activity:
+    get:
+      operationId: listActivity
+      tags: [dashboard]
+      summary: List recent business and device events
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: Recent events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ActivityItem" }
+  /notifications/status:
+    get:
+      operationId: getNotificationStatus
+      tags: [email]
+      summary: Check whether email delivery is configured
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: Email delivery status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationStatus" }
+  /agent/enroll:
+    post:
+      operationId: enrollAgent
+      tags: [agent]
+      summary: Exchange a one-time enrollment token for a device credential
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentEnrollmentInput" }
+      responses:
+        "200":
+          description: Device credential issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentEnrollmentResult" }
+  /agent/check-in:
+    post:
+      operationId: agentCheckIn
+      tags: [agent]
+      summary: Report device health and retrieve pending commands
+      security: [{ deviceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentCheckInInput" }
+      responses:
+        "200":
+          description: Desired state and queued commands
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentCheckInResult" }
+  /agent/commands/{commandId}/result:
+    post:
+      operationId: reportAgentCommandResult
+      tags: [agent]
+      summary: Acknowledge a device action after Android reports its outcome
+      security: [{ deviceToken: [] }]
+      parameters:
+        - in: path
+          name: commandId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentCommandResultInput" }
+      responses:
+        "200":
+          description: Command result accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+components:
+  securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: instashop_admin_session
+    deviceToken:
+      type: http
+      scheme: bearer
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    AdminLoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 1024 }
+    AdminSession:
+      type: object
+      required: [authenticated, email]
+      properties:
+        authenticated: { type: boolean }
+        email: { type: ["string", "null"], format: email }
+    AdminLogoutPayload:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [signed_out] }
+    DeviceStatus:
+      type: string
+      enum: [Pending, Active, Grace Period, Lock Queued, Locked, Unlock Queued, Release Queued, Released]
+    ActivityItem:
+      type: object
+      required: [id, eventType, message, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        eventType: { type: string }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        customerName: { type: ["string", "null"] }
+        deviceId: { type: ["string", "null"], format: uuid }
+    Dashboard:
+      type: object
+      required: [customerCount, deviceCount, activeCount, graceCount, lockedCount, releasedCount, overdueAmount, collectedAmount, outstandingAmount, recentActivity]
+      properties:
+        customerCount: { type: integer }
+        deviceCount: { type: integer }
+        activeCount: { type: integer }
+        graceCount: { type: integer }
+        lockedCount: { type: integer }
+        releasedCount: { type: integer }
+        overdueAmount: { type: number }
+        collectedAmount: { type: number }
+        outstandingAmount: { type: number }
+        recentActivity:
+          type: array
+          items: { $ref: "#/components/schemas/ActivityItem" }
+    Customer:
+      type: object
+      required: [id, name, phone, email, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    CustomerInput:
+      type: object
+      required: [name, phone]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        phone: { type: string, minLength: 5, maxLength: 40 }
+        email: { type: ["string", "null"], format: email }
+    Device:
+      type: object
+      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        model: { type: string }
+        imei: { type: string }
+        serialNumber: { type: ["string", "null"] }
+        principal: { type: number }
+        installmentCount: { type: integer }
+        startDate: { type: string, format: date }
+        nextDueDate: { type: string, format: date }
+        graceDays: { type: integer }
+        status: { $ref: "#/components/schemas/DeviceStatus" }
+        agentEnrolled: { type: boolean }
+        lastSeenAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+    DeviceInput:
+      type: object
+      required: [customerId, model, imei, principal, installmentCount, startDate, firstDueDate, graceDays]
+      properties:
+        customerId: { type: string, format: uuid }
+        model: { type: string, minLength: 2, maxLength: 100 }
+        imei: { type: string, minLength: 8, maxLength: 32 }
+        serialNumber: { type: ["string", "null"], maxLength: 80 }
+        principal: { type: number, exclusiveMinimum: 0 }
+        installmentCount: { type: integer, minimum: 1, maximum: 60 }
+        startDate: { type: string, format: date }
+        firstDueDate: { type: string, format: date }
+        graceDays: { type: integer, minimum: 0, maximum: 30 }
+    DeviceCreated:
+      type: object
+      required: [device, enrollmentToken, enrollmentEndpoint]
+      properties:
+        device: { $ref: "#/components/schemas/Device" }
+        enrollmentToken: { type: string }
+        enrollmentEndpoint: { type: string }
+    DeviceActionInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [lock, unlock, release, siren] }
+        message: { type: ["string", "null"], maxLength: 500 }
+    DeviceActionResult:
+      type: object
+      required: [device, commandId, commandStatus, message]
+      properties:
+        device: { $ref: "#/components/schemas/Device" }
+        commandId: { type: string, format: uuid }
+        commandStatus: { type: string, enum: [queued] }
+        message: { type: string }
+    DeviceScheduleUpdate:
+      type: object
+      properties:
+        nextDueDate: { type: string, format: date }
+        graceDays: { type: integer, minimum: 0, maximum: 30 }
+    Installment:
+      type: object
+      required: [id, deviceId, installmentNumber, customerName, model, dueDate, amount, paidAmount, status, paidAt]
+      properties:
+        id: { type: string, format: uuid }
+        deviceId: { type: string, format: uuid }
+        installmentNumber: { type: integer }
+        customerName: { type: string }
+        model: { type: string }
+        dueDate: { type: string, format: date }
+        amount: { type: number }
+        paidAmount: { type: number }
+        status: { type: string, enum: [Due, Paid, Overdue] }
+        paidAt: { type: ["string", "null"], format: date-time }
+    PaymentInput:
+      type: object
+      required: [amount, method]
+      properties:
+        amount: { type: number, exclusiveMinimum: 0 }
+        method: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, Other] }
+        reference: { type: ["string", "null"], maxLength: 120 }
+    PaymentResult:
+      type: object
+      required: [installment, recordedAmount, unlockQueued, releaseQueued, fullyPaid]
+      properties:
+        installment: { $ref: "#/components/schemas/Installment" }
+        recordedAmount: { type: number }
+        unlockQueued: { type: boolean }
+        releaseQueued: { type: boolean }
+        fullyPaid: { type: boolean }
+    NotificationStatus:
+      type: object
+      required: [configured, provider, senderEmail]
+      properties:
+        configured: { type: boolean }
+        provider: { type: string }
+        senderEmail: { type: ["string", "null"], format: email }
+    AgentEnrollmentInput:
+      type: object
+      required: [enrollmentToken, imei, model, appVersion]
+      properties:
+        enrollmentToken: { type: string, minLength: 16, maxLength: 256 }
+        imei: { type: string, minLength: 8, maxLength: 32 }
+        model: { type: string, minLength: 2, maxLength: 100 }
+        appVersion: { type: string, maxLength: 50 }
+    AgentEnrollmentResult:
+      type: object
+      required: [deviceId, deviceToken, serverEndpoint, offlinePinSeed]
+      properties:
+        deviceId: { type: string, format: uuid }
+        deviceToken: { type: string }
+        serverEndpoint: { type: string }
+        offlinePinSeed: { type: string }
+    AgentCheckInInput:
+      type: object
+      required: [appVersion]
+      properties:
+        appVersion: { type: string, maxLength: 50 }
+        reportedDeviceStatus: { type: ["string", "null"], enum: [Pending, Active, Grace Period, Locked, Released, null] }
+        offlinePinSeedReady: { type: boolean }
+    AgentCommand:
+      type: object
+      required: [id, action, message, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [lock, unlock, release, siren] }
+        message: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    AgentCheckInResult:
+      type: object
+      required: [device, shopPaymentDetails, pendingCommands, serverTime]
+      properties:
+        device: { $ref: "#/components/schemas/Device" }
+        shopPaymentDetails: { $ref: "#/components/schemas/ShopPaymentDetails" }
+        offlinePinSeed: { type: ["string", "null"] }
+        pendingCommands:
+          type: array
+          items: { $ref: "#/components/schemas/AgentCommand" }
+        serverTime: { type: string, format: date-time }
+    OfflineUnlockPin:
+      type: object
+      required: [pin, expiresAt, validForSeconds]
+      properties:
+        pin: { type: string, pattern: "^[0-9]{6}$" }
+        expiresAt: { type: string, format: date-time }
+        validForSeconds: { type: integer, minimum: 1 }
+    ShopPaymentDetails:
+      type: object
+      required: [shopName, supportPhone, easypaisaAccountName, easypaisaNumber, jazzcashAccountName, jazzcashNumber, bankDetails, paymentInstructions]
+      properties:
+        shopName: { type: string }
+        supportPhone: { type: string }
+        easypaisaAccountName: { type: string }
+        easypaisaNumber: { type: string }
+        jazzcashAccountName: { type: string }
+        jazzcashNumber: { type: string }
+        bankDetails: { type: string }
+        paymentInstructions: { type: string }
+    ShopPaymentDetailsUpdate:
+      type: object
+      required: [shopName, supportPhone, easypaisaAccountName, easypaisaNumber, jazzcashAccountName, jazzcashNumber, bankDetails, paymentInstructions]
+      properties:
+        shopName: { type: string, maxLength: 120 }
+        supportPhone: { type: string, maxLength: 60 }
+        easypaisaAccountName: { type: string, maxLength: 120 }
+        easypaisaNumber: { type: string, maxLength: 60 }
+        jazzcashAccountName: { type: string, maxLength: 120 }
+        jazzcashNumber: { type: string, maxLength: 60 }
+        bankDetails: { type: string, maxLength: 1000 }
+        paymentInstructions: { type: string, maxLength: 1000 }
+    AgentCommandResultInput:
+      type: object
+      required: [result]
+      properties:
+        result: { type: string, enum: [applied, failed] }
+        details: { type: ["string", "null"], maxLength: 500 }
+

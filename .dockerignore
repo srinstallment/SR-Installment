@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+.git
+.local
+/.agents
+/.conversation
+/.replit
+/.replitignore
+attached_assets
+/generated-artifacts
+.cache
+**/dist
+**/*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example

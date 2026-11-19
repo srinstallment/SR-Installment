@@ -1,0 +1,185 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap');
+@layer theme, base, components, utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  --background: 221 68% 13%;
+  --foreground: 221 67% 95%;
+  --border: 220 55% 23%;
+  --input: 220 63% 20%;
+  --card: 220 65% 17%;
+  --card-foreground: 221 67% 95%;
+  --primary: 224 100% 65%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 63% 20%;
+  --secondary-foreground: 221 67% 95%;
+  --muted: 220 63% 20%;
+  --muted-foreground: 216 21% 52%;
+  --accent: 220 100% 71%;
+  --accent-foreground: 221 68% 13%;
+  --destructive: 0 84% 68%;
+  --destructive-foreground: 0 0% 100%;
+  --popover: 220 65% 17%;
+  --popover-foreground: 221 67% 95%;
+  --ring: 224 100% 65%;
+  --sidebar: 221 68% 13%;
+  --sidebar-foreground: 218 40% 75%;
+  --sidebar-primary: 220 100% 71%;
+  --sidebar-primary-foreground: 221 68% 13%;
+  --ui-bg: #0b1a3a;
+  --ui-surface: #0f2147;
+  --ui-surface-raised: #122752;
+  --ui-border: #1a2f5c;
+  --ui-text: #e8eefb;
+  --ui-text-soft: #a7b8d8;
+  --ui-text-muted: #6a7f9e;
+  --ui-blue: #4f7cff;
+  --ui-blue-bright: #6a9bff;
+  --ui-blue-soft: #8bb0ff;
+  --ui-amber: #fbbf24;
+  --ui-amber-surface: #332a1c;
+  --ui-danger: #f87171;
+  --ui-danger-surface: #382333;
+  --ui-blue-text: #b9d0ff;
+  --ui-blue-highlight: #c8d8ff;
+  --ui-text-bright: #c4d2eb;
+  --ui-blue-border: #294574;
+  --ui-amber-border: #66502a;
+  --ui-amber-text: #f9d47d;
+  --ui-amber-muted: #c7b782;
+  --ui-danger-text: #ffb4b4;
+  --ui-danger-border: #62404d;
+  --ui-blue-focus: rgba(79, 124, 255, .16);
+  --ui-orbit: rgba(106, 155, 255, .22);
+  --ui-overlay: rgba(3, 10, 28, .76);
+  --ui-shadow-heavy: rgba(0, 0, 0, .38);
+  --ui-shadow-medium: rgba(0, 0, 0, .3);
+  --ui-shadow-soft: rgba(0, 0, 0, .18);
+  --app-font-sans: 'DM Sans', sans-serif;
+  --app-font-display: 'Manrope', sans-serif;
+  --app-font-mono: 'Space Mono', monospace;
+  --radius: 0.9rem;
+  --button-outline: rgba(232, 238, 251, .15);
+  --badge-outline: rgba(232, 238, 251, .1);
+  --elevate-1: rgba(232, 238, 251, .035);
+  --elevate-2: rgba(232, 238, 251, .07);
+}
+
+.dark {
+  --background: 221 68% 13%;
+  --foreground: 221 67% 95%;
+  --border: 220 55% 23%;
+  --input: 220 63% 20%;
+  --card: 220 65% 17%;
+  --card-foreground: 221 67% 95%;
+  --primary: 224 100% 65%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 63% 20%;
+  --secondary-foreground: 221 67% 95%;
+  --muted: 220 63% 20%;
+  --muted-foreground: 216 21% 52%;
+  --accent: 220 100% 71%;
+  --accent-foreground: 221 68% 13%;
+  --destructive: 0 84% 68%;
+  --destructive-foreground: 0 0% 100%;
+  --popover: 220 65% 17%;
+  --popover-foreground: 221 67% 95%;
+  --ring: 224 100% 65%;
+  --sidebar: 221 68% 13%;
+  --sidebar-foreground: 218 40% 75%;
+  --sidebar-primary: 220 100% 71%;
+  --sidebar-primary-foreground: 221 68% 13%;
+  --ui-bg: #0b1a3a;
+  --ui-surface: #0f2147;
+  --ui-surface-raised: #122752;
+  --ui-border: #1a2f5c;
+  --ui-text: #e8eefb;
+  --ui-text-soft: #a7b8d8;
+  --ui-text-muted: #6a7f9e;
+  --ui-blue: #4f7cff;
+  --ui-blue-bright: #6a9bff;
+  --ui-blue-soft: #8bb0ff;
+  --ui-amber: #fbbf24;
+  --ui-amber-surface: #332a1c;
+  --ui-danger: #f87171;
+  --ui-danger-surface: #382333;
+  --ui-blue-text: #b9d0ff;
+  --ui-blue-highlight: #c8d8ff;
+  --ui-text-bright: #c4d2eb;
+  --ui-blue-border: #294574;
+  --ui-amber-border: #66502a;
+  --ui-amber-text: #f9d47d;
+  --ui-amber-muted: #c7b782;
+  --ui-danger-text: #ffb4b4;
+  --ui-danger-border: #62404d;
+  --ui-blue-focus: rgba(79, 124, 255, .16);
+  --ui-orbit: rgba(106, 155, 255, .22);
+  --ui-overlay: rgba(3, 10, 28, .76);
+  --ui-shadow-heavy: rgba(0, 0, 0, .38);
+  --ui-shadow-medium: rgba(0, 0, 0, .3);
+  --ui-shadow-soft: rgba(0, 0, 0, .18);
+}
+
+@layer base {
+  * { @apply border-border; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--app-font-sans);
+    min-width: 320px;
+  }
+  button, input, select, textarea { font: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid hsl(var(--primary) / .35);
+    outline-offset: 2px;
+  }
+}
+
+.font-display { font-family: var(--app-font-display); }
+.font-mono { font-family: var(--app-font-mono); }
+.grain::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: .025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+}
+.enter { animation: enter .42s cubic-bezier(.2,.7,.25,1) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}

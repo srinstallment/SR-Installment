@@ -1,0 +1,424 @@
+import { Router, type IRouter, type RequestHandler } from "express";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import {
+  AgentCheckInBody,
+  AgentCheckInResponse,
+  EnrollAgentBody,
+  EnrollAgentResponse,
+  ReportAgentCommandResultBody,
+  ReportAgentCommandResultParams,
+  ReportAgentCommandResultResponse,
+} from "@workspace/api-zod";
+import {
+  activityTable,
+  customersTable,
+  db,
+  deviceCommandsTable,
+  devicesTable,
+  type DeviceStatus,
+} from "@workspace/db";
+import { applyDueState } from "../lib/deviceEnforcement";
+import { getTodayCalendarDate } from "../lib/security";
+import { sendIfConfigured } from "../lib/emailDelivery";
+import { createOpaqueToken, hashToken } from "../lib/security";
+import { getAdminNotificationEmail } from "../lib/adminSession";
+import { toDeviceView } from "../lib/deviceViews";
+import {
+  createOfflinePinSeed,
+  decryptOfflinePinSeed,
+} from "../lib/offlinePin";
+import { shopPaymentSettingsTable } from "@workspace/db";
+
+const router: IRouter = Router();
+
+const requireDeviceToken: RequestHandler = async (req, res, next) => {
+  const token = req
+    .get("authorization")
+    ?.match(/^Bearer\s+(.+)$/i)?.[1]
+    ?.trim();
+  if (!token) {
+    res.status(401).json({ error: "Device authorization is required." });
+    return;
+  }
+  const [device] = await db
+    .select({ id: devicesTable.id, status: devicesTable.status })
+    .from(devicesTable)
+    .where(eq(devicesTable.agentTokenHash, hashToken(token)))
+    .limit(1);
+  if (!device || device.status === "Released") {
+    res.status(401).json({ error: "Device credential is invalid or released." });
+    return;
+  }
+  req.agentDeviceId = device.id;
+  next();
+};
+
+router.post("/agent/enroll", async (req, res): Promise<void> => {
+  const body = EnrollAgentBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+  const imei = body.data.imei.replace(/\s/g, "");
+  const [device] = await db
+    .select()
+    .from(devicesTable)
+    .where(
+      and(
+        eq(devicesTable.enrollmentTokenHash, hashToken(body.data.enrollmentToken)),
+        gt(devicesTable.enrollmentExpiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  if (!device || device.imei !== imei) {
+    res.status(401).json({
+      error: "Enrollment token is invalid, expired, or assigned to another IMEI.",
+    });
+    return;
+  }
+
+  const deviceToken = createOpaqueToken();
+  const offlineSeed = device.offlinePinSeedEncrypted
+    ? {
+        seed: decryptOfflinePinSeed(device.offlinePinSeedEncrypted),
+        encrypted: device.offlinePinSeedEncrypted,
+      }
+    : createOfflinePinSeed();
+  await db
+    .update(devicesTable)
+    .set({
+      agentEnrolled: true,
+      agentTokenHash: hashToken(deviceToken),
+      offlinePinSeedEncrypted: offlineSeed.encrypted,
+      enrollmentTokenHash: null,
+      enrollmentExpiresAt: null,
+      lastSeenAt: new Date(),
+      status: "Active",
+    })
+    .where(eq(devicesTable.id, device.id));
+  await db.insert(activityTable).values({
+    eventType: "agent.enrolled",
+    message: `Device Owner agent enrolled for ${device.model}.`,
+    customerId: device.customerId,
+    deviceId: device.id,
+  });
+  await applyDueState(device.id);
+  req.log.info({ deviceId: device.id, appVersion: body.data.appVersion }, "Device agent enrolled");
+  res.json(
+    EnrollAgentResponse.parse({
+      deviceId: device.id,
+      deviceToken,
+      offlinePinSeed: offlineSeed.seed.toString("base64url"),
+      serverEndpoint: `${
+        process.env.PUBLIC_APP_URL?.replace(/\/$/, "") ??
+        `${req.protocol}://${req.get("host")}`
+      }/api/agent/check-in`,
+    }),
+  );
+});
+
+router.post(
+  "/agent/check-in",
+  requireDeviceToken,
+  async (req, res): Promise<void> => {
+    const body = AgentCheckInBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const deviceId = req.agentDeviceId;
+    if (!deviceId) {
+      res.status(401).json({ error: "Device authorization is required." });
+      return;
+    }
+
+    await db
+      .update(devicesTable)
+      .set({ lastSeenAt: new Date() })
+      .where(eq(devicesTable.id, deviceId));
+    await applyDueState(deviceId);
+
+    const [row] = await db
+      .select({
+        id: devicesTable.id,
+        customerId: devicesTable.customerId,
+        customerName: customersTable.name,
+        customerPhone: customersTable.phone,
+        model: devicesTable.model,
+        imei: devicesTable.imei,
+        serialNumber: devicesTable.serialNumber,
+        principal: devicesTable.principal,
+        installmentCount: devicesTable.installmentCount,
+        startDate: devicesTable.startDate,
+        nextDueDate: devicesTable.nextDueDate,
+        graceDays: devicesTable.graceDays,
+        status: devicesTable.status,
+        offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
+        agentEnrolled: devicesTable.agentEnrolled,
+        lastSeenAt: devicesTable.lastSeenAt,
+        createdAt: devicesTable.createdAt,
+      })
+      .from(devicesTable)
+      .innerJoin(customersTable, eq(devicesTable.customerId, customersTable.id))
+      .where(eq(devicesTable.id, deviceId))
+      .limit(1);
+    if (!row) {
+      res.status(404).json({ error: "Enrolled device could not be loaded." });
+      return;
+    }
+    let offlinePinSeed: Buffer;
+    if (row.offlinePinSeedEncrypted) {
+      offlinePinSeed = decryptOfflinePinSeed(row.offlinePinSeedEncrypted);
+    } else {
+      const createdSeed = createOfflinePinSeed();
+      const [savedSeed] = await db
+        .update(devicesTable)
+        .set({ offlinePinSeedEncrypted: createdSeed.encrypted })
+        .where(
+          and(
+            eq(devicesTable.id, deviceId),
+            isNull(devicesTable.offlinePinSeedEncrypted),
+          ),
+        )
+        .returning({ encrypted: devicesTable.offlinePinSeedEncrypted });
+      if (savedSeed?.encrypted) {
+        offlinePinSeed = createdSeed.seed;
+      } else {
+        const [currentSeed] = await db
+          .select({ encrypted: devicesTable.offlinePinSeedEncrypted })
+          .from(devicesTable)
+          .where(eq(devicesTable.id, deviceId))
+          .limit(1);
+        if (!currentSeed?.encrypted) {
+          res.status(503).json({ error: "Device recovery credential could not be provisioned." });
+          return;
+        }
+        offlinePinSeed = decryptOfflinePinSeed(currentSeed.encrypted);
+      }
+    }
+    const [paymentSettings] = await db
+      .select()
+      .from(shopPaymentSettingsTable)
+      .where(eq(shopPaymentSettingsTable.id, 1))
+      .limit(1);
+    const shopPaymentDetails = {
+      shopName: paymentSettings?.shopName ?? "",
+      supportPhone: paymentSettings?.supportPhone ?? "",
+      easypaisaAccountName: paymentSettings?.easypaisaAccountName ?? "",
+      easypaisaNumber: paymentSettings?.easypaisaNumber ?? "",
+      jazzcashAccountName: paymentSettings?.jazzcashAccountName ?? "",
+      jazzcashNumber: paymentSettings?.jazzcashNumber ?? "",
+      bankDetails: paymentSettings?.bankDetails ?? "",
+      paymentInstructions: paymentSettings?.paymentInstructions ?? "",
+    };
+    const commands = await db
+      .select({
+        id: deviceCommandsTable.id,
+        action: deviceCommandsTable.action,
+        message: deviceCommandsTable.message,
+        createdAt: deviceCommandsTable.createdAt,
+      })
+      .from(deviceCommandsTable)
+      .where(
+        and(
+          eq(deviceCommandsTable.deviceId, deviceId),
+          eq(deviceCommandsTable.status, "queued"),
+        ),
+      );
+    commands.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    res.json(
+      AgentCheckInResponse.parse({
+        device: toDeviceView(row),
+        shopPaymentDetails,
+        offlinePinSeed: body.data.offlinePinSeedReady
+          ? null
+          : offlinePinSeed.toString("base64url"),
+        pendingCommands: commands,
+        serverTime: new Date(),
+      }),
+    );
+  },
+);
+
+router.post(
+  "/agent/commands/:commandId/result",
+  requireDeviceToken,
+  async (req, res): Promise<void> => {
+    const params = ReportAgentCommandResultParams.safeParse(req.params);
+    const body = ReportAgentCommandResultBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({
+        error: params.error?.message ?? body.error?.message ?? "Invalid request.",
+      });
+      return;
+    }
+    const deviceId = req.agentDeviceId;
+    if (!deviceId) {
+      res.status(401).json({ error: "Device authorization is required." });
+      return;
+    }
+    const [command] = await db
+      .select()
+      .from(deviceCommandsTable)
+      .where(
+        and(
+          eq(deviceCommandsTable.id, params.data.commandId),
+          eq(deviceCommandsTable.deviceId, deviceId),
+        ),
+      )
+      .limit(1);
+    if (!command) {
+      res.status(404).json({ error: "Device command not found." });
+      return;
+    }
+    if (command.status !== "queued") {
+      res.status(409).json({ error: "Device command has already been completed." });
+      return;
+    }
+
+    const applied = body.data.result === "applied";
+    const actionStatus: Record<string, DeviceStatus> = {
+      lock: "Locked",
+      unlock: "Active",
+      release: "Released",
+      siren: (command.previousDeviceStatus ?? "Active") as DeviceStatus,
+    };
+    const result = await db.transaction(async (tx) => {
+      await tx
+        .update(deviceCommandsTable)
+        .set({
+          status: applied ? "applied" : "failed",
+          appliedAt: applied ? new Date() : null,
+          resultDetails: body.data.details ?? null,
+        })
+        .where(eq(deviceCommandsTable.id, command.id));
+      const restoredStatus = (command.previousDeviceStatus ??
+        (command.action === "unlock" ? "Locked" : "Grace Period")) as DeviceStatus;
+      const [nextCommand] = await tx
+        .select({ action: deviceCommandsTable.action })
+        .from(deviceCommandsTable)
+        .where(
+          and(
+            eq(deviceCommandsTable.deviceId, deviceId),
+            eq(deviceCommandsTable.status, "queued"),
+          ),
+        )
+        .orderBy(asc(deviceCommandsTable.createdAt))
+        .limit(1);
+      const queuedStatus: Record<string, DeviceStatus> = {
+        lock: "Lock Queued",
+        unlock: "Unlock Queued",
+        release: "Release Queued",
+      };
+      await tx
+        .update(devicesTable)
+        .set({
+          status: nextCommand
+            ? queuedStatus[nextCommand.action]
+            : applied
+              ? actionStatus[command.action]
+              : restoredStatus,
+          ...(applied && command.action === "release"
+            ? {
+                agentEnrolled: false,
+                agentTokenHash: null,
+                lockMessage: null,
+              }
+            : {}),
+        })
+        .where(eq(devicesTable.id, deviceId));
+      const [current] = await tx
+        .select({
+          id: devicesTable.id,
+          customerId: devicesTable.customerId,
+          customerName: customersTable.name,
+          customerPhone: customersTable.phone,
+          customerEmail: customersTable.email,
+          model: devicesTable.model,
+          imei: devicesTable.imei,
+          serialNumber: devicesTable.serialNumber,
+          principal: devicesTable.principal,
+          installmentCount: devicesTable.installmentCount,
+          startDate: devicesTable.startDate,
+          nextDueDate: devicesTable.nextDueDate,
+          graceDays: devicesTable.graceDays,
+          status: devicesTable.status,
+          agentEnrolled: devicesTable.agentEnrolled,
+          lastSeenAt: devicesTable.lastSeenAt,
+          createdAt: devicesTable.createdAt,
+        })
+        .from(devicesTable)
+        .innerJoin(customersTable, eq(devicesTable.customerId, customersTable.id))
+        .where(eq(devicesTable.id, deviceId))
+        .limit(1);
+      await tx.insert(activityTable).values({
+        eventType: `device.${command.action}_${applied ? "confirmed" : "failed"}`,
+        message: applied
+          ? `The enrolled agent confirmed ${command.action} for ${current.model}.`
+          : `The enrolled agent could not apply ${command.action} for ${current.model}.`,
+        customerId: current.customerId,
+        deviceId,
+      });
+      return { current, nextAction: nextCommand?.action ?? null };
+    });
+
+    const updatedDevice = result.current;
+    const view = toDeviceView(updatedDevice);
+    if (
+      applied &&
+      command.action === "lock" &&
+      result.nextAction !== "unlock" &&
+      result.nextAction !== "release"
+    ) {
+      await sendIfConfigured(
+        "customer_phone_locked",
+        updatedDevice.customerEmail,
+        {
+          customer_name: updatedDevice.customerName,
+          device_model: updatedDevice.model,
+          lock_reason:
+            command.message ?? "An installment is overdue after its grace period.",
+          shop_phone: process.env.SHOP_PHONE ?? "",
+        },
+      );
+      const adminEmail = getAdminNotificationEmail();
+      if (adminEmail) {
+        await sendIfConfigured("admin_overdue_device", adminEmail, {
+          customer_name: updatedDevice.customerName,
+          customer_phone: updatedDevice.customerPhone,
+          device_model: updatedDevice.model,
+          imei: updatedDevice.imei,
+        });
+      }
+    }
+    if (applied && command.action === "release") {
+    const releasedAt = getTodayCalendarDate();
+      await sendIfConfigured(
+        "customer_phone_released",
+        updatedDevice.customerEmail,
+        {
+          customer_name: updatedDevice.customerName,
+          device_model: updatedDevice.model,
+          release_date: releasedAt,
+          shop_name: process.env.SHOP_NAME ?? "InstaShop Business Suite",
+          shop_email: process.env.SHOP_EMAIL ?? "",
+        },
+      );
+      const adminEmail = getAdminNotificationEmail();
+      if (adminEmail) {
+        await sendIfConfigured("admin_phone_released", adminEmail, {
+          customer_name: updatedDevice.customerName,
+          device_model: updatedDevice.model,
+          release_date: releasedAt,
+        });
+      }
+    }
+    req.log.info(
+      { commandId: command.id, action: command.action, applied },
+      "Agent reported a device command result",
+    );
+    res.json(ReportAgentCommandResultResponse.parse(view));
+  },
+);
+
+export default router;

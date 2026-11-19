@@ -1,0 +1,164 @@
+export type TemplateAudience = "Customer" | "Admin";
+
+export type TemplateDefinition = {
+  key: string;
+  audience: TemplateAudience;
+  event: string;
+  subject: string;
+  preheader: string;
+  headline: string;
+  paragraphs: string[];
+  actionLabel?: string;
+};
+
+export const emailTemplates: TemplateDefinition[] = [
+  {
+    key: "customer_payment_received",
+    audience: "Customer",
+    event: "Payment received",
+    subject: "Payment received for {{device_model}}",
+    preheader: "Your installment payment has been recorded.",
+    headline: "Payment received",
+    paragraphs: [
+      "Hello {{customer_name}}, we have recorded your payment of {{amount}} for {{device_model}}.",
+      "Reference: {{payment_reference}}. Your updated installment balance is available from the shop.",
+    ],
+  },
+  {
+    key: "customer_installment_due",
+    audience: "Customer",
+    event: "Installment due",
+    subject: "Installment due {{next_due_date}}",
+    preheader: "A reminder about your device installment.",
+    headline: "Installment reminder",
+    paragraphs: [
+      "Hello {{customer_name}}, your {{device_model}} installment of {{amount}} is due on {{next_due_date}}.",
+      "Please contact {{shop_name}} if you need help or believe this notice is incorrect.",
+    ],
+    actionLabel: "Contact the shop",
+  },
+  {
+    key: "customer_phone_locked",
+    audience: "Customer",
+    event: "Device locked",
+    subject: "Important update about your {{device_model}}",
+    preheader: "Your financed device status has changed.",
+    headline: "Device status update",
+    paragraphs: [
+      "Hello {{customer_name}}, the financed {{device_model}} is currently restricted because: {{lock_reason}}.",
+      "If you have already paid or believe this is an error, contact {{shop_name}} at {{shop_phone}}. We will review your account promptly.",
+    ],
+    actionLabel: "Contact the shop",
+  },
+  {
+    key: "customer_phone_released",
+    audience: "Customer",
+    event: "Device released",
+    subject: "Your {{device_model}} has been released",
+    preheader: "Your financed device account is complete.",
+    headline: "Device released",
+    paragraphs: [
+      "Hello {{customer_name}}, your {{device_model}} has been marked as released on {{release_date}}.",
+      "Thank you for completing your installment agreement with {{shop_name}}.",
+    ],
+  },
+  {
+    key: "admin_new_device",
+    audience: "Admin",
+    event: "New financed device",
+    subject: "New device added: {{device_model}}",
+    preheader: "A financed device was added to the system.",
+    headline: "New device record",
+    paragraphs: [
+      "{{customer_name}} ({{customer_phone}}) was added with {{device_model}}. IMEI: {{imei}}.",
+      "Installments: {{installment_count}}. Review enrollment before relying on any device action.",
+    ],
+    actionLabel: "Review device",
+  },
+  {
+    key: "admin_payment_received",
+    audience: "Admin",
+    event: "Payment recorded",
+    subject: "Payment recorded for {{customer_name}}",
+    preheader: "A customer installment payment was recorded.",
+    headline: "Payment recorded",
+    paragraphs: [
+      "{{customer_name}} paid {{amount}} for {{device_model}}.",
+      "Reference: {{payment_reference}}. Check the account for the updated balance and device status.",
+    ],
+  },
+  {
+    key: "admin_overdue_device",
+    audience: "Admin",
+    event: "Device action required",
+    subject: "Overdue account needs review: {{customer_name}}",
+    preheader: "A financed device passed its due date and grace period.",
+    headline: "Overdue account",
+    paragraphs: [
+      "{{customer_name}}'s {{device_model}} has passed its due date and grace period.",
+      "Confirm the payment ledger and customer contact details before any restriction is applied.",
+    ],
+    actionLabel: "Review account",
+  },
+  {
+    key: "admin_phone_released",
+    audience: "Admin",
+    event: "Device released",
+    subject: "Device release confirmed: {{device_model}}",
+    preheader: "The enrolled agent confirmed a release action.",
+    headline: "Release confirmed",
+    paragraphs: [
+      "The agent confirmed release for {{customer_name}}'s {{device_model}}.",
+      "Release date: {{release_date}}. The device record and audit history have been updated.",
+    ],
+  },
+];
+
+const escapeHtml = (value: string): string =>
+  value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character] ?? character;
+  });
+
+export function fillTemplate(
+  value: string,
+  data: Record<string, string> = {},
+): string {
+  return value.replace(/\{\{([a-z_]+)\}\}/g, (_match, key: string) =>
+    escapeHtml(data[key] ?? `{{${key}}}`),
+  );
+}
+
+export function renderEmail(
+  template: TemplateDefinition,
+  values: Record<string, string> = {},
+): { subject: string; preheader: string; html: string; text: string } {
+  const mergedValues = {
+    shop_name: process.env.SHOP_NAME ?? "InstaShop Business Suite",
+    shop_email: process.env.SHOP_EMAIL ?? "",
+    shop_phone: process.env.SHOP_PHONE ?? "",
+    ...values,
+  };
+  const subject = fillTemplate(template.subject, mergedValues);
+  const preheader = fillTemplate(template.preheader, mergedValues);
+  const headline = fillTemplate(template.headline, mergedValues);
+  const paragraphs = template.paragraphs.map((paragraph) =>
+    fillTemplate(paragraph, mergedValues),
+  );
+  const action = template.actionLabel && mergedValues.shop_email
+    ? `<p style="margin:28px 0"><a href="${fillTemplate("mailto:{{shop_email}}", mergedValues)}" style="background:#315eea;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">${escapeHtml(template.actionLabel)}</a></p>`
+    : "";
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172238"><div style="display:none;max-height:0;overflow:hidden">${preheader}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 12px;background:#f3f6fb"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e4eaf3"><tr><td style="background:#0c1730;padding:22px 28px;color:#fff"><span style="display:inline-block;background:#3867f4;color:#fff;border-radius:10px;padding:8px 13px;font-size:20px;font-weight:800">I</span><span style="margin-left:10px;font-size:17px;font-weight:700;vertical-align:middle">InstaShop Business Suite</span></td></tr><tr><td style="padding:32px 28px"><h1 style="margin:0 0 18px;color:#172238;font-size:24px">${headline}</h1>${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.65;color:#49566b;margin:0 0 15px">${p}</p>`).join("")}${action}<p style="margin-top:30px;font-size:13px;line-height:1.6;color:#69768a">If this message does not look right, contact the shop using your usual contact details. Do not share one-time codes or device credentials by email.</p></td></tr><tr><td style="padding:18px 28px;background:#f7f9fc;color:#7d8798;font-size:12px">InstaShop Business Suite · Account and device notices</td></tr></table></td></tr></table></body></html>`;
+  const text = `${headline}\n\n${paragraphs.join("\n\n")}\n\nInstaShop Business Suite`;
+  return { subject, preheader, html, text };
+}
+
+export function findEmailTemplate(key: string): TemplateDefinition | undefined {
+  return emailTemplates.find((template) => template.key === key);
+}

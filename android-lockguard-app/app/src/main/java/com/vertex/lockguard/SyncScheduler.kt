@@ -1,0 +1,46 @@
+package com.vertex.lockguard
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
+
+object SyncScheduler {
+    private const val PERIODIC_WORK = "lockguard-periodic-sync"
+    private const val OFFLINE_UNLOCK_EXPIRY_WORK = "lockguard-offline-unlock-expiry"
+
+    fun schedule(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<AgentSyncWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PERIODIC_WORK,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
+        )
+    }
+
+    fun enqueueNow(context: Context) {
+        WorkManager.getInstance(context)
+            .enqueue(OneTimeWorkRequestBuilder<AgentSyncWorker>().build())
+    }
+
+    fun enqueueOfflineUnlockExpiry(context: Context) {
+        val request = OneTimeWorkRequestBuilder<OfflineUnlockExpiryWorker>()
+            .setInitialDelay(AgentPrefs.OFFLINE_UNLOCK_WINDOW_MS, TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            OFFLINE_UNLOCK_EXPIRY_WORK,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+}

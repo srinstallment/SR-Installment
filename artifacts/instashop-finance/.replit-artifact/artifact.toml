@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "InstaShop Business Suite"
+description = "A private shop console for customer accounts, financed devices, repayment schedules, acknowledged device commands, activity history, and branded customer/admin email templates."
+version = "1.0.0"
+id = "artifacts/instashop-finance"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20463
+
+[services.development]
+run = "pnpm --filter @workspace/instashop-finance run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/instashop-finance", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/instashop-finance/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20463"
+BASE_PATH = "/"
