@@ -6,7 +6,9 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
 
 ## Deploy
 
-1. Create a Railway project from this repository and add a PostgreSQL service.
+1. Use one application service for this repository and add a PostgreSQL service.
+   Do not create a separate Railway service for every pnpm workspace package:
+   the root `Dockerfile` builds the InstaShop admin and API together.
 2. Set the variables listed below on the application service. Use the PostgreSQL
    service's generated `DATABASE_URL`; do not commit it to this repository.
 3. Before the first deploy, run the schema migration once from the repository root
@@ -18,8 +20,8 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
    ```
 
    The migration creates empty tables only. It does not load sample records.
-4. Deploy the app service from the repository root. Railway uses `Dockerfile`,
-   reads its port from Railway's `PORT`, and checks `/api/healthz`.
+4. Configure the app service to build from the repository root with `Dockerfile`.
+   The app reads Railway's `PORT` and uses `/api/healthz` for its health check.
 5. Set `PUBLIC_APP_URL` to the full HTTPS Railway domain and redeploy so enrollment
    instructions use the public endpoint.
 
