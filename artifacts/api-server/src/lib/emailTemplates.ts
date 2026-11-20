@@ -50,6 +50,19 @@ export const emailTemplates: TemplateDefinition[] = [
     actionLabel: "Contact the shop",
   },
   {
+    key: "customer_follow_up",
+    audience: "Customer",
+    event: "Scheduled customer follow-up",
+    subject: "Reminder from {{shop_name}}",
+    preheader: "A scheduled reminder about your account.",
+    headline: "A reminder for you",
+    paragraphs: [
+      "Hello {{customer_name}}, this is a reminder about: {{reminder_subject}}.",
+      "Reminder type: {{reminder_type}}. Due date: {{due_date}}. Please contact {{shop_name}} if you need help or believe this reminder is incorrect.",
+    ],
+    actionLabel: "Contact the shop",
+  },
+  {
     key: "customer_phone_locked",
     audience: "Customer",
     event: "Device locked",

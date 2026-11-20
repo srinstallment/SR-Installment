@@ -715,8 +715,40 @@ export const ListRemindersQueryParams = zod.object({
 
 export const ListRemindersResponseItem = zod.object({
   "id": zod.string().uuid(),
+  "customerId": zod.string().uuid().nullable(),
   "customerName": zod.string(),
   "phone": zod.string(),
+  "email": zod.string().email().nullable(),
+  "emailOptIn": zod.boolean(),
+  "smsOptIn": zod.boolean(),
+  "emailDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "smsDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
   "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
   "dueDate": zod.coerce.date(),
   "priority": zod.enum(['Low', 'Normal', 'High']),
@@ -737,6 +769,10 @@ export const createReminderBodyCustomerNameMax = 120;
 
 export const createReminderBodyPhoneMax = 60;
 
+export const createReminderBodyEmailMax = 254;
+
+export const createReminderBodyEmailOptInDefault = false;
+export const createReminderBodySmsOptInDefault = false;
 export const createReminderBodySubjectMin = 2;
 export const createReminderBodySubjectMax = 240;
 
@@ -745,8 +781,12 @@ export const createReminderBodyNotesMax = 2000;
 
 
 export const CreateReminderBody = zod.object({
+  "customerId": zod.string().uuid().nullish(),
   "customerName": zod.string().min(createReminderBodyCustomerNameMin).max(createReminderBodyCustomerNameMax),
   "phone": zod.string().max(createReminderBodyPhoneMax),
+  "email": zod.string().email().max(createReminderBodyEmailMax).nullish(),
+  "emailOptIn": zod.boolean().default(createReminderBodyEmailOptInDefault),
+  "smsOptIn": zod.boolean().default(createReminderBodySmsOptInDefault),
   "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
   "dueDate": zod.coerce.date(),
   "priority": zod.enum(['Low', 'Normal', 'High']),
@@ -757,8 +797,40 @@ export const CreateReminderBody = zod.object({
 
 export const CreateReminderResponse = zod.object({
   "id": zod.string().uuid(),
+  "customerId": zod.string().uuid().nullable(),
   "customerName": zod.string(),
   "phone": zod.string(),
+  "email": zod.string().email().nullable(),
+  "emailOptIn": zod.boolean(),
+  "smsOptIn": zod.boolean(),
+  "emailDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "smsDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
   "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
   "dueDate": zod.coerce.date(),
   "priority": zod.enum(['Low', 'Normal', 'High']),
@@ -782,6 +854,8 @@ export const updateReminderBodyCustomerNameMax = 120;
 
 export const updateReminderBodyPhoneMax = 60;
 
+export const updateReminderBodyEmailMax = 254;
+
 export const updateReminderBodySubjectMin = 2;
 export const updateReminderBodySubjectMax = 240;
 
@@ -790,8 +864,12 @@ export const updateReminderBodyNotesMax = 2000;
 
 
 export const UpdateReminderBody = zod.object({
+  "customerId": zod.string().uuid().nullish(),
   "customerName": zod.string().min(updateReminderBodyCustomerNameMin).max(updateReminderBodyCustomerNameMax).optional(),
   "phone": zod.string().max(updateReminderBodyPhoneMax).optional(),
+  "email": zod.string().email().max(updateReminderBodyEmailMax).nullish(),
+  "emailOptIn": zod.boolean().optional(),
+  "smsOptIn": zod.boolean().optional(),
   "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']).optional(),
   "dueDate": zod.coerce.date().optional(),
   "priority": zod.enum(['Low', 'Normal', 'High']).optional(),
@@ -802,8 +880,40 @@ export const UpdateReminderBody = zod.object({
 
 export const UpdateReminderResponse = zod.object({
   "id": zod.string().uuid(),
+  "customerId": zod.string().uuid().nullable(),
   "customerName": zod.string(),
   "phone": zod.string(),
+  "email": zod.string().email().nullable(),
+  "emailOptIn": zod.boolean(),
+  "smsOptIn": zod.boolean(),
+  "emailDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
+  "smsDelivery": zod.union([zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]),
   "reminderType": zod.enum(['Payment', 'Follow-up', 'Document', 'Other']),
   "dueDate": zod.coerce.date(),
   "priority": zod.enum(['Low', 'Normal', 'High']),
@@ -823,6 +933,30 @@ export const DeleteReminderParams = zod.object({
 })
 
 export const DeleteReminderResponse = zod.void()
+
+
+/**
+ * @summary Retry a failed reminder delivery
+ */
+export const RetryReminderDeliveryParams = zod.object({
+  "reminderId": zod.coerce.string().uuid(),
+  "channel": zod.enum(['email', 'sms'])
+})
+
+export const RetryReminderDeliveryResponse = zod.object({
+  "id": zod.string().uuid(),
+  "reminderId": zod.string().uuid(),
+  "channel": zod.enum(['email', 'sms']),
+  "recipient": zod.string(),
+  "status": zod.enum(['queued', 'sending', 'sent', 'failed', 'needs_review', 'cancelled']),
+  "attemptCount": zod.number().int(),
+  "providerId": zod.string().nullable(),
+  "lastError": zod.string().nullable(),
+  "lastAttemptAt": zod.coerce.date().nullable(),
+  "sentAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
 
 
 /**
@@ -944,7 +1078,10 @@ export const ListActivityResponse = zod.array(ListActivityResponseItem)
 export const GetNotificationStatusResponse = zod.object({
   "configured": zod.boolean(),
   "provider": zod.string(),
-  "senderEmail": zod.string().email().nullable()
+  "senderEmail": zod.string().email().nullable(),
+  "smsConfigured": zod.boolean(),
+  "smsProvider": zod.string(),
+  "smsSender": zod.string().nullable()
 })
 
 

@@ -249,10 +249,57 @@ export const ReminderStatus = {
   Completed: 'Completed',
 } as const;
 
+export type ReminderDeliveryChannel = typeof ReminderDeliveryChannel[keyof typeof ReminderDeliveryChannel];
+
+
+export const ReminderDeliveryChannel = {
+  email: 'email',
+  sms: 'sms',
+} as const;
+
+export type ReminderDeliveryStatus = typeof ReminderDeliveryStatus[keyof typeof ReminderDeliveryStatus];
+
+
+export const ReminderDeliveryStatus = {
+  queued: 'queued',
+  sending: 'sending',
+  sent: 'sent',
+  failed: 'failed',
+  needs_review: 'needs_review',
+  cancelled: 'cancelled',
+} as const;
+
+export interface ReminderDelivery {
+  id: string;
+  reminderId: string;
+  channel: ReminderDeliveryChannel;
+  recipient: string;
+  status: ReminderDeliveryStatus;
+  attemptCount: number;
+  /** @nullable */
+  providerId: string | null;
+  /** @nullable */
+  lastError: string | null;
+  /** @nullable */
+  lastAttemptAt: string | null;
+  /** @nullable */
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Reminder {
   id: string;
+  /** @nullable */
+  customerId: string | null;
   customerName: string;
   phone: string;
+  /** @nullable */
+  email: string | null;
+  emailOptIn: boolean;
+  smsOptIn: boolean;
+  emailDelivery: ReminderDelivery | null;
+  smsDelivery: ReminderDelivery | null;
   reminderType: ReminderReminderType;
   dueDate: string;
   priority: ReminderPriority;
@@ -291,6 +338,8 @@ export const ReminderInputStatus = {
 } as const;
 
 export interface ReminderInput {
+  /** @nullable */
+  customerId?: string | null;
   /**
      * @minLength 2
      * @maxLength 120
@@ -298,6 +347,13 @@ export interface ReminderInput {
   customerName: string;
   /** @maxLength 60 */
   phone: string;
+  /**
+     * @maxLength 254
+     * @nullable
+     */
+  email?: string | null;
+  emailOptIn?: boolean;
+  smsOptIn?: boolean;
   reminderType: ReminderInputReminderType;
   dueDate: string;
   priority: ReminderInputPriority;
@@ -339,6 +395,8 @@ export const ReminderUpdateStatus = {
 } as const;
 
 export interface ReminderUpdate {
+  /** @nullable */
+  customerId?: string | null;
   /**
      * @minLength 2
      * @maxLength 120
@@ -346,6 +404,13 @@ export interface ReminderUpdate {
   customerName?: string;
   /** @maxLength 60 */
   phone?: string;
+  /**
+     * @maxLength 254
+     * @nullable
+     */
+  email?: string | null;
+  emailOptIn?: boolean;
+  smsOptIn?: boolean;
   reminderType?: ReminderUpdateReminderType;
   dueDate?: string;
   priority?: ReminderUpdatePriority;
@@ -718,6 +783,10 @@ export interface NotificationStatus {
   provider: string;
   /** @nullable */
   senderEmail: string | null;
+  smsConfigured: boolean;
+  smsProvider: string;
+  /** @nullable */
+  smsSender: string | null;
 }
 
 export interface AgentEnrollmentInput {

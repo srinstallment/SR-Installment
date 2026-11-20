@@ -16,10 +16,18 @@ export function getEmailDeliveryStatus() {
   const configured = Boolean(
     process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL,
   );
+  const smsConfigured = Boolean(
+    process.env.TWILIO_ACCOUNT_SID &&
+      process.env.TWILIO_AUTH_TOKEN &&
+      process.env.TWILIO_FROM_NUMBER,
+  );
   return {
     configured,
     provider: "Resend",
-    senderEmail: process.env.RESEND_FROM_EMAIL ?? null,
+    senderEmail: process.env.RESEND_FROM_EMAIL || null,
+    smsConfigured,
+    smsProvider: "Twilio",
+    smsSender: process.env.TWILIO_FROM_NUMBER || null,
   };
 }
 

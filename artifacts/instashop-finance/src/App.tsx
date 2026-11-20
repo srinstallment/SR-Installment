@@ -10,6 +10,7 @@ import {
   Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
   CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
+  Phone, MessageCircle, CheckCircle2, AlertTriangle,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
@@ -23,7 +24,7 @@ import {
   useCreateDevice, useGetDashboard, useGetNotificationStatus, useHealthCheck,
   useGenerateOfflineUnlockPin, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
   useListActivity, useListCustomers, useListDevices, useListPayments, useListReminders,
-  useListInstallments, useQueueDeviceAction, useRecordPayment,
+  useListInstallments, useQueueDeviceAction, useRecordPayment, useRetryReminderDelivery,
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
   useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
@@ -108,6 +109,14 @@ const nextCalendarMonth = (date: string) => {
   target.setUTCDate(Math.min(day, lastDay));
   return target.toISOString().slice(0, 10);
 };
+const addCalendarDays = (date: string, days: number) => {
+  const [year, month, day] = date.split('-').map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day));
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+};
+const calendarDaysBetween = (from: string, to: string) =>
+  Math.ceil((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
   const escape = (value: string | number | null | undefined) => `"${String(value ?? '').replaceAll('"', '""')}"`;
   const content = [headers, ...rows].map((row) => row.map(escape).join(',')).join('\r\n');
@@ -671,6 +680,7 @@ function DevicesPage() {
   const [createdToken, setCreatedToken] = useState<{ token: string; endpoint: string; model: string } | null>(null);
   const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflineUnlockPin } | null>(null);
   const [pinLoadingDeviceId, setPinLoadingDeviceId] = useState('');
+  const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'release' | 'siren'; message: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
   const pinQuery = useGenerateOfflineUnlockPin(pinLoadingDeviceId, { query: { enabled: Boolean(pinLoadingDeviceId), queryKey: getGenerateOfflineUnlockPinQueryKey(pinLoadingDeviceId), staleTime: 0, gcTime: 0, refetchOnMount: 'always' } });
@@ -685,14 +695,14 @@ function DevicesPage() {
       setPinLoadingDeviceId('');
     }
   }, [pinLoadingDeviceId, pinQuery.data, pinQuery.isError, pinQuery.isFetchedAfterMount, devices.data]);
-  const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
+  const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.customerPhone} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
   const deviceCounts = useMemo(() => {
     const records = devices.data || [];
     return {
       enrolled: records.filter((device) => device.agentEnrolled).length,
       active: records.filter((device) => device.status === 'Active').length,
       grace: records.filter((device) => device.status === 'Grace Period').length,
-      lockedQueued: records.filter((device) => /locked|queued/i.test(device.status)).length,
+      lockedQueued: records.filter((device) => ['Locked', 'Lock Queued'].includes(device.status)).length,
       released: records.filter((device) => device.status === 'Released').length,
     };
   }, [devices.data]);
@@ -708,13 +718,17 @@ function DevicesPage() {
       onError: () => setNotice('Device could not be created. Check the schedule and device identifiers.'),
     });
   };
-  const doAction = (device: Device, action: 'lock' | 'unlock' | 'release' | 'siren') => {
-    const message = action === 'lock' || action === 'siren'
-      ? window.prompt(action === 'lock' ? 'Optional lock-screen message:' : 'Optional payment alert message:', '')
-      : undefined;
-    if (message === null) return;
-    if (!window.confirm(`Queue a ${action} request for ${device.model}? It will not be applied until the enrolled agent acknowledges it.`)) return;
-    queue.mutate({ deviceId: device.id, data: { action, message: message?.trim() || null } }, { onSuccess: async () => { await invalidate(); setNotice(`${action[0].toUpperCase()}${action.slice(1)} request queued. Waiting for device acknowledgment.`); }, onError: () => setNotice('The action could not be queued. No device state was changed.') });
+  const submitDeviceAction = () => {
+    if (!actionDialog) return;
+    const { device, action, message } = actionDialog;
+    queue.mutate({ deviceId: device.id, data: { action, message: message.trim() || null } }, {
+      onSuccess: async () => {
+        await invalidate();
+        setNotice(`${action[0].toUpperCase()}${action.slice(1)} request queued. Waiting for device acknowledgment.`);
+        setActionDialog(null);
+      },
+      onError: () => setNotice('The action could not be queued. No device state was changed.'),
+    });
   };
   const saveSchedule = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -729,23 +743,27 @@ function DevicesPage() {
     <PageTitle eyebrow="HARDWARE & ENROLLMENT" title="Devices" detail="Manage financed Android phones, schedules and agent-confirmed status." action={<Button onClick={() => { setNotice(''); setOpen(true); }} disabled={!customers.data?.length} data-testid="button-add-device"><Plus size={17} /> Finance a device</Button>} />
     <div className="safety-callout"><ShieldCheck size={18} /><div><strong>Command status stays honest.</strong><span>A queued request is not an applied device change. The enrolled Android Device Owner agent must acknowledge it first.</span></div></div>
     {notice && <div className="inline-notice" role="status" data-testid="status-device-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-device-feedback"><X size={15} /></button></div>}
-    <div className="device-summary-grid">{[
-      { key: 'enrolled', label: 'Enrolled', value: deviceCounts.enrolled, icon: ShieldCheck },
-      { key: 'active', label: 'Active', value: deviceCounts.active, icon: Smartphone },
-      { key: 'grace', label: 'Grace period', value: deviceCounts.grace, icon: Clock3 },
-      { key: 'locked-queued', label: 'Locked / queued', value: deviceCounts.lockedQueued, icon: LockKeyhole },
-      { key: 'released', label: 'Released', value: deviceCounts.released, icon: ArrowRight },
+     <div className="device-summary-grid">{[
+       { key: 'enrolled', label: 'Enrolled devices', value: deviceCounts.enrolled, icon: ShieldCheck },
+       { key: 'active', label: 'Active / unlocked', value: deviceCounts.active, icon: Smartphone },
+       { key: 'grace', label: 'In grace period', value: deviceCounts.grace, icon: Clock3 },
+       { key: 'locked-queued', label: 'Locked / lock queued', value: deviceCounts.lockedQueued, icon: LockKeyhole },
+       { key: 'released', label: 'Released', value: deviceCounts.released, icon: ArrowRight },
     ].map(({ key, label, value, icon: Icon }) => <Panel className="device-summary-card" key={key} testId={`device-summary-${key}`}><span className="device-summary-icon"><Icon size={16} /></span><span className="device-summary-label">{label}</span><strong>{devices.isLoading || devices.isError ? '—' : value}</strong></Panel>)}</div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
-      {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Device</th><th>Customer</th><th>Schedule</th><th>Device status</th><th>Agent</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((d) => <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td>{d.customerName}<span className="table-subline">{d.customerPhone}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">{d.installmentCount} installments</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span></td><td><span className={`agent-status ${d.agentEnrolled ? 'agent-on' : 'agent-off'}`}><i />{d.agentEnrolled ? 'Enrolled' : 'Not enrolled'}</span><span className="table-subline">{d.lastSeenAt ? `Seen ${dateTimeLabel(d.lastSeenAt)}` : 'No check-in yet'}</span></td><td><div className="row-actions">
-        {d.agentEnrolled && (d.status === 'Active' || d.status === 'Grace Period') ? <button className="text-action" onClick={() => doAction(d, 'lock')} disabled={queue.isPending} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button> : null}
-        {d.agentEnrolled && d.status === 'Locked' ? <button className="text-action" onClick={() => doAction(d, 'unlock')} disabled={queue.isPending} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
+     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, phone, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
+       {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((d) => {
+         const graceUntil = addCalendarDays(d.nextDueDate.slice(0, 10), d.graceDays);
+         const graceLeft = d.status === 'Grace Period' ? Math.max(0, calendarDaysBetween(todayForWorkspace(), graceUntil)) : null;
+         return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span></td><td><div className="row-actions">
+         {d.agentEnrolled && (d.status === 'Active' || d.status === 'Grace Period') ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={queue.isPending} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button> : null}
+         {d.agentEnrolled && d.status === 'Locked' ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'unlock', message: '' })} disabled={queue.isPending} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
-        {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => doAction(d, 'siren')} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
-        {d.agentEnrolled && installmentsFullyPaid(d.id) && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) && <button className="text-action" onClick={() => doAction(d, 'release')} disabled={queue.isPending} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>}
+         {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
+         {d.agentEnrolled && installmentsFullyPaid(d.id) && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) && <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={queue.isPending} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>}
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
-      </div></td></tr>)}</tbody></table></div> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
+       </div></td></tr>;
+       })}</tbody></table></div> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
     {open && <Dialog title="Finance a device" description="Add the device and establish its repayment schedule." onClose={() => setOpen(false)} testId="dialog-create-device"><form onSubmit={submit} className="form-stack form-grid">
       <Field label="Customer"><select required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} data-testid="select-device-customer"><option value="">Choose customer</option>{customers.data?.map((c: Customer) => <option value={c.id} key={c.id}>{c.name} · {c.phone}</option>)}</select></Field>
       <Field label="Phone model"><input required minLength={2} maxLength={100} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Android device model" data-testid="input-device-model" /></Field>
@@ -765,6 +783,27 @@ function DevicesPage() {
     </form></Dialog>}
     {createdToken && <Dialog title="Device record created" description="Enrollment credentials are shown once. Keep this token private and use it with the enrolled Android Device Owner agent." onClose={() => setCreatedToken(null)} testId="dialog-device-enrollment"><div className="token-panel"><span>ENROLLMENT TOKEN</span><code data-testid="text-enrollment-token">{createdToken.token}</code><span>ENROLLMENT ENDPOINT</span><code data-testid="text-enrollment-endpoint">{createdToken.endpoint}</code><p>{createdToken.model} remains pending until its agent completes enrollment.</p></div><div className="dialog-actions"><Button onClick={() => { void navigator.clipboard?.writeText(createdToken.token); setNotice('Enrollment token copied.'); }} variant="outline" data-testid="button-copy-enrollment-token">Copy token</Button><Button onClick={() => setCreatedToken(null)} data-testid="button-done-enrollment">Done</Button></div></Dialog>}
     {offlinePin && <Dialog title="Offline recovery PIN" description={`${offlinePin.device.customerName} · ${offlinePin.device.model}`} onClose={() => setOfflinePin(null)} testId="dialog-offline-pin"><div className="token-panel"><span>DEVICE-SPECIFIC PIN</span><code className="offline-pin-code" data-testid="text-offline-pin">{offlinePin.result.pin}</code><p>Share this code privately with the customer. It can be used once on the enrolled phone before {dateTimeLabel(offlinePin.result.expiresAt)}. It only provides a temporary 30-minute offline unlock; the server’s payment status is unchanged.</p></div><div className="dialog-actions"><Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(offlinePin.result.pin); setNotice('Offline recovery PIN copied.'); }} data-testid="button-copy-offline-pin">Copy PIN</Button><Button onClick={() => setOfflinePin(null)} data-testid="button-close-offline-pin">Done</Button></div></Dialog>}
+    {actionDialog && <Dialog
+      title={`${actionDialog.action === 'siren' ? 'Send payment alert' : `${actionDialog.action[0].toUpperCase()}${actionDialog.action.slice(1)} device`}`}
+      description={`${actionDialog.device.customerName} · ${actionDialog.device.model}`}
+      onClose={() => setActionDialog(null)}
+      testId="dialog-device-action"
+    >
+      <div className="device-action-confirm">
+        <div className={`device-action-icon ${actionDialog.action === 'lock' || actionDialog.action === 'release' ? 'device-action-risk' : ''}`}>
+          {actionDialog.action === 'siren' ? <Bell size={19} /> : actionDialog.action === 'release' ? <ArrowRight size={19} /> : <LockKeyhole size={19} />}
+        </div>
+        <p>{actionDialog.action === 'release'
+          ? 'Release is permanent for this device. The API will verify every installment is paid, then the enrolled agent must confirm release.'
+          : actionDialog.action === 'lock'
+            ? 'This queues a lock request. The device changes only after its enrolled agent checks in and confirms.'
+            : actionDialog.action === 'unlock'
+              ? 'This queues an unlock request. The device changes only after its enrolled agent checks in and confirms.'
+              : 'This queues a payment alert for the enrolled agent. It does not change the device lock state.'}</p>
+      </div>
+      {(actionDialog.action === 'lock' || actionDialog.action === 'siren') && <Field label={actionDialog.action === 'lock' ? 'Optional lock-screen message' : 'Optional alert message'}><textarea rows={3} maxLength={500} value={actionDialog.message} onChange={(event) => setActionDialog({ ...actionDialog, message: event.target.value })} placeholder="Leave blank to use the standard shop message." data-testid="input-device-action-message" /></Field>}
+      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setActionDialog(null)} data-testid="button-cancel-device-action">Cancel</Button><Button type="button" variant={actionDialog.action === 'lock' || actionDialog.action === 'release' ? 'danger' : 'primary'} onClick={submitDeviceAction} disabled={queue.isPending} data-testid="button-confirm-device-action">{queue.isPending ? 'Queueing…' : `Queue ${actionDialog.action === 'siren' ? 'alert' : actionDialog.action}`}</Button></div>
+    </Dialog>}
   </div>;
 }
 
@@ -1237,25 +1276,36 @@ function ReportsPage() {
 
 function RemindersPage() {
   const reminders = useListReminders();
+  const customers = useListCustomers();
+  const deliveryStatus = useGetNotificationStatus();
   const create = useCreateReminder();
   const update = useUpdateReminder();
   const remove = useDeleteReminder();
+  const retryDelivery = useRetryReminderDelivery();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
   const [notice, setNotice] = useState('');
-  const blank = { customerName: '', phone: '', reminderType: 'Payment', dueDate: '', priority: 'Normal', status: 'Upcoming', subject: '', notes: '' };
+  const blank = { customerId: '', customerName: '', phone: '', email: '', emailOptIn: false, smsOptIn: false, reminderType: 'Payment', dueDate: '', priority: 'Normal', status: 'Upcoming', subject: '', notes: '' };
   const [form, setForm] = useState(blank);
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = todayForWorkspace();
+  const allRows = reminders.data || [];
+  const metrics = useMemo(() => ({
+    dueToday: allRows.filter((reminder) => reminder.status !== 'Completed' && reminder.dueDate.slice(0, 10) === today).length,
+    overdue: allRows.filter((reminder) => reminder.status === 'Overdue').length,
+    upcoming: allRows.filter((reminder) => reminder.status === 'Upcoming' && reminder.dueDate.slice(0, 10) > today).length,
+    completed: allRows.filter((reminder) => reminder.status === 'Completed').length,
+  }), [allRows, today]);
   const rows = useMemo(() => (reminders.data || []).filter((r) => {
-    const matchesSearch = `${r.customerName} ${r.phone} ${r.subject} ${r.notes}`.toLowerCase().includes(search.toLowerCase());
-    const due = new Date(r.dueDate).toISOString().slice(0, 10);
+    const matchesSearch = `${r.customerName} ${r.phone} ${r.email || ''} ${r.subject} ${r.notes}`.toLowerCase().includes(search.toLowerCase());
+    const due = r.dueDate.slice(0, 10);
     const matchesStatus = statusFilter === 'all' ||
       (statusFilter === 'Overdue' && r.status === 'Overdue') ||
       (statusFilter === 'Completed' && r.status === 'Completed') ||
       (statusFilter === 'Due today' && r.status !== 'Completed' && due === today) ||
+      (statusFilter === 'Needs contact' && r.status !== 'Completed' && due <= today) ||
       (statusFilter === 'Upcoming' && r.status !== 'Completed' && due > today);
     return matchesSearch && matchesStatus;
   }), [reminders.data, search, statusFilter, today]);
@@ -1263,30 +1313,56 @@ function RemindersPage() {
   const dismiss = () => { setOpen(false); setEditing(null); setForm(blank); };
   const startEdit = (item: Reminder) => {
     setEditing(item);
-    setForm({ customerName: item.customerName, phone: item.phone, reminderType: item.reminderType, dueDate: item.dueDate.slice(0, 10), priority: item.priority, status: item.status, subject: item.subject, notes: item.notes });
+    setForm({ customerId: item.customerId || '', customerName: item.customerName, phone: item.phone, email: item.email || '', emailOptIn: item.emailOptIn, smsOptIn: item.smsOptIn, reminderType: item.reminderType, dueDate: item.dueDate.slice(0, 10), priority: item.priority, status: item.status === 'Completed' ? 'Completed' : 'Upcoming', subject: item.subject, notes: item.notes });
     setOpen(true);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const data = { ...form, customerName: form.customerName.trim(), phone: form.phone.trim(), subject: form.subject.trim(), notes: form.notes.trim(), reminderType: form.reminderType as 'Payment' | 'Follow-up' | 'Document' | 'Other', priority: form.priority as 'Low' | 'Normal' | 'High', status: form.status as 'Upcoming' | 'Completed' };
-    if (editing) update.mutate({ reminderId: editing.id, data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder updated. No message was sent.'); }, onError: () => setNotice('Reminder could not be updated.') });
-    else create.mutate({ data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder created. It is a follow-up record only; no message was sent.'); }, onError: () => setNotice('Reminder could not be created.') });
+    const data = { ...form, customerId: form.customerId || null, customerName: form.customerName.trim(), phone: form.phone.trim(), email: form.email.trim() || null, subject: form.subject.trim(), notes: form.notes.trim(), reminderType: form.reminderType as 'Payment' | 'Follow-up' | 'Document' | 'Other', priority: form.priority as 'Low' | 'Normal' | 'High', status: form.status as 'Upcoming' | 'Completed' };
+    if (editing) update.mutate({ reminderId: editing.id, data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder updated. Selected channels will send once on the due date, if consent is recorded.'); }, onError: () => setNotice('Reminder could not be updated. Check the contact details and consent settings.') });
+    else create.mutate({ data }, { onSuccess: async () => { await invalidate(); dismiss(); setNotice('Reminder saved. Selected channels will send once on the due date, if consent is recorded.'); }, onError: () => setNotice('Reminder could not be created. Check the contact details and consent settings.') });
   };
   const toggleDone = (r: Reminder) => update.mutate({ reminderId: r.id, data: { status: r.status === 'Completed' ? 'Upcoming' : 'Completed' } }, { onSuccess: () => void invalidate(), onError: () => setNotice('Reminder status could not be changed.') });
+  const retry = (r: Reminder, channel: 'email' | 'sms') => retryDelivery.mutate({ reminderId: r.id, channel }, {
+    onSuccess: async (result) => { await invalidate(); setNotice(`${channel === 'email' ? 'Email' : 'SMS'} delivery is ${result.status.replaceAll('_', ' ')}.`); },
+    onError: () => { void invalidate(); setNotice('The retry could not be completed. Check delivery status and provider setup before trying again.'); },
+  });
+  const deliveryLabel = (enabled: boolean, delivery: Reminder['emailDelivery'], configured: boolean) => {
+    if (!enabled) return 'Not enabled';
+    if (!delivery) return configured ? 'Scheduled for due date' : 'Provider setup needed';
+    if (delivery.status === 'sent') return `Sent · ${dateTimeLabel(delivery.sentAt)}`;
+    if (delivery.status === 'needs_review') return 'Check provider before retry';
+    return delivery.status.replaceAll('_', ' ');
+  };
   const deleteReminder = (r: Reminder) => {
     if (!window.confirm(`Delete reminder “${r.subject}”?`)) return;
     remove.mutate({ reminderId: r.id }, { onSuccess: () => void invalidate(), onError: () => setNotice('Reminder could not be deleted.') });
   };
   return <div className="enter">
-    <PageTitle eyebrow="CUSTOMER FOLLOW-UP" title="Reminders" detail="Keep payment and service follow-ups organized. Reminders are records only; this page does not send SMS or email." action={<Button onClick={() => { setEditing(null); setForm(blank); setOpen(true); }}><Plus size={16} /> Add reminder</Button>} />
+    <PageTitle eyebrow="CUSTOMER FOLLOW-UP" title="Reminders" detail="See who needs contact, manage follow-ups, and send consented reminders on their due date." action={<Button onClick={() => { setEditing(null); setForm(blank); setOpen(true); }}><Plus size={16} /> Add reminder</Button>} />
     {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Follow-up list</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search reminders" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
-      {reminders.isLoading ? <LoadingPanel /> : reminders.isError ? <QueryMessage error retry={() => void reminders.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Follow-up</th><th>Due</th><th>Priority</th><th>Status</th><th>Notes</th><th>Actions</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td><strong>{r.customerName}</strong><span className="table-subline">{r.phone}</span></td><td><strong>{r.subject}</strong><span className="table-subline">{r.reminderType}</span></td><td>{dateLabel(r.dueDate)}</td><td><span className={r.priority === 'High' ? 'badge badge-amber' : 'badge'}>{r.priority}</span></td><td><span className={statusClass(r.status)}>{r.status}</span></td><td className="reminder-notes">{r.notes || '—'}</td><td><div className="row-actions"><button className="text-action" onClick={() => toggleDone(r)}>{r.status === 'Completed' ? 'Reopen' : 'Complete'}</button><button className="text-action" onClick={() => startEdit(r)}>Edit</button><button className="text-action text-danger" onClick={() => deleteReminder(r)}>Delete</button></div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void reminders.refetch()} />}</Panel>
-    {open && <Dialog title={editing ? 'Edit reminder' : 'Add a reminder'} description="Save a follow-up record only. No message is sent." onClose={dismiss}><form className="form-stack form-grid reminder-form" onSubmit={submit}>
-      <Field label="Customer name"><input required minLength={2} maxLength={120} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></Field><Field label="Phone"><input maxLength={60} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+    <div className="reminder-summary-grid">{[
+      { label: 'Needs contact', value: metrics.dueToday + metrics.overdue, detail: 'Due today or overdue', tone: 'coral', icon: AlertTriangle },
+      { label: 'Due today', value: metrics.dueToday, detail: 'Follow up today', tone: 'amber', icon: CalendarDays },
+      { label: 'Upcoming', value: metrics.upcoming, detail: 'Future follow-ups', tone: 'blue', icon: Clock3 },
+      { label: 'Completed', value: metrics.completed, detail: 'Closed follow-ups', tone: 'teal', icon: CheckCircle2 },
+    ].map(({ label, value, detail, tone, icon: Icon }) => <Panel key={label} className={`reminder-summary-card reminder-summary-${tone}`}><span className="reminder-summary-icon"><Icon size={17} /></span><div><span>{label}</span><strong>{reminders.isLoading ? '—' : value}</strong><small>{detail}</small></div></Panel>)}</div>
+    <Panel className="reminder-delivery-config">
+      <div className="reminder-config-copy"><div className="eyebrow">AUTOMATIC DELIVERY</div><strong>Email and SMS send once when a saved reminder is due.</strong><span>Delivery requires recorded customer consent and a configured provider. Internal notes are never included in customer messages.</span></div>
+      <div className="reminder-config-states"><span className={deliveryStatus.data?.configured ? 'config-state config-ready' : 'config-state'}>Email · {deliveryStatus.data?.configured ? 'Resend ready' : 'Setup required'}</span><span className={deliveryStatus.data?.smsConfigured ? 'config-state config-ready' : 'config-state'}>SMS · {deliveryStatus.data?.smsConfigured ? 'Twilio ready' : 'Setup required'}</span></div>
+    </Panel>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer follow-up queue</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, contact or reminder" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Needs contact</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Email', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Email consent', 'SMS consent', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.email, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.emailOptIn ? 'Yes' : 'No', r.smsOptIn ? 'Yes' : 'No', r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
+      {reminders.isLoading ? <LoadingPanel /> : reminders.isError ? <QueryMessage error retry={() => void reminders.refetch()} /> : rows.length ? <div className="table-scroll"><table className="reminder-table"><thead><tr><th>Customer / contact</th><th>Follow-up</th><th>Due / priority</th><th>Delivery status</th><th>Actions</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} data-testid={`row-reminder-${r.id}`}><td><strong>{r.customerName}</strong><span className="table-subline">{r.phone || 'No phone saved'}</span><span className="table-subline">{r.email || 'No email saved'}</span><div className="reminder-contact-actions">{r.phone && <><a className="text-action" href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${r.customerName}`}><Phone size={13} />Call</a><a className="text-action" href={`https://wa.me/${r.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${r.customerName}`}><MessageCircle size={13} />WhatsApp</a></>}</div></td><td><strong>{r.subject}</strong><span className="table-subline">{r.reminderType}</span><span className="table-subline reminder-notes">{r.notes || 'No internal notes'}</span></td><td>{dateLabel(r.dueDate)}<span className="table-subline"><span className={statusClass(r.status)}>{r.status === 'Overdue' ? 'Needs contact' : r.status}</span> · {r.priority} priority</span></td><td><div className="reminder-delivery-lines"><span className={r.emailDelivery?.status === 'sent' ? 'badge badge-green' : r.emailDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>Email · {deliveryLabel(r.emailOptIn, r.emailDelivery, Boolean(deliveryStatus.data?.configured))}</span><span className={r.smsDelivery?.status === 'sent' ? 'badge badge-green' : r.smsDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>SMS · {deliveryLabel(r.smsOptIn, r.smsDelivery, Boolean(deliveryStatus.data?.smsConfigured))}</span>{(r.emailDelivery?.lastError || r.smsDelivery?.lastError) && <span className="reminder-delivery-error">{r.emailDelivery?.lastError || r.smsDelivery?.lastError}</span>}</div></td><td><div className="row-actions reminder-actions">{r.emailDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'email')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry email</button>}{r.smsDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'sms')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry SMS</button>}<button className="text-action" onClick={() => toggleDone(r)}>{r.status === 'Completed' ? 'Reopen' : 'Complete'}</button><button className="text-action" onClick={() => startEdit(r)}>Edit</button><button className="text-action text-danger" onClick={() => deleteReminder(r)}>Delete</button></div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void reminders.refetch()} />}</Panel>
+    {open && <Dialog title={editing ? 'Edit reminder' : 'Add a reminder'} description="Choose customer contact channels. Enabled channels send once on the due date only after you confirm the customer’s consent." onClose={dismiss}><form className="form-stack form-grid reminder-form" onSubmit={submit}>
+      <Field label="Link existing customer (optional)"><select value={form.customerId} onChange={(event) => { const customer = customers.data?.find((item) => item.id === event.target.value); setForm({ ...form, customerId: event.target.value, ...(customer ? { customerName: customer.name, phone: customer.phone, email: customer.email || '' } : {}) }); }}><option value="">Enter contact manually</option>{customers.data?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
+      <Field label="Customer name"><input required minLength={2} maxLength={120} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></Field>
+      <Field label="Phone"><input type="tel" maxLength={60} placeholder="+923001234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+      <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
       <Field label="Reminder type"><select value={form.reminderType} onChange={(e) => setForm({ ...form, reminderType: e.target.value })}><option>Payment</option><option>Follow-up</option><option>Document</option><option>Other</option></select></Field><Field label="Due date"><input required type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
       <Field label="Priority"><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option>Low</option><option>Normal</option><option>High</option></select></Field><Field label="Status"><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option>Upcoming</option><option>Completed</option></select></Field>
-      <Field label="Subject"><input required minLength={2} maxLength={240} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field><Field label="Notes"><textarea maxLength={2000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+      <Field label="Subject"><input required minLength={2} maxLength={240} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field><Field label="Internal notes"><textarea maxLength={2000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
+      <div className="form-full reminder-consent-grid"><label className="reminder-consent-option"><input type="checkbox" checked={form.emailOptIn} onChange={(e) => setForm({ ...form, emailOptIn: e.target.checked })} /><span><strong>Enable email</strong><small>I confirm the customer agreed to receive this reminder by email.</small></span></label><label className="reminder-consent-option"><input type="checkbox" checked={form.smsOptIn} onChange={(e) => setForm({ ...form, smsOptIn: e.target.checked })} /><span><strong>Enable SMS</strong><small>I confirm the customer agreed to receive this reminder by SMS.</small></span></label></div>
+      <p className="form-full reminder-consent-note">SMS delivery requires an international phone number. If a provider is not configured, the failed delivery will be shown here and can be retried after setup.</p>
       <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss}>Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending}>{create.isPending || update.isPending ? 'Saving…' : 'Save reminder'}</Button></div>
     </form></Dialog>}
   </div>;

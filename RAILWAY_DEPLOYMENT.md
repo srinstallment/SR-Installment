@@ -61,6 +61,21 @@ console does not expose a template library, preview, or manual-send page.
 Unconfigured email is recorded as not sent rather than silently pretending
 delivery succeeded.
 
+## Customer reminder delivery
+
+Email reminders use the Resend variables above. SMS reminders require all three
+Twilio variables on the application service:
+
+- `TWILIO_ACCOUNT_SID`
+- `TWILIO_AUTH_TOKEN`
+- `TWILIO_FROM_NUMBER`
+
+The API checks reminders every minute and sends each selected channel once on
+the reminder due date only when that channel's customer consent is recorded.
+Delivery status and confirmed failures appear in the admin Reminders section.
+Only confirmed failures can be retried automatically from the interface;
+ambiguous provider timeouts require manual review to avoid duplicate messages.
+
 ## Device-lock enforcement boundary
 
 The backend creates installment schedules and queues lock, unlock, and release

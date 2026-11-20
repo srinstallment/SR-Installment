@@ -10,6 +10,8 @@ import type { ReminderUpdateReminderType } from './reminderUpdateReminderType';
 import type { ReminderUpdateStatus } from './reminderUpdateStatus';
 
 export interface ReminderUpdate {
+  /** @nullable */
+  customerId?: string | null;
   /**
      * @minLength 2
      * @maxLength 120
@@ -17,6 +19,13 @@ export interface ReminderUpdate {
   customerName?: string;
   /** @maxLength 60 */
   phone?: string;
+  /**
+     * @maxLength 254
+     * @nullable
+     */
+  email?: string | null;
+  emailOptIn?: boolean;
+  smsOptIn?: boolean;
   reminderType?: ReminderUpdateReminderType;
   dueDate?: Date;
   priority?: ReminderUpdatePriority;

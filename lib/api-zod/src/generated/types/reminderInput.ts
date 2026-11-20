@@ -10,6 +10,8 @@ import type { ReminderInputReminderType } from './reminderInputReminderType';
 import type { ReminderInputStatus } from './reminderInputStatus';
 
 export interface ReminderInput {
+  /** @nullable */
+  customerId?: string | null;
   /**
      * @minLength 2
      * @maxLength 120
@@ -17,6 +19,13 @@ export interface ReminderInput {
   customerName: string;
   /** @maxLength 60 */
   phone: string;
+  /**
+     * @maxLength 254
+     * @nullable
+     */
+  email?: string | null;
+  emailOptIn?: boolean;
+  smsOptIn?: boolean;
   reminderType: ReminderInputReminderType;
   dueDate: Date;
   priority: ReminderInputPriority;

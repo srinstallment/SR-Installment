@@ -385,6 +385,37 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .settings-toggles { padding-top:13px; border-top:1px solid var(--ui-border); }
 .settings-form { margin-top:18px; }
 .reminder-form { gap:12px; }
+.device-action-confirm { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; padding:13px; border:1px solid var(--ui-border); border-radius:9px; background:var(--ui-surface-raised); }
+.device-action-confirm p { margin:0; color:var(--ui-text-soft); font-size:11px; line-height:1.6; }
+.device-action-icon { width:34px; height:34px; flex:0 0 auto; display:grid; place-items:center; border-radius:9px; color:var(--ui-blue-soft); background:var(--ui-bg); }
+.device-action-risk { color:var(--ui-danger-text); background:var(--ui-danger-surface); }
+.reminder-summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px; margin-bottom:14px; }
+.reminder-summary-card { min-width:0; min-height:105px; display:flex; align-items:flex-start; gap:11px; padding:15px; }
+.reminder-summary-icon { width:31px; height:31px; flex:0 0 auto; display:grid; place-items:center; border-radius:9px; color:var(--ui-blue-soft); background:var(--ui-surface-raised); }
+.reminder-summary-amber .reminder-summary-icon { color:var(--ui-amber); background:var(--ui-amber-surface); }
+.reminder-summary-coral .reminder-summary-icon { color:var(--ui-danger-text); background:var(--ui-danger-surface); }
+.reminder-summary-card > div { min-width:0; display:grid; gap:4px; }
+.reminder-summary-card > div > span { color:var(--ui-text-soft); font-size:10px; }
+.reminder-summary-card strong { color:var(--ui-text); font:700 22px var(--app-font-display); }
+.reminder-summary-card small { color:var(--ui-text-muted); font-size:9px; }
+.reminder-delivery-config { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:15px; padding:15px 18px; }
+.reminder-config-copy { display:grid; gap:5px; }
+.reminder-config-copy > strong { color:var(--ui-text); font-size:11px; }
+.reminder-config-copy > span { color:var(--ui-text-soft); font-size:10px; line-height:1.5; }
+.reminder-config-states { display:flex; flex-wrap:wrap; gap:7px; }
+.config-ready { color:var(--ui-blue-text); background:var(--ui-surface-raised); }
+.reminder-table { min-width:970px; }
+.reminder-contact-actions { display:flex; flex-wrap:wrap; gap:3px; margin-top:5px; }
+.reminder-delivery-lines { display:grid; justify-items:start; gap:5px; min-width:190px; }
+.reminder-delivery-error { max-width:260px; color:var(--ui-danger-text); font-size:9px; line-height:1.45; white-space:normal; }
+.reminder-actions { min-width:210px; }
+.reminder-consent-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.reminder-consent-option { min-width:0; display:flex; align-items:flex-start; gap:9px; padding:11px; border:1px solid var(--ui-border); border-radius:8px; background:var(--ui-surface-raised); cursor:pointer; }
+.reminder-consent-option input { width:15px; height:15px; flex:0 0 auto; margin:2px 0 0; accent-color:var(--ui-blue-bright); }
+.reminder-consent-option span { display:grid; gap:4px; }
+.reminder-consent-option strong { color:var(--ui-text); font-size:10px; }
+.reminder-consent-option small { color:var(--ui-text-muted); font-size:9px; line-height:1.5; }
+.reminder-consent-note { margin:0; color:var(--ui-text-muted); font-size:9px; line-height:1.5; }
 .page-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 15px; border-top:1px solid var(--ui-border); color:var(--ui-text-soft); font-size:10px; }
 .page-controls > div { display:flex; gap:8px; }
 .help-card .button { width:100%; margin-top:13px; }
@@ -395,6 +426,10 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .report-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
   .report-stat { min-height:116px; padding:14px; }
   .reminder-form { grid-template-columns:1fr; }
+  .reminder-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .reminder-summary-card { min-height:90px; padding:11px; }
+  .reminder-delivery-config { align-items:flex-start; flex-direction:column; }
+  .reminder-consent-grid { grid-template-columns:1fr; }
   .page-controls { align-items:stretch; flex-direction:column; }
   .page-controls > div { width:100%; }
   .page-controls .button { flex:1; }

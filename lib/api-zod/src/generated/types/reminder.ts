@@ -5,14 +5,23 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { ReminderDelivery } from './reminderDelivery';
 import type { ReminderPriority } from './reminderPriority';
 import type { ReminderReminderType } from './reminderReminderType';
 import type { ReminderStatus } from './reminderStatus';
 
 export interface Reminder {
   id: string;
+  /** @nullable */
+  customerId: string | null;
   customerName: string;
   phone: string;
+  /** @nullable */
+  email: string | null;
+  emailOptIn: boolean;
+  smsOptIn: boolean;
+  emailDelivery: ReminderDelivery | null;
+  smsDelivery: ReminderDelivery | null;
   reminderType: ReminderReminderType;
   dueDate: Date;
   priority: ReminderPriority;

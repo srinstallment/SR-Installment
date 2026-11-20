@@ -58,6 +58,7 @@ import type {
   PaymentResult,
   PaymentUpdate,
   Reminder,
+  ReminderDelivery,
   ReminderInput,
   ReminderUpdate,
   ReportSummary,
@@ -2518,6 +2519,82 @@ export const useDeleteReminder = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getDeleteReminderMutationOptions(options), queryClient);
+    }
+
+export const getRetryReminderDeliveryUrl = (reminderId: string,
+    channel: 'email' | 'sms',) => {
+
+
+
+
+  return `/api/reminders/${reminderId}/deliveries/${channel}/retry`
+}
+
+/**
+ * @summary Retry a failed reminder delivery
+ */
+export const retryReminderDelivery = async (reminderId: string,
+    channel: 'email' | 'sms', options?: Parameters<typeof customFetch>[1]): Promise<ReminderDelivery> => {
+
+  return customFetch<ReminderDelivery>(getRetryReminderDeliveryUrl(reminderId,channel),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryReminderDeliveryMutationKey = () => ['retryReminderDelivery'] as const;
+
+export const getRetryReminderDeliveryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryReminderDelivery>>, TError,RetryReminderDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryReminderDelivery>>, TError,RetryReminderDeliveryMutationVariables, TContext> => {
+
+const mutationKey = getRetryReminderDeliveryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryReminderDelivery>>, RetryReminderDeliveryMutationVariables> = (props) => {
+          const {reminderId,channel} = props ?? {};
+
+          return  retryReminderDelivery(reminderId,channel,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryReminderDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof retryReminderDelivery>>>
+
+    export type RetryReminderDeliveryMutationError = ErrorType<void>
+    export type RetryReminderDeliveryMutationVariables = {reminderId: string;channel: 'email' | 'sms'}
+
+    /**
+ * @summary Retry a failed reminder delivery
+ */
+export const useRetryReminderDelivery = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryReminderDelivery>>, TError,RetryReminderDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryReminderDelivery>>,
+        TError,
+        RetryReminderDeliveryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryReminderDeliveryMutationOptions(options), queryClient);
     }
 
 export const getGetWorkspaceSettingsUrl = () => {

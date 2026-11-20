@@ -11,4 +11,8 @@ export interface NotificationStatus {
   provider: string;
   /** @nullable */
   senderEmail: string | null;
+  smsConfigured: boolean;
+  smsProvider: string;
+  /** @nullable */
+  smsSender: string | null;
 }
