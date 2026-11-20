@@ -26,6 +26,24 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
 5. Set `PUBLIC_APP_URL` to the full HTTPS Railway domain and redeploy so enrollment
    instructions use the public endpoint.
 
+## LockGuard APK download
+
+- Place the signed release APK at
+  `artifacts/instashop-finance/public/LockGuardAgent.apk`, then commit and push it
+  to `main`. The Railway Docker build copies Vite's public files into the API
+  server's static directory.
+- The file is served as a download at `/LockGuardAgent.apk`. Until the file is
+  included in a deployment, that exact URL returns 404 instead of the admin
+  app's HTML page.
+- To read the signing-certificate fingerprint after adding the APK, run:
+
+  ```sh
+  apksigner verify --print-certs artifacts/instashop-finance/public/LockGuardAgent.apk
+  ```
+
+  Use the `Signer #1 certificate SHA-256 digest` value. This is the signing
+  certificate fingerprint, not the SHA-256 hash of the APK file itself.
+
 ## Required Railway variables
 
 | Variable | Purpose |

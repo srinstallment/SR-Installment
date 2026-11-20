@@ -45,6 +45,22 @@ if (process.env.NODE_ENV === "production") {
   );
   const indexPath = path.join(publicDir, "index.html");
   if (existsSync(indexPath)) {
+    const lockGuardApkPath = path.join(publicDir, "LockGuardAgent.apk");
+    app.get("/LockGuardAgent.apk", (_req, res, next) => {
+      if (!existsSync(lockGuardApkPath)) {
+        res
+          .status(404)
+          .type("text/plain")
+          .send("LockGuardAgent.apk is not available yet.");
+        return;
+      }
+
+      res.setHeader("Content-Type", "application/vnd.android.package-archive");
+      res.setHeader("Cache-Control", "no-store");
+      res.download(lockGuardApkPath, "LockGuardAgent.apk", (error) => {
+        if (error) next(error);
+      });
+    });
     app.use(express.static(publicDir, { index: false, maxAge: "1h" }));
     app.get("/{*splat}", (req, res, next) => {
       if (req.path.startsWith("/api/")) {
