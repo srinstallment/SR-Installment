@@ -44,6 +44,23 @@ class DevicePolicyController(private val context: Context) {
         return applied
     }
 
+    fun areConsentedPoliciesApplied(): Boolean {
+        val prefs = AgentPrefs(context)
+        if (
+            !isDeviceOwner() ||
+            !prefs.consentAccepted ||
+            prefs.consentVersion != AgentPrefs.CONSENT_VERSION
+        ) return false
+        return runCatching {
+            val restrictions = policy.getUserRestrictions(admin)
+            restrictions.getBoolean(UserManager.DISALLOW_FACTORY_RESET) &&
+                restrictions.getBoolean(UserManager.DISALLOW_SAFE_BOOT) &&
+                restrictions.getBoolean(UserManager.DISALLOW_DEBUGGING_FEATURES) &&
+                policy.isUninstallBlocked(admin, packageName) &&
+                packageName in policy.getLockTaskPackages(admin)
+        }.getOrDefault(false)
+    }
+
     fun lockNow(): Boolean {
         if (!isDeviceOwner()) return false
         return runCatching {

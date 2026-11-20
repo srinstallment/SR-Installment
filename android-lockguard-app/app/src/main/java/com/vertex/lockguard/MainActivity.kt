@@ -57,6 +57,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (
+            prefs.consentAccepted &&
+            prefs.consentVersion == AgentPrefs.CONSENT_VERSION &&
+            policy.isDeviceOwner()
+        ) {
+            policy.applyConsentedPolicies()
+        }
         SyncScheduler.schedule(this)
         refreshDetails()
         if (prefs.cachedStatus == "Locked" && !prefs.isOfflineUnlockActive()) {
@@ -176,8 +183,10 @@ class MainActivity : Activity() {
             prefs.consentVersion == AgentPrefs.CONSENT_VERSION
         ) "Accepted (${prefs.consentVersion})" else "Not accepted"
         val token = if (prefs.deviceToken != null) "Registered" else "Not enrolled"
-        val restrictions = if (policy.isDeviceOwner() && prefs.consentAccepted) {
+        val restrictions = if (policy.areConsentedPoliciesApplied()) {
             "Factory reset: blocked\nSafe boot: blocked\nUSB debugging: blocked\nApp uninstall: blocked"
+        } else if (policy.isDeviceOwner() && prefs.consentAccepted) {
+            "Management policies: incomplete; reapply before enrollment"
         } else {
             "Management restrictions: inactive"
         }
@@ -278,6 +287,14 @@ class MainActivity : Activity() {
             Toast.makeText(
                 this,
                 "Provision as Device Owner and accept the management notice before enrollment.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        if (!policy.areConsentedPoliciesApplied()) {
+            Toast.makeText(
+                this,
+                "Required management policies are not active. Review the consent notice to retry before enrollment.",
                 Toast.LENGTH_LONG,
             ).show()
             return
