@@ -164,11 +164,26 @@ function QueryMessage({ error, retry }: { error?: boolean; retry: () => void }) 
     {error && <Button variant="outline" onClick={retry} data-testid="button-retry-load">Try again</Button>}
   </div>;
 }
-function PageControls({ page, pageCount, onChange }: { page: number; pageCount: number; onChange: (page: number) => void }) {
-  if (pageCount <= 1) return null;
+function PageControls({ page, pageCount, onChange, numbered = false }: { page: number; pageCount: number; onChange: (page: number) => void; numbered?: boolean }) {
+  if (pageCount <= 1 && !numbered) return null;
+  const pageWindow: Array<number | 'gap-start' | 'gap-end'> = pageCount <= 7
+    ? Array.from({ length: pageCount }, (_, index) => index + 1)
+    : page <= 3
+      ? [1, 2, 3, 4, 'gap-end', pageCount]
+      : page >= pageCount - 2
+        ? [1, 'gap-start', pageCount - 3, pageCount - 2, pageCount - 1, pageCount]
+        : [1, 'gap-start', page - 1, page, page + 1, 'gap-end', pageCount];
   return <div className="page-controls" aria-label="Page navigation">
     <span>Page {page} of {pageCount}</span>
-    <div><Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button><Button variant="outline" type="button" disabled={page >= pageCount} onClick={() => onChange(page + 1)}>Next</Button></div>
+    <div className="page-control-actions">
+      <Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button>
+      {numbered && <nav className="page-number-list" aria-label="Customer pages">
+        {pageWindow.map((item) => typeof item === 'number'
+          ? <button key={item} type="button" className={`page-number ${page === item ? 'is-current' : ''}`} aria-current={page === item ? 'page' : undefined} aria-label={`Go to page ${item}`} onClick={() => onChange(item)}>{item}</button>
+          : <span key={item} className="page-number-gap" aria-hidden="true">…</span>)}
+      </nav>}
+      <Button variant="outline" type="button" disabled={page >= pageCount} onClick={() => onChange(page + 1)}>Next</Button>
+    </div>
   </div>;
 }
 function PageTitle({ eyebrow, title, detail, action }: { eyebrow: string; title: string; detail: string; action?: ReactNode }) {
@@ -374,6 +389,15 @@ function DashboardPage() {
       total + Math.max(0, installment.amount - installment.paidAmount),
     0,
   );
+  const currentMonth = today.slice(0, 7);
+  const unpaidInstallmentsThisMonth = unpaidInstallments.filter(
+    (installment) => String(installment.dueDate).slice(0, 7) === currentMonth,
+  );
+  const unpaidInstallmentBalanceThisMonth = unpaidInstallmentsThisMonth.reduce(
+    (total, installment) =>
+      total + Math.max(0, installment.amount - installment.paidAmount),
+    0,
+  );
   const dueReminderCount = (reminders.data ?? []).filter(
     (reminder) =>
       reminder.status !== 'Completed' && reminder.dueDate <= today,
@@ -411,6 +435,19 @@ function DashboardPage() {
             : reminders.isLoading
               ? 'Loading reminders'
               : 'Due today or overdue'}
+        </small>
+      </Panel>
+      <Panel className="metric-card metric-teal" testId="dashboard-card-pending-installments-month">
+        <div className="metric-top"><span>Pending installments this month</span><span className="metric-icon"><CalendarDays size={17} /></span></div>
+        <strong data-testid="dashboard-pending-installments-month-count">
+          {installments.isLoading || installments.isError ? '—' : unpaidInstallmentsThisMonth.length}
+        </strong>
+        <small>
+          {installments.isError
+            ? 'Installment records could not be loaded'
+            : installments.isLoading
+              ? 'Loading installment records'
+              : `${money(unpaidInstallmentBalanceThisMonth)} remaining due this month`}
         </small>
       </Panel>
     </div>
@@ -529,6 +566,9 @@ function CustomersPage() {
   ), [customers.data, search]);
   const pageSize = Math.min(20, Number(document.documentElement.dataset.rowsPerPage || 20));
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  useEffect(() => {
+    setPage((currentPage) => Math.min(currentPage, pageCount));
+  }, [pageCount]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
   const scheduleFor = (deviceId: string) => (installments.data || []).filter((item) => item.deviceId === deviceId);
@@ -662,7 +702,7 @@ function CustomersPage() {
             <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button><button className="text-action text-danger" type="button" onClick={() => deleteCustomer(customer)}>Delete</button></div></td>
           </tr>;
         })}</tbody></table></div>
-        <PageControls page={page} pageCount={pageCount} onChange={setPage} />
+        <PageControls page={page} pageCount={pageCount} onChange={setPage} numbered />
       </> : <QueryMessage retry={() => void customers.refetch()} />}
     </Panel>
     {open && <Dialog title={editing ? 'Edit customer details' : 'Add a customer'} description={editing ? 'Update the saved legal, contact, and address information.' : 'Create a customer profile before adding a finance plan.'} onClose={dismiss} testId="dialog-create-customer">
@@ -1740,22 +1780,22 @@ function ProfilePage() {
     if (!form) return;
     const enabled = !form.emailOtpEnabled;
     if (enabled && !emailStatus.data?.configured) {
-      setNotice({ message: 'Configure RESEND_API_KEY and a verified RESEND_FROM_EMAIL in Railway before enabling sign-in codes.', type: 'error' });
+      setNotice({ message: 'One-time verification is unavailable. Ask your system administrator to enable it.', type: 'error' });
       return;
     }
-    persist({ ...form, emailOtpEnabled: enabled }, enabled ? 'Email verification is now required for new sign-ins.' : 'Email verification has been turned off.');
+    persist({ ...form, emailOtpEnabled: enabled }, enabled ? 'One-time verification is now required for new sign-ins.' : 'One-time verification has been turned off.');
   };
   const retry = () => {
     void workspace.refetch();
     void emailStatus.refetch();
   };
-  const initials = (form?.ownerName || session.data?.email || 'A').trim().charAt(0).toUpperCase();
+  const initials = (form?.ownerName || 'A').trim().charAt(0).toUpperCase();
   if (workspace.isLoading || session.isLoading || emailStatus.isLoading) return <LoadingPanel />;
   if (workspace.isError || session.isError || !form) return <QueryMessage error retry={retry} />;
   const emailConfigured = Boolean(emailStatus.data?.configured);
 
   return <div className="enter">
-    <PageTitle eyebrow="ACCOUNT CENTER" title="Profile & security" detail="Manage the shop contact details and sign-in safeguards for this private workspace." />
+    <PageTitle eyebrow="ACCOUNT CENTER" title="Profile & security" detail="Manage the shop contact details and sign-in safeguards for this workspace." />
     {notice && <div className={`inline-notice profile-notice ${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'} data-testid="status-profile-update">{notice.message}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss profile message"><X size={15} /></button></div>}
     <div className="profile-layout">
       <Panel className="profile-card profile-details-card">
@@ -1765,7 +1805,6 @@ function ProfilePage() {
           <div className="profile-avatar">{initials}</div>
           <div className="profile-identity-copy">
             <strong>{form.ownerName || 'Shop administrator'}</strong>
-            <span>{session.data?.email || 'Administrator email unavailable'}</span>
             <span className="profile-state"><i /> Private administrator</span>
           </div>
         </div>
@@ -1781,18 +1820,12 @@ function ProfilePage() {
       </Panel>
       <div className="profile-side">
         <Panel className="profile-card">
-          <div className="profile-card-heading"><span className="profile-card-icon"><Mail size={17} /></span><div><h2>Email & verification</h2><p className="profile-help">Your sign-in email is managed securely in Railway variables.</p></div></div>
-          <div className="profile-readonly"><span>Administrator email</span><strong>{session.data?.email || '—'}</strong></div>
+          <div className="profile-card-heading"><span className="profile-card-icon"><ShieldCheck size={17} /></span><div><h2>Sign-in security</h2><p className="profile-help">Manage one-time verification for administrator sign-ins.</p></div></div>
           <div className="profile-security-row">
-            <div><strong>Email OTP sign-in</strong><small>{form.emailOtpEnabled ? 'Enabled. A fresh one-time code is required at sign-in.' : 'Disabled. Sign-in uses your email and password.'}</small></div>
-            <button type="button" role="switch" aria-checked={form.emailOtpEnabled} aria-label="Enable email OTP sign-in" className={`profile-switch ${form.emailOtpEnabled ? 'is-on' : ''}`} onClick={toggleOtp} disabled={saveSettings.isPending || (!form.emailOtpEnabled && !emailConfigured)} data-testid="toggle-profile-email-otp"><span /></button>
+            <div><strong>One-time-code verification</strong><small>{form.emailOtpEnabled ? 'Enabled. A fresh code is required for new sign-ins.' : 'Disabled for new sign-ins.'}</small></div>
+            <button type="button" role="switch" aria-checked={form.emailOtpEnabled} aria-label="Enable one-time-code verification" className={`profile-switch ${form.emailOtpEnabled ? 'is-on' : ''}`} onClick={toggleOtp} disabled={saveSettings.isPending || (!form.emailOtpEnabled && !emailConfigured)} data-testid="toggle-profile-email-otp"><span /></button>
           </div>
-          <p className={`profile-provider-note ${emailConfigured ? 'ready' : ''}`} data-testid="profile-email-provider-status">{emailStatus.isError ? 'Email configuration could not be checked. Retry before enabling verification.' : emailStatus.data?.configured ? `Email delivery is configured${emailStatus.data.senderEmail ? ` from ${emailStatus.data.senderEmail}` : ''}.` : 'Email verification needs RESEND_API_KEY and a verified RESEND_FROM_EMAIL in Railway.'}</p>
-        </Panel>
-        <Panel className="profile-card">
-          <div className="profile-card-heading"><span className="profile-card-icon"><LockKeyhole size={17} /></span><div><h2>Sign-in credentials</h2><p className="profile-help">Credentials are not stored in this page.</p></div></div>
-          <div className="profile-credential"><Mail size={16} /><div><strong>Administrator email</strong><span>Managed by ADMIN_LOGIN_EMAIL in Railway.</span></div></div>
-          <div className="profile-credential"><KeyRound size={16} /><div><strong>Administrator password</strong><span>Managed by ADMIN_LOGIN_PASSWORD in Railway. The actual password is never shown here.</span></div></div>
+          {!emailConfigured && <p className="profile-provider-note" role="status">One-time verification is unavailable. Ask your system administrator to enable it.</p>}
         </Panel>
         <Panel className="profile-card">
           <h2>Account details</h2>
@@ -1801,7 +1834,7 @@ function ProfilePage() {
             <div><span>Workspace</span><strong>{form.businessName || 'InstaShop Business Suite'}</strong></div>
             <div><span>Account access</span><strong>Private administrator</strong></div>
             <div><span>Profile storage</span><strong>Workspace database</strong></div>
-            <div><span>Email verification</span><strong>{form.emailOtpEnabled ? 'Required at sign-in' : 'Not enabled'}</strong></div>
+            <div><span>One-time verification</span><strong>{form.emailOtpEnabled ? 'Required at sign-in' : 'Not enabled'}</strong></div>
           </div>
         </Panel>
       </div>
