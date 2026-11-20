@@ -18,10 +18,16 @@ class DevicePolicyController(private val context: Context) {
     fun isAdminActive(): Boolean = policy.isAdminActive(admin)
 
     fun applyConsentedPolicies(): Boolean {
-        if (!isDeviceOwner()) return false
+        val prefs = AgentPrefs(context)
+        if (
+            !isDeviceOwner() ||
+            !prefs.consentAccepted ||
+            prefs.consentVersion != AgentPrefs.CONSENT_VERSION
+        ) return false
         val applied = runCatching {
             policy.addUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             policy.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
+            policy.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
             policy.setUninstallBlocked(admin, packageName, true)
             policy.setLockTaskPackages(admin, arrayOf(packageName))
             true
@@ -32,6 +38,7 @@ class DevicePolicyController(private val context: Context) {
             runCatching { policy.setUninstallBlocked(admin, packageName, false) }
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET) }
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT) }
+            runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
             runCatching { policy.setLockTaskPackages(admin, emptyArray()) }
         }
         return applied
@@ -46,7 +53,12 @@ class DevicePolicyController(private val context: Context) {
     }
 
     fun enterKioskIfManaged() {
-        if (isDeviceOwner() && AgentPrefs(context).consentAccepted) {
+        val prefs = AgentPrefs(context)
+        if (
+            isDeviceOwner() &&
+            prefs.consentAccepted &&
+            prefs.consentVersion == AgentPrefs.CONSENT_VERSION
+        ) {
             runCatching { policy.setLockTaskPackages(admin, arrayOf(packageName)) }
         }
     }
@@ -57,8 +69,22 @@ class DevicePolicyController(private val context: Context) {
             policy.setUninstallBlocked(admin, packageName, false)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
+            policy.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
             policy.setLockTaskPackages(admin, emptyArray())
             true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Called only after the server has queued Release following full payoff.
+     * Restrictions are removed before asking Android to clear Device Owner.
+     */
+    fun releaseDeviceOwner(): Boolean {
+        if (!isDeviceOwner()) return !AgentPrefs(context).consentAccepted
+        if (!releaseRestrictions()) return false
+        return runCatching {
+            policy.clearDeviceOwnerApp(packageName)
+            !isDeviceOwner()
         }.getOrDefault(false)
     }
 }

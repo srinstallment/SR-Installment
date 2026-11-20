@@ -14,6 +14,7 @@ class AgentApiClient(context: Context) {
             .put("imei", imei.trim())
             .put("model", model.trim().ifBlank { android.os.Build.MODEL })
             .put("appVersion", BuildConfig.VERSION_NAME)
+            .put("consentVersion", AgentPrefs.CONSENT_VERSION)
         return request("/api/agent/enroll", body, bearerToken = null)
     }
 

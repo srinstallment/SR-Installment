@@ -673,6 +673,7 @@ function DevicesPage() {
   const create = useCreateDevice();
   const generateSetupQr = useGenerateDeviceSetupQr();
   const queue = useQueueDeviceAction();
+  const recordQuickPayment = useRecordPayment();
   const update = useUpdateDeviceSchedule();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -691,7 +692,8 @@ function DevicesPage() {
   } | null>(null);
   const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflineUnlockPin } | null>(null);
   const [pinLoadingDeviceId, setPinLoadingDeviceId] = useState('');
-  const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'release' | 'siren'; message: string } | null>(null);
+  const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'grace_unlock' | 'release' | 'siren'; message: string; durationHours?: string } | null>(null);
+  const [quickPayment, setQuickPayment] = useState<{ device: Device; installment: Installment; method: PaymentInputMethod; reference: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
   const pinQuery = useGenerateOfflineUnlockPin(pinLoadingDeviceId, { query: { enabled: Boolean(pinLoadingDeviceId), queryKey: getGenerateOfflineUnlockPinQueryKey(pinLoadingDeviceId), staleTime: 0, gcTime: 0, refetchOnMount: 'always' } });
@@ -721,7 +723,19 @@ function DevicesPage() {
     const schedule = installments.data?.filter((item) => item.deviceId === deviceId);
     return Boolean(schedule?.length && schedule.every((item) => item.status === 'Paid' && item.paidAmount + 0.005 >= item.amount));
   };
-  const invalidate = async () => { await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }); await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); await qc.invalidateQueries({ queryKey: getListActivityQueryKey() }); await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }); };
+  const nextOverdueInstallment = (deviceId: string) => installments.data
+    ?.filter((item) => item.deviceId === deviceId && item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount)
+    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
+  const invalidate = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
+      qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+    ]);
+  };
   const setupQrErrorMessage = (error: unknown) => {
     const responseError = (error as { data?: { error?: unknown } } | null)?.data?.error;
     if (typeof responseError === 'string') return responseError;
@@ -785,14 +799,59 @@ function DevicesPage() {
   };
   const submitDeviceAction = () => {
     if (!actionDialog) return;
-    const { device, action, message } = actionDialog;
-    queue.mutate({ deviceId: device.id, data: { action, message: message.trim() || null } }, {
+    const { device, action, message, durationHours } = actionDialog;
+    if (
+      action === 'grace_unlock' &&
+      (!Number.isInteger(Number(durationHours)) || Number(durationHours) < 1 || Number(durationHours) > 72)
+    ) {
+      setNotice('Choose a temporary unlock duration from 1 to 72 whole hours.');
+      return;
+    }
+    const data = action === 'grace_unlock'
+      ? { action, durationMinutes: Number(durationHours) * 60 }
+      : { action, message: message.trim() || null };
+    queue.mutate({ deviceId: device.id, data }, {
       onSuccess: async () => {
         await invalidate();
-        setNotice(`${action[0].toUpperCase()}${action.slice(1)} request queued. Waiting for device acknowledgment.`);
+        setNotice(action === 'grace_unlock'
+          ? `Temporary unlock queued for ${durationHours} hour${durationHours === '1' ? '' : 's'}. It starts when the phone checks in and does not record a payment.`
+          : `${action[0].toUpperCase()}${action.slice(1)} request queued. Waiting for device acknowledgment.`);
         setActionDialog(null);
       },
       onError: () => setNotice('The action could not be queued. No device state was changed.'),
+    });
+  };
+  const submitQuickPayment = () => {
+    if (!quickPayment) return;
+    const { device, installment, method, reference } = quickPayment;
+    const amount = Math.max(0, Number((installment.amount - installment.paidAmount).toFixed(2)));
+    if (amount <= 0) {
+      setNotice('This installment has no remaining balance.');
+      setQuickPayment(null);
+      return;
+    }
+    recordQuickPayment.mutate({
+      installmentId: installment.id,
+      data: {
+        amount,
+        method,
+        paidAt: todayForWorkspace(),
+        reference: reference.trim() || null,
+        notes: `Recorded from Devices for ${device.model}.`,
+      },
+    }, {
+      onSuccess: async (result) => {
+        await invalidate();
+        setQuickPayment(null);
+        setNotice(result.releaseQueued
+          ? 'Final payoff recorded. Device release is queued for agent confirmation.'
+          : result.unlockQueued
+            ? 'Payment recorded. Unlock is queued for agent confirmation.'
+            : result.fullyPaid
+              ? 'Final payoff recorded. The device has no enrolled agent to unlock.'
+              : 'Payment recorded. If another installment remains overdue, the device stays locked.');
+      },
+      onError: () => setNotice('Payment could not be recorded. No payment was added.'),
     });
   };
   const saveSchedule = (event: FormEvent<HTMLFormElement>) => {
@@ -832,12 +891,16 @@ function DevicesPage() {
        {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((d) => {
          const graceUntil = addCalendarDays(d.nextDueDate.slice(0, 10), d.graceDays);
          const graceLeft = d.status === 'Grace Period' ? Math.max(0, calendarDaysBetween(todayForWorkspace(), graceUntil)) : null;
+          const overdueInstallment = nextOverdueInstallment(d.id);
+          const commandPending = ['Lock Queued', 'Unlock Queued', 'Release Queued'].includes(d.status);
+          const releaseEligible = d.agentEnrolled && installmentsFullyPaid(d.id) && !commandPending && d.status !== 'Released';
          return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span></td><td><div className="row-actions">
-         {d.agentEnrolled && (d.status === 'Active' || d.status === 'Grace Period') ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={queue.isPending} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button> : null}
-         {d.agentEnrolled && d.status === 'Locked' ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'unlock', message: '' })} disabled={queue.isPending} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
+          <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={!d.agentEnrolled || !['Active', 'Grace Period'].includes(d.status) || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : 'The command applies after the agent checks in.'} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button>
+          <button className="text-action" onClick={() => overdueInstallment && setQuickPayment({ device: d, installment: overdueInstallment, method: 'Cash', reference: '' })} disabled={!overdueInstallment || installments.isLoading || installments.isError || recordQuickPayment.isPending || d.status === 'Released'} title={!overdueInstallment ? 'There is no overdue installment balance.' : 'Record the full remaining overdue installment.'} data-testid={`button-pay-unlock-${d.id}`}><CircleDollarSign size={14} /> Pay Installment &amp; Unlock</button>
+          <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'grace_unlock', message: '', durationHours: '24' })} disabled={!d.agentEnrolled || d.status === 'Released' || commandPending || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : 'Temporary unlock; does not record a payment.'} data-testid={`button-grace-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock (Grace)</button>
+          <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={!releaseEligible || queue.isPending} title={!installmentsFullyPaid(d.id) ? 'Release is available only after full payoff.' : !d.agentEnrolled ? 'Enroll the device agent first.' : 'Release after full payoff.'} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
          {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
-         {d.agentEnrolled && installmentsFullyPaid(d.id) && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) && <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={queue.isPending} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>}
         <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
@@ -901,8 +964,29 @@ function DevicesPage() {
       </div>
     </Dialog>}
     {offlinePin && <Dialog title="Offline recovery PIN" description={`${offlinePin.device.customerName} · ${offlinePin.device.model}`} onClose={() => setOfflinePin(null)} testId="dialog-offline-pin"><div className="token-panel"><span>DEVICE-SPECIFIC PIN</span><code className="offline-pin-code" data-testid="text-offline-pin">{offlinePin.result.pin}</code><p>Share this code privately with the customer. It can be used once on the enrolled phone before {dateTimeLabel(offlinePin.result.expiresAt)}. It only provides a temporary 30-minute offline unlock; the server’s payment status is unchanged.</p></div><div className="dialog-actions"><Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(offlinePin.result.pin); setNotice('Offline recovery PIN copied.'); }} data-testid="button-copy-offline-pin">Copy PIN</Button><Button onClick={() => setOfflinePin(null)} data-testid="button-close-offline-pin">Done</Button></div></Dialog>}
+    {quickPayment && <Dialog
+      title="Pay installment and unlock"
+      description={`${quickPayment.device.customerName} · ${quickPayment.device.model}`}
+      onClose={() => setQuickPayment(null)}
+      testId="dialog-device-quick-payment"
+    >
+      <div className="device-action-confirm">
+        <div className="device-action-icon"><CircleDollarSign size={19} /></div>
+        <p>This records the full remaining balance of overdue installment #{quickPayment.installment.installmentNumber} in the payment ledger. If other overdue balances remain, the phone stays locked. Full payoff queues a device release instead of an unlock.</p>
+      </div>
+      <div className="receipt-line"><span>Installment due</span><strong>{dateLabel(quickPayment.installment.dueDate)}</strong></div>
+      <div className="receipt-line"><span>Remaining amount</span><strong>{money(Math.max(0, quickPayment.installment.amount - quickPayment.installment.paidAmount))}</strong></div>
+      {!quickPayment.device.agentEnrolled && <p className="form-hint">The payment can be recorded, but this device has no enrolled agent to receive an unlock command.</p>}
+      <Field label="Payment method"><select value={quickPayment.method} onChange={(event) => setQuickPayment({ ...quickPayment, method: event.target.value as PaymentInputMethod })} data-testid="select-device-quick-payment-method">{paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}</select></Field>
+      <Field label="Payment reference (optional)"><input value={quickPayment.reference} onChange={(event) => setQuickPayment({ ...quickPayment, reference: event.target.value })} maxLength={120} data-testid="input-device-quick-payment-reference" /></Field>
+      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setQuickPayment(null)} data-testid="button-cancel-device-quick-payment">Cancel</Button><Button type="button" onClick={submitQuickPayment} disabled={recordQuickPayment.isPending} data-testid="button-confirm-device-quick-payment">{recordQuickPayment.isPending ? 'Recording…' : 'Confirm payment'}</Button></div>
+    </Dialog>}
     {actionDialog && <Dialog
-      title={`${actionDialog.action === 'siren' ? 'Send payment alert' : `${actionDialog.action[0].toUpperCase()}${actionDialog.action.slice(1)} device`}`}
+      title={actionDialog.action === 'siren'
+        ? 'Send payment alert'
+        : actionDialog.action === 'grace_unlock'
+          ? 'Temporary grace unlock'
+          : `${actionDialog.action[0].toUpperCase()}${actionDialog.action.slice(1)} device`}
       description={`${actionDialog.device.customerName} · ${actionDialog.device.model}`}
       onClose={() => setActionDialog(null)}
       testId="dialog-device-action"
@@ -912,15 +996,18 @@ function DevicesPage() {
           {actionDialog.action === 'siren' ? <Bell size={19} /> : actionDialog.action === 'release' ? <ArrowRight size={19} /> : <LockKeyhole size={19} />}
         </div>
         <p>{actionDialog.action === 'release'
-          ? 'Release is permanent for this device. The API will verify every installment is paid, then the enrolled agent must confirm release.'
+          ? 'Release is available only after full payoff. The agent clears the agreed restrictions and asks Android to remove Device Owner; some devices may require authorized manual release if Android refuses.'
           : actionDialog.action === 'lock'
             ? 'This queues a lock request. The device changes only after its enrolled agent checks in and confirms.'
             : actionDialog.action === 'unlock'
               ? 'This queues an unlock request. The device changes only after its enrolled agent checks in and confirms.'
-              : 'This queues a payment alert for the enrolled agent. It does not change the device lock state.'}</p>
+              : actionDialog.action === 'grace_unlock'
+                ? 'This temporary unlock does not record a payment. It begins when the agent receives the request and expires after the selected duration; if the balance is still overdue, the device locks again.'
+                : 'This queues a payment alert for the enrolled agent. It does not change the device lock state.'}</p>
       </div>
       {(actionDialog.action === 'lock' || actionDialog.action === 'siren') && <Field label={actionDialog.action === 'lock' ? 'Optional lock-screen message' : 'Optional alert message'}><textarea rows={3} maxLength={500} value={actionDialog.message} onChange={(event) => setActionDialog({ ...actionDialog, message: event.target.value })} placeholder="Leave blank to use the standard shop message." data-testid="input-device-action-message" /></Field>}
-      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setActionDialog(null)} data-testid="button-cancel-device-action">Cancel</Button><Button type="button" variant={actionDialog.action === 'lock' || actionDialog.action === 'release' ? 'danger' : 'primary'} onClick={submitDeviceAction} disabled={queue.isPending} data-testid="button-confirm-device-action">{queue.isPending ? 'Queueing…' : `Queue ${actionDialog.action === 'siren' ? 'alert' : actionDialog.action}`}</Button></div>
+      {actionDialog.action === 'grace_unlock' && <Field label="Temporary unlock duration (hours)" hint="Choose a duration each time, from 1 to 72 hours."><input type="number" min="1" max="72" step="1" required value={actionDialog.durationHours ?? '24'} onChange={(event) => setActionDialog({ ...actionDialog, durationHours: event.target.value })} data-testid="input-device-grace-unlock-hours" /></Field>}
+      <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setActionDialog(null)} data-testid="button-cancel-device-action">Cancel</Button><Button type="button" variant={actionDialog.action === 'lock' || actionDialog.action === 'release' ? 'danger' : 'primary'} onClick={submitDeviceAction} disabled={queue.isPending || (actionDialog.action === 'grace_unlock' && (!Number.isInteger(Number(actionDialog.durationHours)) || Number(actionDialog.durationHours) < 1 || Number(actionDialog.durationHours) > 72))} data-testid="button-confirm-device-action">{queue.isPending ? 'Queueing…' : actionDialog.action === 'grace_unlock' ? 'Queue temporary unlock' : `Queue ${actionDialog.action === 'siren' ? 'alert' : actionDialog.action}`}</Button></div>
     </Dialog>}
   </div>;
 }

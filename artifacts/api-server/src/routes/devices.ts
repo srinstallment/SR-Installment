@@ -448,6 +448,41 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
     res.status(409).json({ error: "A released device cannot receive new actions." });
     return;
   }
+  if (
+    body.data.action === "grace_unlock" &&
+    body.data.durationMinutes === undefined
+  ) {
+    res.status(400).json({
+      error: "Choose how many minutes the temporary grace unlock should last.",
+    });
+    return;
+  }
+  if (
+    body.data.action !== "grace_unlock" &&
+    body.data.durationMinutes !== undefined
+  ) {
+    res.status(400).json({
+      error: "A duration is only valid for a temporary grace unlock.",
+    });
+    return;
+  }
+  if (body.data.action === "grace_unlock") {
+    const [unpaid] = await db
+      .select({ value: sql<number>`count(*)` })
+      .from(installmentsTable)
+      .where(
+        and(
+          eq(installmentsTable.deviceId, device.id),
+          sql`${installmentsTable.paidAmount} < ${installmentsTable.amount}`,
+        ),
+      );
+    if (Number(unpaid.value) === 0) {
+      res.status(409).json({
+        error: "The balance is fully paid. Use Release instead of a temporary grace unlock.",
+      });
+      return;
+    }
+  }
 
   if (body.data.action === "release") {
     const [unpaid] = await db
@@ -482,9 +517,18 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
     return;
   }
 
+  const graceUnlockUntil =
+    body.data.action === "grace_unlock"
+      ? new Date(Date.now() + (body.data.durationMinutes ?? 0) * 60_000).toISOString()
+      : null;
+  const commandMessage =
+    body.data.action === "grace_unlock"
+      ? graceUnlockUntil
+      : body.data.message ?? null;
   const nextStatus = {
     lock: "Lock Queued",
     unlock: "Unlock Queued",
+    grace_unlock: "Unlock Queued",
     release: "Release Queued",
     siren: device.status,
   } as const;
@@ -494,7 +538,7 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
       .values({
         deviceId: device.id,
         action: body.data.action,
-        message: body.data.message ?? null,
+        message: commandMessage,
         previousDeviceStatus: device.status,
         requestedBy: req.adminUserId ?? "admin",
       })
@@ -510,7 +554,10 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
       .where(eq(devicesTable.id, device.id));
     await tx.insert(activityTable).values({
       eventType: `device.${body.data.action}_queued`,
-      message: `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,
+      message:
+        body.data.action === "grace_unlock"
+          ? `A temporary grace unlock was queued for ${device.model} until ${graceUnlockUntil}; it does not record a payment.`
+          : `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,
       customerId: device.customerId,
       deviceId: device.id,
     });

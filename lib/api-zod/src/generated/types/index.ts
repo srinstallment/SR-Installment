@@ -19,6 +19,7 @@ export * from './agentCommandAction';
 export * from './agentCommandResultInput';
 export * from './agentCommandResultInputResult';
 export * from './agentEnrollmentInput';
+export * from './agentEnrollmentInputConsentVersion';
 export * from './agentEnrollmentResult';
 export * from './androidAgentSettings';
 export * from './androidAgentSettingsInput';

@@ -23,8 +23,14 @@ with informed customer consent. It is separate from the admin website.
   plus monotonic elapsed time when available.
 - Visible status notification and lock screen for a server lock command.
 - Consent notice before applying Device Owner restrictions.
-- Release command clears the app's uninstall block, factory-reset/safe-boot
-  restrictions, and Lock Task allowlist.
+- Versioned consent is recorded in the server activity log when enrollment
+  succeeds.
+- After consent, the app applies reversible factory-reset, safe-boot, USB
+  debugging, uninstall, and Lock Task restrictions while it remains enrolled.
+- Admin temporary grace unlocks require a duration each time, do not change the
+  payment ledger, and are cached for offline expiry.
+- A fully-paid release command clears those restrictions and asks Android to
+  clear Device Owner status before the app reports release to the server.
 
 ## Open and build
 
@@ -71,19 +77,20 @@ that acceptance.
 - Payment-account details are saved in the admin settings page and delivered
   to each device at its next authenticated check-in. They remain cached on the
   phone for offline viewing.
-- The existing release command clears restrictions and uninstall blocking.
-  Android does not guarantee that a Device Owner app can remove its own
-  Device Owner enrollment or self-uninstall in-app. Complete the platform's
-  authorized Device Owner removal/reprovisioning step after payoff; do not
-  promise one-tap self-removal.
+- Device Owner removal is attempted with Android's `clearDeviceOwnerApp` only
+  after the server authorizes release following full payoff. Android versions
+  and manufacturers can differ; if the system refuses, the app restores its
+  consented restrictions and reports the release failure for authorized
+  manual handling. The app does not silently claim a completed release.
 - Offline due-date enforcement relies on cached server data and device time.
   Android app code alone cannot make wall-clock time tamper-proof across all
   reboots. Treat it as a fallback, not authoritative payment accounting.
 
-The existing server does not provide Firebase push in this contract, so the
-agent checks in on app launch, manually, on reboot, and on a 30-minute periodic
-schedule. WorkManager timing is best-effort and can be delayed by Android
-battery management.
+The server does not provide Firebase push in this contract. Admin lock and
+unlock actions are queued and take effect after the agent checks in; checks
+occur on app launch, manually, on reboot, and on a 30-minute periodic schedule.
+WorkManager timing is best-effort and can be delayed by Android battery
+management, so this is not an instant remote-lock guarantee.
 
 ## Security notes
 

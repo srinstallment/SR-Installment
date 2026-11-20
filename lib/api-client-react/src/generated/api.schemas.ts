@@ -714,6 +714,7 @@ export type DeviceActionInputAction = typeof DeviceActionInputAction[keyof typeo
 export const DeviceActionInputAction = {
   lock: 'lock',
   unlock: 'unlock',
+  grace_unlock: 'grace_unlock',
   release: 'release',
   siren: 'siren',
 } as const;
@@ -725,6 +726,11 @@ export interface DeviceActionInput {
      * @nullable
      */
   message?: string | null;
+  /**
+     * @minimum 15
+     * @maximum 4320
+     */
+  durationMinutes?: number;
 }
 
 export type DeviceActionResultCommandStatus = typeof DeviceActionResultCommandStatus[keyof typeof DeviceActionResultCommandStatus];
@@ -840,6 +846,13 @@ export interface NotificationStatus {
   smsSender: string | null;
 }
 
+export type AgentEnrollmentInputConsentVersion = typeof AgentEnrollmentInputConsentVersion[keyof typeof AgentEnrollmentInputConsentVersion];
+
+
+export const AgentEnrollmentInputConsentVersion = {
+  'lockguard-device-management-v2': 'lockguard-device-management-v2',
+} as const;
+
 export interface AgentEnrollmentInput {
   /**
      * @minLength 16
@@ -858,6 +871,7 @@ export interface AgentEnrollmentInput {
   model: string;
   /** @maxLength 50 */
   appVersion: string;
+  consentVersion: AgentEnrollmentInputConsentVersion;
 }
 
 export interface AgentEnrollmentResult {
@@ -895,6 +909,7 @@ export type AgentCommandAction = typeof AgentCommandAction[keyof typeof AgentCom
 export const AgentCommandAction = {
   lock: 'lock',
   unlock: 'unlock',
+  grace_unlock: 'grace_unlock',
   release: 'release',
   siren: 'siren',
 } as const;
@@ -923,6 +938,8 @@ export interface AgentCheckInResult {
   shopPaymentDetails: ShopPaymentDetails;
   /** @nullable */
   offlinePinSeed?: string | null;
+  /** @nullable */
+  graceUnlockUntil: string | null;
   pendingCommands: AgentCommand[];
   serverTime: string;
 }

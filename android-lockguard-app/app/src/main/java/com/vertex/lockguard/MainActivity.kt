@@ -37,6 +37,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = AgentPrefs(this)
         policy = DevicePolicyController(this)
+        if (
+            prefs.consentAccepted &&
+            prefs.consentVersion != AgentPrefs.CONSENT_VERSION
+        ) {
+            prefs.consentAccepted = false
+        }
         buildScreen()
         if (
             android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -165,10 +171,18 @@ class MainActivity : Activity() {
         }
         syncedValue.text = "Last Synced: ${formatSyncTime(prefs.lastSyncedAt)}"
         val owner = if (policy.isDeviceOwner()) "Active (Device Owner)" else "Not active"
-        val consent = if (prefs.consentAccepted) "Accepted" else "Not accepted"
+        val consent = if (
+            prefs.consentAccepted &&
+            prefs.consentVersion == AgentPrefs.CONSENT_VERSION
+        ) "Accepted (${prefs.consentVersion})" else "Not accepted"
         val token = if (prefs.deviceToken != null) "Registered" else "Not enrolled"
+        val restrictions = if (policy.isDeviceOwner() && prefs.consentAccepted) {
+            "Factory reset: blocked\nSafe boot: blocked\nUSB debugging: blocked\nApp uninstall: blocked"
+        } else {
+            "Management restrictions: inactive"
+        }
         diagnosticsValue.text =
-            "Device Owner Mode: $owner\nCustomer consent: $consent\nDevice Token: $token\nOEM unlock / USB debugging: verify in Android settings"
+            "Device Owner Mode: $owner\nCustomer consent: $consent\nDevice Token: $token\n$restrictions\nOEM unlocking: verify it is disabled in Android settings"
         endpointValue.text = "Server Endpoint: ${prefs.serverBaseUrl}/api/agent/check-in"
     }
 
@@ -179,13 +193,13 @@ class MainActivity : Activity() {
             If you accept and this device is enrolled as Device Owner, the app can:
             • check installment status with the shop server;
             • display the due date and grace period;
-            • restrict factory reset and safe boot while enrolled;
+            • restrict factory reset, safe boot, and USB debugging while the installment plan is active;
             • block uninstall until the shop releases the device;
             • show a full-screen payment-status notice after an overdue lock command.
 
             The app does not hide itself. An internet connection is needed for current payment status and server commands. The shop can issue a device-specific offline PIN that is valid for one 15-minute window and grants a temporary 30-minute local unlock; it does not mark a payment as received.
 
-            You can contact the shop before accepting. An administrator must release the device after payoff. Android may still require an authorized provisioning/reset process to remove Device Owner mode.
+            You can contact the shop before accepting. After the full balance is paid, the shop's server can authorize a release that clears these restrictions and asks Android to remove Device Owner status. If the phone's manufacturer or Android version refuses that request, the shop may need to complete an authorized manual release.
         """.trimIndent()
         AlertDialog.Builder(this)
             .setTitle("Review device management")
@@ -197,6 +211,7 @@ class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 prefs.consentAccepted = true
+                prefs.consentVersion = AgentPrefs.CONSENT_VERSION
                 val applied = policy.applyConsentedPolicies()
                 refreshDetails()
                 Toast.makeText(
@@ -358,6 +373,7 @@ class MainActivity : Activity() {
                         prefs.lastSyncedAt = response.optString("serverTime", Instant.now().toString())
                     }
                     refreshDetails()
+                    SyncScheduler.enqueueNow(this)
                     Toast.makeText(this, "Device status synchronized.", Toast.LENGTH_SHORT).show()
                     if (prefs.cachedStatus == "Locked") openLockScreen()
                 }.onFailure {

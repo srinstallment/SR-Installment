@@ -6,7 +6,12 @@ import {
 } from "drizzle-orm/pg-core";
 import { devicesTable } from "./devices";
 
-export type DeviceCommandAction = "lock" | "unlock" | "release" | "siren";
+export type DeviceCommandAction =
+  | "lock"
+  | "unlock"
+  | "grace_unlock"
+  | "release"
+  | "siren";
 export type DeviceCommandStatus = "queued" | "applied" | "failed";
 
 export const deviceCommandsTable = pgTable("device_commands", {

@@ -17,11 +17,17 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
     private val policy = DevicePolicyController(context)
 
     override fun doWork(): Result {
+        val pendingReleaseId = prefs.pendingReleaseCommandId
+        if (pendingReleaseId.isNotBlank()) {
+            finishPendingRelease(pendingReleaseId)
+            return Result.success()
+        }
         if (!prefs.consentAccepted || !policy.isDeviceOwner()) return Result.success()
 
         var serverReached = false
         try {
             if (prefs.deviceToken != null) {
+                policy.applyConsentedPolicies()
                 val response = AgentApiClient(applicationContext).checkIn()
                 serverReached = true
                 acceptServerState(response)
@@ -80,6 +86,8 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
                     }
                     "unlock" -> {
                         prefs.cachedStatus = "Active"
+                        prefs.graceUnlockUntil = ""
+                        SyncScheduler.cancelGraceUnlockExpiry(applicationContext)
                         LockNotifications.dismiss(applicationContext)
                         applicationContext.sendBroadcast(
                             Intent(DeviceEvents.ACTION_UNLOCK_OR_RELEASE)
@@ -87,17 +95,29 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
                         )
                         true
                     }
-                    "release" -> {
-                        prefs.cachedStatus = "Released"
-                        LockNotifications.dismiss(applicationContext)
-                        val released = policy.releaseRestrictions()
-                        if (released) {
+                    "grace_unlock" -> {
+                        val until = parseInstant(command.optString("message"))
+                        if (until == null || until.toEpochMilli() <= prefs.trustedNowEpochMillis()) {
+                            false
+                        } else {
+                            prefs.cachedStatus = "Active"
+                            prefs.graceUnlockUntil = until.toString()
+                            LockNotifications.dismiss(applicationContext)
                             applicationContext.sendBroadcast(
                                 Intent(DeviceEvents.ACTION_UNLOCK_OR_RELEASE)
                                     .setPackage(applicationContext.packageName),
                             )
+                            SyncScheduler.enqueueGraceUnlockExpiry(
+                                applicationContext,
+                                until.toEpochMilli(),
+                            )
+                            true
                         }
-                        released
+                    }
+                    "release" -> {
+                        prefs.pendingReleaseCommandId = id
+                        finishPendingRelease(id)
+                        return
                     }
                     "siren" -> {
                         LockNotifications.show(applicationContext)
@@ -117,9 +137,64 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         }
     }
 
+    private fun finishPendingRelease(commandId: String) {
+        prefs.pendingReleaseCommandId = commandId
+        val released = if (policy.isDeviceOwner()) {
+            policy.releaseDeviceOwner()
+        } else {
+            // A prior attempt may have removed Device Owner before the process
+            // stopped. The persisted command ID records that the server authorized it.
+            true
+        }
+        if (!released) {
+            policy.applyConsentedPolicies()
+            prefs.pendingReleaseCommandId = ""
+            runCatching {
+                AgentApiClient(applicationContext).reportCommand(
+                    commandId,
+                    applied = false,
+                    details = "Android did not allow Device Owner removal; the management restrictions were restored.",
+                )
+            }
+            return
+        }
+
+        prefs.consentAccepted = false
+        prefs.consentVersion = ""
+        prefs.cachedStatus = "Released"
+        prefs.graceUnlockUntil = ""
+        SyncScheduler.cancelGraceUnlockExpiry(applicationContext)
+        LockNotifications.dismiss(applicationContext)
+        applicationContext.sendBroadcast(
+            Intent(DeviceEvents.ACTION_UNLOCK_OR_RELEASE)
+                .setPackage(applicationContext.packageName),
+        )
+
+        val result = runCatching {
+            AgentApiClient(applicationContext).reportCommand(commandId, applied = true)
+        }
+        val releaseWasAlreadyFinalized = result.exceptionOrNull()?.message
+            ?.lowercase()
+            ?.let { "invalid or released" in it || "already been completed" in it }
+            ?: false
+        if (result.isSuccess || releaseWasAlreadyFinalized) {
+            prefs.clearEnrollment()
+            prefs.cachedStatus = "Released"
+        } else {
+            // Keep the device credential only long enough to retry this release
+            // acknowledgement. No management policy is reapplied after release.
+            prefs.pendingReleaseCommandId = commandId
+        }
+    }
+
     private fun applyCachedOfflineSchedule() {
         val currentStatus = prefs.cachedStatus
         if (currentStatus == "Released" || currentStatus == "Pending") return
+        val temporaryUnlockUntil = parseInstant(prefs.graceUnlockUntil)
+        if (temporaryUnlockUntil != null) {
+            if (trustedNow().isBefore(temporaryUnlockUntil)) return
+            prefs.graceUnlockUntil = ""
+        }
         if (currentStatus == "Locked") {
             if (!prefs.isOfflineUnlockActive()) {
                 LockNotifications.show(applicationContext)

@@ -64,6 +64,21 @@ class AgentPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_CONSENT, false)
         set(value) { prefs.edit().putBoolean(KEY_CONSENT, value).apply() }
 
+    var consentVersion: String
+        get() = prefs.getString(KEY_CONSENT_VERSION, "").orEmpty()
+        set(value) { prefs.edit().putString(KEY_CONSENT_VERSION, value).apply() }
+
+    var graceUnlockUntil: String
+        get() = prefs.getString(KEY_GRACE_UNLOCK_UNTIL, "").orEmpty()
+        set(value) { prefs.edit().putString(KEY_GRACE_UNLOCK_UNTIL, value).apply() }
+
+    var pendingReleaseCommandId: String
+        get() = prefs.getString(KEY_PENDING_RELEASE_COMMAND, "").orEmpty()
+        set(value) {
+            if (value.isBlank()) prefs.edit().remove(KEY_PENDING_RELEASE_COMMAND).apply()
+            else prefs.edit().putString(KEY_PENDING_RELEASE_COMMAND, value).apply()
+        }
+
     var cachedStatus: String
         get() = prefs.getString(KEY_STATUS, "Pending").orEmpty()
         set(value) { prefs.edit().putString(KEY_STATUS, value).apply() }
@@ -167,6 +182,9 @@ class AgentPrefs(context: Context) {
     }
 
     fun acceptServerExtras(response: JSONObject) {
+        graceUnlockUntil = response.optString("graceUnlockUntil", "")
+            .takeUnless { it.isBlank() || it == "null" }
+            .orEmpty()
         response.optString("offlinePinSeed")
             .takeIf { it.isNotBlank() && it != "null" }
             ?.let { offlinePinSeed = it }
@@ -185,6 +203,10 @@ class AgentPrefs(context: Context) {
         deviceToken = null
         offlinePinSeed = null
         deviceImei = ""
+        consentAccepted = false
+        consentVersion = ""
+        graceUnlockUntil = ""
+        pendingReleaseCommandId = ""
         prefs.edit()
             .remove(KEY_STATUS)
             .remove(KEY_DUE_DATE)
@@ -251,6 +273,7 @@ class AgentPrefs(context: Context) {
 
     companion object {
         const val OFFLINE_UNLOCK_WINDOW_MS = 30 * 60 * 1000L
+        const val CONSENT_VERSION = "lockguard-device-management-v2"
         private const val MAX_OFFLINE_PIN_FAILURES = 5
         private const val OFFLINE_PIN_LOCKOUT_MS = 5 * 60 * 1000L
         private const val KEY_SERVER_URL = "server_base_url"
@@ -268,6 +291,9 @@ class AgentPrefs(context: Context) {
         private const val KEY_PIN_FAILURE_COUNT = "offline_pin_failure_count"
         private const val KEY_OFFLINE_UNLOCK_UNTIL = "offline_unlock_until"
         private const val KEY_CONSENT = "consent_accepted"
+        private const val KEY_CONSENT_VERSION = "consent_version"
+        private const val KEY_GRACE_UNLOCK_UNTIL = "grace_unlock_until"
+        private const val KEY_PENDING_RELEASE_COMMAND = "pending_release_command"
         private const val KEY_STATUS = "cached_status"
         private const val KEY_DUE_DATE = "next_due_date"
         private const val KEY_GRACE_DAYS = "grace_days"

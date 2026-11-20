@@ -336,11 +336,15 @@ export const QueueDeviceActionParams = zod.object({
 
 export const queueDeviceActionBodyMessageMax = 500;
 
+export const queueDeviceActionBodyDurationMinutesMin = 15;
+export const queueDeviceActionBodyDurationMinutesMax = 4320;
+
 
 
 export const QueueDeviceActionBody = zod.object({
-  "action": zod.enum(['lock', 'unlock', 'release', 'siren']),
-  "message": zod.string().max(queueDeviceActionBodyMessageMax).nullish()
+  "action": zod.enum(['lock', 'unlock', 'grace_unlock', 'release', 'siren']),
+  "message": zod.string().max(queueDeviceActionBodyMessageMax).nullish(),
+  "durationMinutes": zod.number().int().min(queueDeviceActionBodyDurationMinutesMin).max(queueDeviceActionBodyDurationMinutesMax).optional()
 })
 
 export const QueueDeviceActionResponse = zod.object({
@@ -1181,7 +1185,8 @@ export const EnrollAgentBody = zod.object({
   "enrollmentToken": zod.string().min(enrollAgentBodyEnrollmentTokenMin).max(enrollAgentBodyEnrollmentTokenMax),
   "imei": zod.string().min(enrollAgentBodyImeiMin).max(enrollAgentBodyImeiMax),
   "model": zod.string().min(enrollAgentBodyModelMin).max(enrollAgentBodyModelMax),
-  "appVersion": zod.string().max(enrollAgentBodyAppVersionMax)
+  "appVersion": zod.string().max(enrollAgentBodyAppVersionMax),
+  "consentVersion": zod.enum(['lockguard-device-management-v2'])
 })
 
 export const EnrollAgentResponse = zod.object({
@@ -1237,9 +1242,10 @@ export const AgentCheckInResponse = zod.object({
   "paymentInstructions": zod.string()
 }),
   "offlinePinSeed": zod.string().nullish(),
+  "graceUnlockUntil": zod.coerce.date().nullable(),
   "pendingCommands": zod.array(zod.object({
   "id": zod.string().uuid(),
-  "action": zod.enum(['lock', 'unlock', 'release', 'siren']),
+  "action": zod.enum(['lock', 'unlock', 'grace_unlock', 'release', 'siren']),
   "message": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })),

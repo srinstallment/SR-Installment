@@ -5,6 +5,7 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { AgentEnrollmentInputConsentVersion } from './agentEnrollmentInputConsentVersion';
 
 export interface AgentEnrollmentInput {
   /**
@@ -24,4 +25,5 @@ export interface AgentEnrollmentInput {
   model: string;
   /** @maxLength 50 */
   appVersion: string;
+  consentVersion: AgentEnrollmentInputConsentVersion;
 }

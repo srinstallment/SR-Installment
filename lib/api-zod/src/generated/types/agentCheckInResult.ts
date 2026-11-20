@@ -14,6 +14,8 @@ export interface AgentCheckInResult {
   shopPaymentDetails: ShopPaymentDetails;
   /** @nullable */
   offlinePinSeed?: string | null;
+  /** @nullable */
+  graceUnlockUntil: Date | null;
   pendingCommands: AgentCommand[];
   serverTime: Date;
 }

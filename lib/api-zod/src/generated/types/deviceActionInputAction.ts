@@ -12,6 +12,7 @@ export type DeviceActionInputAction = typeof DeviceActionInputAction[keyof typeo
 export const DeviceActionInputAction = {
   lock: 'lock',
   unlock: 'unlock',
+  grace_unlock: 'grace_unlock',
   release: 'release',
   siren: 'siren',
 } as const;

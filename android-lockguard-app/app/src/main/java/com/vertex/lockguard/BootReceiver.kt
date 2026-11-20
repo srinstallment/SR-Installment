@@ -10,6 +10,17 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
+            val prefs = AgentPrefs(context)
+            if (
+                prefs.consentAccepted &&
+                prefs.consentVersion == AgentPrefs.CONSENT_VERSION &&
+                DevicePolicyController(context).isDeviceOwner()
+            ) {
+                DevicePolicyController(context).applyConsentedPolicies()
+                runCatching { java.time.Instant.parse(prefs.graceUnlockUntil) }
+                    .getOrNull()
+                    ?.let { SyncScheduler.enqueueGraceUnlockExpiry(context, it.toEpochMilli()) }
+            }
             SyncScheduler.schedule(context)
             SyncScheduler.enqueueNow(context)
         }

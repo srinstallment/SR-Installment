@@ -14,4 +14,9 @@ export interface DeviceActionInput {
      * @nullable
      */
   message?: string | null;
+  /**
+     * @minimum 15
+     * @maximum 4320
+     */
+  durationMinutes?: number;
 }

@@ -1,5 +1,5 @@
 import { Router, type IRouter, type RequestHandler } from "express";
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
 import {
   AgentCheckInBody,
   AgentCheckInResponse,
@@ -99,6 +99,12 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
   await db.insert(activityTable).values({
     eventType: "agent.enrolled",
     message: `Device Owner agent enrolled for ${device.model}.`,
+    customerId: device.customerId,
+    deviceId: device.id,
+  });
+  await db.insert(activityTable).values({
+    eventType: "agent.customer_consent_recorded",
+    message: `Customer accepted LockGuard device-management consent (${body.data.consentVersion}); recorded by the server during enrollment.`,
     customerId: device.customerId,
     deviceId: device.id,
   });
@@ -228,10 +234,35 @@ router.post(
         ),
       );
     commands.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const [graceUnlock] = await db
+      .select({ message: deviceCommandsTable.message })
+      .from(deviceCommandsTable)
+      .where(
+        and(
+          eq(deviceCommandsTable.deviceId, deviceId),
+          eq(deviceCommandsTable.action, "grace_unlock"),
+          or(
+            eq(deviceCommandsTable.status, "queued"),
+            eq(deviceCommandsTable.status, "applied"),
+          ),
+        ),
+      )
+      .orderBy(desc(deviceCommandsTable.createdAt))
+      .limit(1);
+    const parsedGraceUnlockUntil = graceUnlock?.message
+      ? new Date(graceUnlock.message)
+      : null;
+    const graceUnlockUntil =
+      parsedGraceUnlockUntil &&
+      Number.isFinite(parsedGraceUnlockUntil.getTime()) &&
+      parsedGraceUnlockUntil.getTime() > Date.now()
+        ? parsedGraceUnlockUntil
+        : null;
     res.json(
       AgentCheckInResponse.parse({
         device: toDeviceView(row),
         shopPaymentDetails,
+        graceUnlockUntil,
         offlinePinSeed: body.data.offlinePinSeedReady
           ? null
           : offlinePinSeed.toString("base64url"),
@@ -282,6 +313,7 @@ router.post(
     const actionStatus: Record<string, DeviceStatus> = {
       lock: "Locked",
       unlock: "Active",
+      grace_unlock: "Active",
       release: "Released",
       siren: (command.previousDeviceStatus ?? "Active") as DeviceStatus,
     };
@@ -310,6 +342,7 @@ router.post(
       const queuedStatus: Record<string, DeviceStatus> = {
         lock: "Lock Queued",
         unlock: "Unlock Queued",
+        grace_unlock: "Unlock Queued",
         release: "Release Queued",
       };
       await tx

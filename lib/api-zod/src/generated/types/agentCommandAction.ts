@@ -12,6 +12,7 @@ export type AgentCommandAction = typeof AgentCommandAction[keyof typeof AgentCom
 export const AgentCommandAction = {
   lock: 'lock',
   unlock: 'unlock',
+  grace_unlock: 'grace_unlock',
   release: 'release',
   siren: 'siren',
 } as const;

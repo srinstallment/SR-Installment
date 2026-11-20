@@ -1081,8 +1081,9 @@ components:
       type: object
       required: [action]
       properties:
-        action: { type: string, enum: [lock, unlock, release, siren] }
+        action: { type: string, enum: [lock, unlock, grace_unlock, release, siren] }
         message: { type: ["string", "null"], maxLength: 500 }
+        durationMinutes: { type: integer, minimum: 15, maximum: 4320 }
     DeviceActionResult:
       type: object
       required: [device, commandId, commandStatus, message]
@@ -1146,12 +1147,13 @@ components:
         smsSender: { type: ["string", "null"] }
     AgentEnrollmentInput:
       type: object
-      required: [enrollmentToken, imei, model, appVersion]
+      required: [enrollmentToken, imei, model, appVersion, consentVersion]
       properties:
         enrollmentToken: { type: string, minLength: 16, maxLength: 256 }
         imei: { type: string, minLength: 8, maxLength: 32 }
         model: { type: string, minLength: 2, maxLength: 100 }
         appVersion: { type: string, maxLength: 50 }
+        consentVersion: { type: string, enum: [lockguard-device-management-v2] }
     AgentEnrollmentResult:
       type: object
       required: [deviceId, deviceToken, serverEndpoint, offlinePinSeed]
@@ -1172,16 +1174,17 @@ components:
       required: [id, action, message, createdAt]
       properties:
         id: { type: string, format: uuid }
-        action: { type: string, enum: [lock, unlock, release, siren] }
+        action: { type: string, enum: [lock, unlock, grace_unlock, release, siren] }
         message: { type: ["string", "null"] }
         createdAt: { type: string, format: date-time }
     AgentCheckInResult:
       type: object
-      required: [device, shopPaymentDetails, pendingCommands, serverTime]
+      required: [device, shopPaymentDetails, pendingCommands, serverTime, graceUnlockUntil]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         shopPaymentDetails: { $ref: "#/components/schemas/ShopPaymentDetails" }
         offlinePinSeed: { type: ["string", "null"] }
+        graceUnlockUntil: { type: ["string", "null"], format: date-time }
         pendingCommands:
           type: array
           items: { $ref: "#/components/schemas/AgentCommand" }

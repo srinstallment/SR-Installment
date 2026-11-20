@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import {
   activityTable,
   customersTable,
@@ -29,6 +29,26 @@ export async function applyDueState(deviceId: string): Promise<void> {
       .where(eq(devicesTable.id, deviceId))
       .limit(1);
     if (!device || !device.agentEnrolled || device.status === "Released") return;
+
+    const [graceUnlock] = await tx
+      .select({ message: deviceCommandsTable.message })
+      .from(deviceCommandsTable)
+      .where(
+        and(
+          eq(deviceCommandsTable.deviceId, device.id),
+          eq(deviceCommandsTable.action, "grace_unlock"),
+          or(
+            eq(deviceCommandsTable.status, "queued"),
+            eq(deviceCommandsTable.status, "applied"),
+          ),
+        ),
+      )
+      .orderBy(desc(deviceCommandsTable.createdAt))
+      .limit(1);
+    const graceUnlockUntil = graceUnlock?.message
+      ? new Date(graceUnlock.message).getTime()
+      : Number.NaN;
+    if (Number.isFinite(graceUnlockUntil) && graceUnlockUntil > Date.now()) return;
 
     const today = getTodayCalendarDate();
     const pastDue = device.nextDueDate < today;
@@ -84,6 +104,29 @@ export async function runOverdueSweep(): Promise<void> {
     if (!acquired) return;
 
     const today = getTodayCalendarDate();
+    const graceUnlockCommands = await tx
+      .select({
+        deviceId: deviceCommandsTable.deviceId,
+        message: deviceCommandsTable.message,
+      })
+      .from(deviceCommandsTable)
+      .where(
+        and(
+          eq(deviceCommandsTable.action, "grace_unlock"),
+          or(
+            eq(deviceCommandsTable.status, "queued"),
+            eq(deviceCommandsTable.status, "applied"),
+          ),
+        ),
+      );
+    const graceUnlockedDeviceIds = new Set(
+      graceUnlockCommands
+        .filter((command) => {
+          const until = command.message ? new Date(command.message).getTime() : NaN;
+          return Number.isFinite(until) && until > Date.now();
+        })
+        .map((command) => command.deviceId),
+    );
     const overdue = await tx
       .select({
         id: devicesTable.id,
@@ -108,6 +151,7 @@ export async function runOverdueSweep(): Promise<void> {
       );
 
     for (const device of overdue) {
+      if (graceUnlockedDeviceIds.has(device.id)) continue;
       await tx.insert(deviceCommandsTable).values({
         deviceId: device.id,
         action: "lock",
@@ -150,6 +194,7 @@ export async function runOverdueSweep(): Promise<void> {
         ),
       );
     for (const device of inGrace) {
+      if (graceUnlockedDeviceIds.has(device.id)) continue;
       await tx
         .update(devicesTable)
         .set({ status: "Grace Period" })

@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 object SyncScheduler {
     private const val PERIODIC_WORK = "lockguard-periodic-sync"
     private const val OFFLINE_UNLOCK_EXPIRY_WORK = "lockguard-offline-unlock-expiry"
+    private const val GRACE_UNLOCK_EXPIRY_WORK = "lockguard-grace-unlock-expiry"
 
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
@@ -42,5 +43,22 @@ object SyncScheduler {
             ExistingWorkPolicy.REPLACE,
             request,
         )
+    }
+
+    fun enqueueGraceUnlockExpiry(context: Context, expiresAtEpochMillis: Long) {
+        val delay = (expiresAtEpochMillis - AgentPrefs(context).trustedNowEpochMillis())
+            .coerceAtLeast(0L)
+        val request = OneTimeWorkRequestBuilder<GraceUnlockExpiryWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            GRACE_UNLOCK_EXPIRY_WORK,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    fun cancelGraceUnlockExpiry(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(GRACE_UNLOCK_EXPIRY_WORK)
     }
 }
