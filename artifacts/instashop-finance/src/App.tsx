@@ -347,7 +347,15 @@ function DashboardPage() {
   const dashboard = useGetDashboard();
   const activity = useListActivity();
   const health = useHealthCheck();
-  const retry = () => { void dashboard.refetch(); void activity.refetch(); void health.refetch(); };
+  const installments = useListInstallments();
+  const reminders = useListReminders();
+  const retry = () => {
+    void dashboard.refetch();
+    void activity.refetch();
+    void health.refetch();
+    void installments.refetch();
+    void reminders.refetch();
+  };
   if (dashboard.isLoading) return <LoadingPanel />;
   if (dashboard.isError || !dashboard.data) return <QueryMessage error retry={retry} />;
   const d = dashboard.data;
@@ -357,9 +365,55 @@ function DashboardPage() {
     { label: 'In grace period', value: d.graceCount, icon: Clock3, note: 'Within the grace window', tone: 'amber' },
     { label: 'Currently locked', value: d.lockedCount, icon: LockKeyhole, note: 'Confirmed device state', tone: 'coral' },
   ];
+  const today = todayForWorkspace();
+  const unpaidInstallments = (installments.data ?? []).filter(
+    (installment) => installment.amount - installment.paidAmount > 0.005,
+  );
+  const unpaidInstallmentBalance = unpaidInstallments.reduce(
+    (total, installment) =>
+      total + Math.max(0, installment.amount - installment.paidAmount),
+    0,
+  );
+  const dueReminderCount = (reminders.data ?? []).filter(
+    (reminder) =>
+      reminder.status !== 'Completed' && reminder.dueDate <= today,
+  ).length;
   return <div className="enter">
-    <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
+    <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching || installments.isFetching || reminders.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
     <div className="metric-grid">{metrics.map(({ label, value, icon: Icon, note, tone }) => <Panel className={`metric-card metric-${tone}`} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17} /></span></div><strong data-testid={`metric-${label.toLowerCase().replaceAll(' ', '-')}`}>{value}</strong><small>{note}</small></Panel>)}</div>
+    <div className="dashboard-finance-grid" aria-label="Collection and follow-up summary">
+      <Panel className="metric-card metric-blue" testId="dashboard-card-total-collected">
+        <div className="metric-top"><span>Total collected</span><span className="metric-icon"><CircleDollarSign size={17} /></span></div>
+        <strong data-testid="dashboard-total-collected">{money(d.collectedAmount)}</strong>
+        <small>Payments recorded to date</small>
+      </Panel>
+      <Panel className="metric-card metric-amber" testId="dashboard-card-pending-installments">
+        <div className="metric-top"><span>Pending installments</span><span className="metric-icon"><CreditCard size={17} /></span></div>
+        <strong data-testid="dashboard-pending-installment-count">
+          {installments.isLoading || installments.isError ? '—' : unpaidInstallments.length}
+        </strong>
+        <small>
+          {installments.isError
+            ? 'Installment records could not be loaded'
+            : installments.isLoading
+              ? 'Loading installment records'
+              : `${money(unpaidInstallmentBalance)} remaining across unpaid plans`}
+        </small>
+      </Panel>
+      <Panel className="metric-card metric-coral" testId="dashboard-card-reminders-due">
+        <div className="metric-top"><span>Reminder Due</span><span className="metric-icon"><Bell size={17} /></span></div>
+        <strong data-testid="dashboard-reminders-due-count">
+          {reminders.isLoading || reminders.isError ? '—' : dueReminderCount}
+        </strong>
+        <small>
+          {reminders.isError
+            ? 'Reminder records could not be loaded'
+            : reminders.isLoading
+              ? 'Loading reminders'
+              : 'Due today or overdue'}
+        </small>
+      </Panel>
+    </div>
     <div className="summary-grid">
       <Panel className="balance-panel"><div className="section-head"><div><div className="eyebrow">PORTFOLIO POSITION</div><h2>Money in motion</h2></div><span className="mini-mark"><ArrowUpRight size={17} /></span></div><div className="balance-main"><span>Outstanding balance</span><strong data-testid="amount-outstanding">{money(d.outstandingAmount)}</strong></div><div className="balance-divider" /><div className="balance-pair"><div><span><ArrowDownLeft size={14} /> Collected</span><b data-testid="amount-collected">{money(d.collectedAmount)}</b></div><div><span><CircleAlert size={14} /> Overdue</span><b data-testid="amount-overdue">{money(d.overdueAmount)}</b></div></div></Panel>
       <Panel className="status-panel"><div className="section-head"><div><div className="eyebrow">DEVICE STATUS</div><h2>Where things stand</h2></div><Link href="/devices" className="subtle-link" data-testid="link-dashboard-devices">All devices <ArrowRight size={14} /></Link></div><div className="status-line"><span className="status-label"><i className="state-dot state-active" />Active</span><b data-testid="metric-active-devices">{d.activeCount}</b></div><div className="status-line"><span className="status-label"><i className="state-dot state-locked" />Locked</span><b data-testid="metric-locked-devices">{d.lockedCount}</b></div><div className="status-line"><span className="status-label"><i className="state-dot state-released" />Released</span><b data-testid="metric-released-devices">{d.releasedCount}</b></div><div className="status-note"><ShieldCheck size={15} /> Queued actions are not applied until the device confirms.</div></Panel>
