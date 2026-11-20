@@ -587,3 +587,25 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .reports-page table { min-width:0 !important; white-space:normal; }
   .reports-page th, .reports-page td { padding:6px; font-size:8px; }
 }
+
+.dialog:has(.device-qr-content) { width:min(100%,560px); }
+.device-qr-content { display:grid; gap:12px; }
+.device-qr-code { width:min(100%,270px); aspect-ratio:1; justify-self:center; display:grid; place-items:center; overflow:hidden; padding:10px; border:1px solid #dce4f1; border-radius:12px; background:#fff; }
+.device-qr-code svg { display:block; max-width:100%; height:auto; }
+.device-qr-placeholder { min-height:220px; display:grid; align-content:center; justify-items:center; gap:10px; padding:20px; color:#62738f; text-align:center; font-size:11px; }
+.device-qr-caption { display:grid; gap:4px; text-align:center; }
+.device-qr-caption strong { color:var(--ui-text); font:700 12px var(--app-font-display); }
+.device-qr-caption span, .device-qr-muted, .device-qr-expiry { margin:0; color:var(--ui-text-muted); font-size:10px; line-height:1.55; }
+.device-qr-token-panel { margin:0; }
+.device-qr-json { width:100%; min-height:145px; max-height:240px; padding:9px; border:1px solid var(--ui-border); border-radius:7px; color:var(--ui-text-soft); background:var(--ui-bg); font:9px/1.55 var(--app-font-mono); resize:vertical; }
+.device-qr-expiry { padding:0 2px; }
+.device-qr-settings-link { display:inline-block; margin-top:7px; color:var(--ui-blue-soft); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.device-qr-actions { flex-wrap:wrap; }
+.device-qr-actions .button { flex:1 1 auto; }
+.android-qr-readiness { display:flex; align-items:center; gap:8px; color:var(--ui-text-soft); font-size:10px; line-height:1.45; }
+.settings-ready-dot { width:8px; height:8px; flex:0 0 auto; border-radius:50%; background:var(--ui-amber); }
+.settings-ready-dot.is-ready { background:#39c99b; box-shadow:0 0 0 3px rgba(57,201,155,.12); }
+@media (max-width:520px) {
+  .device-qr-actions { display:grid; grid-template-columns:1fr; }
+  .device-qr-json { min-height:120px; }
+}

@@ -311,7 +311,18 @@ export const CreateDeviceResponse = zod.object({
   "createdAt": zod.coerce.date()
 }),
   "enrollmentToken": zod.string(),
-  "enrollmentEndpoint": zod.string()
+  "enrollmentEndpoint": zod.string(),
+  "enrollmentExpiresAt": zod.coerce.date(),
+  "provisioningPayload": zod.union([zod.object({
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": zod.string().url(),
+  "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": zod.boolean(),
+  "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": zod.object({
+  "server_url": zod.string().url(),
+  "device_token": zod.string()
+})
+}),zod.null()])
 })
 
 
@@ -375,6 +386,30 @@ export const GenerateOfflineUnlockPinResponse = zod.object({
   "pin": zod.string().regex(generateOfflineUnlockPinResponsePinRegExp),
   "expiresAt": zod.coerce.date(),
   "validForSeconds": zod.number().int().min(1)
+})
+
+
+/**
+ * Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
+ * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ */
+export const GenerateDeviceSetupQrParams = zod.object({
+  "deviceId": zod.coerce.string().uuid()
+})
+
+export const GenerateDeviceSetupQrResponse = zod.object({
+  "deviceToken": zod.string(),
+  "expiresAt": zod.coerce.date(),
+  "provisioningPayload": zod.object({
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": zod.string().url(),
+  "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": zod.boolean(),
+  "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": zod.object({
+  "server_url": zod.string().url(),
+  "device_token": zod.string()
+})
+})
 })
 
 
@@ -982,7 +1017,10 @@ export const GetWorkspaceSettingsResponse = zod.object({
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
   "manualReminders": zod.boolean(),
-  "emailOtpEnabled": zod.boolean()
+  "emailOtpEnabled": zod.boolean(),
+  "androidAgentApkUrl": zod.string(),
+  "androidAgentComponentName": zod.string(),
+  "androidAgentSignatureChecksum": zod.string()
 })
 
 
@@ -1009,6 +1047,13 @@ export const updateWorkspaceSettingsBodyReceiptPhoneMax = 60;
 
 export const updateWorkspaceSettingsBodyReceiptFooterMax = 500;
 
+export const updateWorkspaceSettingsBodyAndroidAgentApkUrlMax = 2048;
+
+export const updateWorkspaceSettingsBodyAndroidAgentComponentNameMin = 3;
+export const updateWorkspaceSettingsBodyAndroidAgentComponentNameMax = 255;
+
+export const updateWorkspaceSettingsBodyAndroidAgentSignatureChecksumMax = 128;
+
 
 
 export const UpdateWorkspaceSettingsBody = zod.object({
@@ -1031,7 +1076,10 @@ export const UpdateWorkspaceSettingsBody = zod.object({
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
   "manualReminders": zod.boolean(),
-  "emailOtpEnabled": zod.boolean()
+  "emailOtpEnabled": zod.boolean(),
+  "androidAgentApkUrl": zod.string().max(updateWorkspaceSettingsBodyAndroidAgentApkUrlMax),
+  "androidAgentComponentName": zod.string().min(updateWorkspaceSettingsBodyAndroidAgentComponentNameMin).max(updateWorkspaceSettingsBodyAndroidAgentComponentNameMax),
+  "androidAgentSignatureChecksum": zod.string().max(updateWorkspaceSettingsBodyAndroidAgentSignatureChecksumMax)
 })
 
 export const UpdateWorkspaceSettingsResponse = zod.object({
@@ -1054,7 +1102,35 @@ export const UpdateWorkspaceSettingsResponse = zod.object({
   "overdueAlerts": zod.boolean(),
   "upcomingAlerts": zod.boolean(),
   "manualReminders": zod.boolean(),
-  "emailOtpEnabled": zod.boolean()
+  "emailOtpEnabled": zod.boolean(),
+  "androidAgentApkUrl": zod.string(),
+  "androidAgentComponentName": zod.string(),
+  "androidAgentSignatureChecksum": zod.string()
+})
+
+
+/**
+ * @summary Save only Android agent provisioning settings
+ */
+export const updateAndroidAgentSettingsBodyAndroidAgentApkUrlMax = 2048;
+
+export const updateAndroidAgentSettingsBodyAndroidAgentComponentNameMin = 3;
+export const updateAndroidAgentSettingsBodyAndroidAgentComponentNameMax = 255;
+
+export const updateAndroidAgentSettingsBodyAndroidAgentSignatureChecksumMax = 128;
+
+
+
+export const UpdateAndroidAgentSettingsBody = zod.object({
+  "androidAgentApkUrl": zod.string().max(updateAndroidAgentSettingsBodyAndroidAgentApkUrlMax),
+  "androidAgentComponentName": zod.string().min(updateAndroidAgentSettingsBodyAndroidAgentComponentNameMin).max(updateAndroidAgentSettingsBodyAndroidAgentComponentNameMax),
+  "androidAgentSignatureChecksum": zod.string().max(updateAndroidAgentSettingsBodyAndroidAgentSignatureChecksumMax)
+})
+
+export const UpdateAndroidAgentSettingsResponse = zod.object({
+  "androidAgentApkUrl": zod.string(),
+  "androidAgentComponentName": zod.string(),
+  "androidAgentSignatureChecksum": zod.string()
 })
 
 

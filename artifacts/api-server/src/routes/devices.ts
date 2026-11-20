@@ -4,12 +4,15 @@ import {
   asc,
   eq,
   ilike,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
 import {
   CreateDeviceBody,
   CreateDeviceResponse,
+  GenerateDeviceSetupQrParams,
+  GenerateDeviceSetupQrResponse,
   ListDevicesQueryParams,
   ListDevicesResponse,
   QueueDeviceActionBody,
@@ -27,12 +30,17 @@ import {
   devicesTable,
   installmentsTable,
   paymentsTable,
+  workspaceSettingsTable,
 } from "@workspace/db";
 import { addMonths, createOpaqueToken, hashToken, splitMoney } from "../lib/security";
 import { toDeviceView } from "../lib/deviceViews";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
 import { decryptOfflinePinSeed, createOfflineUnlockPin } from "../lib/offlinePin";
+import {
+  createAndroidProvisioningPayload,
+  getAndroidAgentQrSettings,
+} from "../lib/androidProvisioning";
 
 const router: IRouter = Router();
 
@@ -75,6 +83,87 @@ router.get("/devices/:deviceId/offline-pin", async (req, res): Promise<void> => 
   res.json(pin);
 });
 
+router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
+  const params = GenerateDeviceSetupQrParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [device] = await db
+    .select({
+      id: devicesTable.id,
+      status: devicesTable.status,
+      agentEnrolled: devicesTable.agentEnrolled,
+    })
+    .from(devicesTable)
+    .where(eq(devicesTable.id, params.data.deviceId))
+    .limit(1);
+  if (!device) {
+    res.status(404).json({ error: "Device not found." });
+    return;
+  }
+  if (device.agentEnrolled || device.status === "Released") {
+    res.status(409).json({
+      error:
+        "A setup QR is only available for an unenrolled device. The active agent credential was left unchanged.",
+    });
+    return;
+  }
+
+  const [workspace] = await db
+    .select({ settings: workspaceSettingsTable.settings })
+    .from(workspaceSettingsTable)
+    .where(eq(workspaceSettingsTable.id, 1))
+    .limit(1);
+  const qrSettings = getAndroidAgentQrSettings(workspace?.settings ?? {});
+  if (!qrSettings) {
+    res.status(409).json({
+      error:
+        "Save a secure HTTPS APK URL and a valid signing-certificate checksum in Settings before generating a setup QR.",
+    });
+    return;
+  }
+
+  const deviceToken = createOpaqueToken();
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const [updated] = await db
+    .update(devicesTable)
+    .set({
+      enrollmentTokenHash: hashToken(deviceToken),
+      enrollmentExpiresAt: expiresAt,
+    })
+    .where(
+      and(
+        eq(devicesTable.id, device.id),
+        eq(devicesTable.agentEnrolled, false),
+        ne(devicesTable.status, "Released"),
+      ),
+    )
+    .returning({ id: devicesTable.id });
+  if (!updated) {
+    res.status(409).json({
+      error: "The device state changed. Refresh the Devices page and try again.",
+    });
+    return;
+  }
+
+  res.set("Cache-Control", "no-store, private");
+  res.set("Pragma", "no-cache");
+  req.log.info({ deviceId: device.id }, "Device setup QR token rotated");
+  res.json(
+    GenerateDeviceSetupQrResponse.parse({
+      deviceToken,
+      expiresAt,
+      provisioningPayload: createAndroidProvisioningPayload(
+        qrSettings,
+        getSiteUrl(req),
+        deviceToken,
+      ),
+    }),
+  );
+});
+
 function toCalendarDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
 }
@@ -101,14 +190,18 @@ function scheduleAmounts(
   );
 }
 
-function getEndpoint(req: Request): string {
+function getSiteUrl(req: Request): string {
   if (process.env.PUBLIC_APP_URL) {
-    return `${process.env.PUBLIC_APP_URL.replace(/\/$/, "")}/api/agent/enroll`;
+    return process.env.PUBLIC_APP_URL.replace(/\/$/, "");
   }
   const host = req.get("host");
   const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0];
   const protocol = forwardedProtocol || req.protocol;
-  return `${protocol}://${host}/api/agent/enroll`;
+  return `${protocol}://${host}`;
+}
+
+function getEndpoint(req: Request): string {
+  return `${getSiteUrl(req)}/api/agent/enroll`;
 }
 
 async function getDeviceView(deviceId: string) {
@@ -287,11 +380,28 @@ router.post("/devices", async (req, res): Promise<void> => {
       });
     }
     req.log.info({ deviceId: device.id }, "Financed device and schedule created");
+    const [workspace] = await db
+      .select({ settings: workspaceSettingsTable.settings })
+      .from(workspaceSettingsTable)
+      .where(eq(workspaceSettingsTable.id, 1))
+      .limit(1);
+    const qrSettings = getAndroidAgentQrSettings(workspace?.settings ?? {});
+    const provisioningPayload = qrSettings
+      ? createAndroidProvisioningPayload(
+          qrSettings,
+          getSiteUrl(req),
+          token,
+        )
+      : null;
+    res.set("Cache-Control", "no-store, private");
+    res.set("Pragma", "no-cache");
     res.status(201).json(
       CreateDeviceResponse.parse({
         device: view,
         enrollmentToken: token,
         enrollmentEndpoint: getEndpoint(req),
+        enrollmentExpiresAt,
+        provisioningPayload,
       }),
     );
   } catch (error) {

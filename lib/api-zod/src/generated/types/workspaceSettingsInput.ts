@@ -42,4 +42,13 @@ export interface WorkspaceSettingsInput {
   upcomingAlerts: boolean;
   manualReminders: boolean;
   emailOtpEnabled: boolean;
+  /** @maxLength 2048 */
+  androidAgentApkUrl: string;
+  /**
+     * @minLength 3
+     * @maxLength 255
+     */
+  androidAgentComponentName: string;
+  /** @maxLength 128 */
+  androidAgentSignatureChecksum: string;
 }

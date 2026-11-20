@@ -3,11 +3,12 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { QRCodeSVG } from 'qrcode.react';
 import './app.css';
 import {
   Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, ChevronDown,
   CircleAlert, Clock3, CreditCard, LayoutDashboard, LockKeyhole,
-  Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, RefreshCw, Search, Settings2, ShieldCheck,
+  Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, QrCode, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
   CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
   Phone, MessageCircle, CheckCircle2, AlertTriangle,
@@ -21,14 +22,14 @@ import {
   getListActivityQueryKey, getListCustomersQueryKey, getListDevicesQueryKey,
   getListInstallmentsQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
   useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
-  useCreateDevice, useGetDashboard, useGetNotificationStatus, useHealthCheck,
+  useCreateDevice, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
   useGenerateOfflineUnlockPin, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
   useListActivity, useListCustomers, useListDevices, useListPayments, useListReminders,
   useListInstallments, useQueueDeviceAction, useRecordPayment, useRetryReminderDelivery,
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
-  useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
+  useUpdateAndroidAgentSettings, useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
-import type { Customer, Device, Installment, OfflineUnlockPin, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
+import type { Customer, Device, DeviceProvisioningPayload, Installment, OfflineUnlockPin, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -668,7 +669,9 @@ function DevicesPage() {
   const devices = useListDevices();
   const installments = useListInstallments(undefined);
   const customers = useListCustomers();
+  const workspace = useGetWorkspaceSettings();
   const create = useCreateDevice();
+  const generateSetupQr = useGenerateDeviceSetupQr();
   const queue = useQueueDeviceAction();
   const update = useUpdateDeviceSchedule();
   const qc = useQueryClient();
@@ -677,7 +680,15 @@ function DevicesPage() {
   const [open, setOpen] = useState(false);
   const [scheduleDevice, setScheduleDevice] = useState<Device | null>(null);
   const [scheduleValues, setScheduleValues] = useState({ nextDueDate: '', graceDays: '3' });
-  const [createdToken, setCreatedToken] = useState<{ token: string; endpoint: string; model: string } | null>(null);
+  const [setupQrDialog, setSetupQrDialog] = useState<{
+    device: Device;
+    deviceToken: string;
+    expiresAt: string | null;
+    payload: DeviceProvisioningPayload | null;
+    enrollmentEndpoint: string;
+    loading: boolean;
+    error: string;
+  } | null>(null);
   const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflineUnlockPin } | null>(null);
   const [pinLoadingDeviceId, setPinLoadingDeviceId] = useState('');
   const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'release' | 'siren'; message: string } | null>(null);
@@ -711,10 +722,64 @@ function DevicesPage() {
     return Boolean(schedule?.length && schedule.every((item) => item.status === 'Paid' && item.paidAmount + 0.005 >= item.amount));
   };
   const invalidate = async () => { await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }); await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }); await qc.invalidateQueries({ queryKey: getListActivityQueryKey() }); await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }); };
+  const setupQrErrorMessage = (error: unknown) => {
+    const responseError = (error as { data?: { error?: unknown } } | null)?.data?.error;
+    if (typeof responseError === 'string') return responseError;
+    return error instanceof Error ? error.message : 'A setup QR could not be generated.';
+  };
+  const openSetupQr = (device: Device) => {
+    if (device.agentEnrolled || device.status === 'Released') {
+      setSetupQrDialog({
+        device, deviceToken: '', expiresAt: null, payload: null,
+        enrollmentEndpoint: '', loading: false,
+        error: device.agentEnrolled
+          ? 'This phone is already enrolled. A new setup token is not issued so its active agent credential stays unchanged.'
+          : 'Released devices cannot be enrolled again.',
+      });
+      return;
+    }
+    if (workspace.isError || workspace.isLoading || !workspace.data) {
+      setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false, error: 'Android Agent settings could not be loaded. Refresh and try again.' });
+      return;
+    }
+    if (!workspace.data.androidAgentApkUrl || !workspace.data.androidAgentSignatureChecksum) {
+      setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false, error: 'Save the APK download URL and signing-certificate checksum in Settings before generating a QR.' });
+      return;
+    }
+    setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: true, error: '' });
+    generateSetupQr.mutate({ deviceId: device.id }, {
+      onSuccess: (result) => setSetupQrDialog({
+        device,
+        deviceToken: result.deviceToken,
+        expiresAt: result.expiresAt,
+        payload: result.provisioningPayload,
+        enrollmentEndpoint: `${result.provisioningPayload['android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE'].server_url}/api/agent/enroll`,
+        loading: false,
+        error: '',
+      }),
+      onError: (error) => setSetupQrDialog({
+        device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false,
+        error: setupQrErrorMessage(error),
+      }),
+    });
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     create.mutate({ data: { customerId: form.customerId, model: form.model.trim(), imei: form.imei.trim(), serialNumber: form.serialNumber.trim() || null, principal: Number(form.principal), installmentCount: Number(form.installmentCount), startDate: form.startDate, firstDueDate: form.firstDueDate, graceDays: Number(form.graceDays) } }, {
-      onSuccess: async (created) => { await invalidate(); setCreatedToken({ token: created.enrollmentToken, endpoint: created.enrollmentEndpoint, model: created.device.model }); setOpen(false); setForm({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' }); },
+      onSuccess: (created) => {
+        setSetupQrDialog({
+          device: created.device,
+          deviceToken: created.enrollmentToken,
+          expiresAt: created.enrollmentExpiresAt,
+          payload: created.provisioningPayload,
+          enrollmentEndpoint: created.enrollmentEndpoint,
+          loading: false,
+          error: created.provisioningPayload ? '' : 'Device created. Save the APK download URL and signing-certificate checksum in Settings, then use Setup QR on this device row.',
+        });
+        setOpen(false);
+        setForm({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
+        void invalidate();
+      },
       onError: () => setNotice('Device could not be created. Check the schedule and device identifiers.'),
     });
   };
@@ -739,6 +804,19 @@ function DevicesPage() {
     setPinLoadingDeviceId(device.id);
     setNotice('');
   };
+  const setupQrJson = setupQrDialog?.payload
+    ? JSON.stringify(setupQrDialog.payload, null, 2)
+    : '';
+  const copySetupValue = (value: string, label: string) => {
+    if (!value) return;
+    if (!navigator.clipboard) {
+      setNotice('Clipboard access is unavailable in this browser.');
+      return;
+    }
+    void navigator.clipboard.writeText(value)
+      .then(() => setNotice(`${label} copied.`))
+      .catch(() => setNotice(`${label} could not be copied.`));
+  };
   return <div className="enter">
     <PageTitle eyebrow="HARDWARE & ENROLLMENT" title="Devices" detail="Manage financed Android phones, schedules and agent-confirmed status." action={<Button onClick={() => { setNotice(''); setOpen(true); }} disabled={!customers.data?.length} data-testid="button-add-device"><Plus size={17} /> Finance a device</Button>} />
     <div className="safety-callout"><ShieldCheck size={18} /><div><strong>Command status stays honest.</strong><span>A queued request is not an applied device change. The enrolled Android Device Owner agent must acknowledge it first.</span></div></div>
@@ -760,6 +838,7 @@ function DevicesPage() {
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
          {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
          {d.agentEnrolled && installmentsFullyPaid(d.id) && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) && <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={queue.isPending} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>}
+        <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
@@ -781,7 +860,46 @@ function DevicesPage() {
       <Field label="Grace days"><input type="number" min="0" max="30" required value={scheduleValues.graceDays} onChange={(e) => setScheduleValues({ ...scheduleValues, graceDays: e.target.value })} data-testid="input-update-grace-days" /></Field>
       <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setScheduleDevice(null)} data-testid="button-cancel-schedule">Cancel</Button><Button type="submit" disabled={update.isPending} data-testid="button-save-schedule">{update.isPending ? 'Saving…' : 'Save schedule'}</Button></div>
     </form></Dialog>}
-    {createdToken && <Dialog title="Device record created" description="Enrollment credentials are shown once. Keep this token private and use it with the enrolled Android Device Owner agent." onClose={() => setCreatedToken(null)} testId="dialog-device-enrollment"><div className="token-panel"><span>ENROLLMENT TOKEN</span><code data-testid="text-enrollment-token">{createdToken.token}</code><span>ENROLLMENT ENDPOINT</span><code data-testid="text-enrollment-endpoint">{createdToken.endpoint}</code><p>{createdToken.model} remains pending until its agent completes enrollment.</p></div><div className="dialog-actions"><Button onClick={() => { void navigator.clipboard?.writeText(createdToken.token); setNotice('Enrollment token copied.'); }} variant="outline" data-testid="button-copy-enrollment-token">Copy token</Button><Button onClick={() => setCreatedToken(null)} data-testid="button-done-enrollment">Done</Button></div></Dialog>}
+    {setupQrDialog && <Dialog
+      title="Android device setup QR"
+      description={`${setupQrDialog.device.customerName} · ${setupQrDialog.device.model}`}
+      onClose={() => setSetupQrDialog(null)}
+      testId="dialog-device-setup-qr"
+    >
+      <div className="device-qr-content">
+        <div className="device-qr-code" data-testid="device-setup-qr-code">
+          {setupQrDialog.loading
+            ? <div className="device-qr-placeholder"><RefreshCw size={20} className="spin" /><span>Preparing a secure setup token…</span></div>
+            : setupQrJson
+              ? <QRCodeSVG value={setupQrJson} size={238} level="H" includeMargin bgColor="#ffffff" fgColor="#071632" />
+              : <div className="device-qr-placeholder"><QrCode size={24} /><span>QR is not available yet</span></div>}
+        </div>
+        <div className="device-qr-caption">
+          <strong>{setupQrJson ? 'Scan during Android device provisioning' : setupQrDialog.loading ? 'Preparing setup information' : 'Setup is not ready'}</strong>
+          <span>Use this only while provisioning an authorized shop-financed phone as a Device Owner device.</span>
+        </div>
+        {setupQrDialog.error && <div className="form-hint" role="alert" data-testid="status-device-setup-qr">{setupQrDialog.error}
+          {!setupQrDialog.device.agentEnrolled && setupQrDialog.device.status !== 'Released' && (!workspace.data?.androidAgentApkUrl || !workspace.data?.androidAgentSignatureChecksum) && <div><Link className="device-qr-settings-link" href="/settings" onClick={() => setSetupQrDialog(null)}>Open Android Agent &amp; QR Settings</Link></div>}
+        </div>}
+        <div className="token-panel device-qr-token-panel">
+          <span>ONE-TIME DEVICE TOKEN</span>
+          {setupQrDialog.deviceToken
+            ? <code data-testid="text-device-setup-token">{setupQrDialog.deviceToken}</code>
+            : <p className="device-qr-muted">A token will appear here when a setup QR is ready.</p>}
+          {setupQrDialog.enrollmentEndpoint && <><span>ENROLLMENT ENDPOINT</span><code data-testid="text-device-setup-endpoint">{setupQrDialog.enrollmentEndpoint}</code></>}
+          <span>MANUAL / USB PROVISIONING JSON</span>
+          {setupQrJson
+            ? <textarea className="device-qr-json" readOnly value={setupQrJson} aria-label="Android Enterprise provisioning JSON" data-testid="text-device-provisioning-json" />
+            : <p className="device-qr-muted">Save the Android Agent URL and checksum in Settings to create the provisioning JSON.</p>}
+        </div>
+        {setupQrDialog.expiresAt && <p className="device-qr-expiry">This enrollment token expires {dateTimeLabel(setupQrDialog.expiresAt)}. Generating another QR replaces any previous unused token.</p>}
+        <div className="dialog-actions device-qr-actions">
+          <Button type="button" variant="outline" disabled={!setupQrDialog.deviceToken} onClick={() => copySetupValue(setupQrDialog.deviceToken, 'Device token')} data-testid="button-copy-device-setup-token">Copy device token</Button>
+          <Button type="button" variant="outline" disabled={!setupQrJson} onClick={() => copySetupValue(setupQrJson, 'Provisioning JSON')} data-testid="button-copy-device-provisioning-json">Copy JSON</Button>
+          <Button type="button" onClick={() => setSetupQrDialog(null)} data-testid="button-close-device-setup-qr">Done</Button>
+        </div>
+      </div>
+    </Dialog>}
     {offlinePin && <Dialog title="Offline recovery PIN" description={`${offlinePin.device.customerName} · ${offlinePin.device.model}`} onClose={() => setOfflinePin(null)} testId="dialog-offline-pin"><div className="token-panel"><span>DEVICE-SPECIFIC PIN</span><code className="offline-pin-code" data-testid="text-offline-pin">{offlinePin.result.pin}</code><p>Share this code privately with the customer. It can be used once on the enrolled phone before {dateTimeLabel(offlinePin.result.expiresAt)}. It only provides a temporary 30-minute offline unlock; the server’s payment status is unchanged.</p></div><div className="dialog-actions"><Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(offlinePin.result.pin); setNotice('Offline recovery PIN copied.'); }} data-testid="button-copy-offline-pin">Copy PIN</Button><Button onClick={() => setOfflinePin(null)} data-testid="button-close-offline-pin">Done</Button></div></Dialog>}
     {actionDialog && <Dialog
       title={`${actionDialog.action === 'siren' ? 'Send payment alert' : `${actionDialog.action[0].toUpperCase()}${actionDialog.action.slice(1)} device`}`}
@@ -1483,13 +1601,20 @@ function SettingsPage() {
   const [paymentNotice, setPaymentNotice] = useState('');
   const [workspaceForm, setWorkspaceForm] = useState<import('@workspace/api-client-react').WorkspaceSettings | null>(null);
   const [workspaceNotice, setWorkspaceNotice] = useState('');
+  const [androidAgentNotice, setAndroidAgentNotice] = useState('');
   const [exportPending, setExportPending] = useState(false);
   useEffect(() => {
     if (paymentSettings.data) setPaymentForm(paymentSettings.data);
   }, [paymentSettings.data]);
-  useEffect(() => { if (workspace.data) setWorkspaceForm(workspace.data); }, [workspace.data]);
+  useEffect(() => {
+    if (workspace.data) {
+      const savedSettings = workspace.data;
+      setWorkspaceForm((current) => current ?? savedSettings);
+    }
+  }, [workspace.data]);
   const savePayment = useUpdateShopPaymentDetails();
   const saveWorkspace = useUpdateWorkspaceSettings();
+  const saveAndroidAgent = useUpdateAndroidAgentSettings();
   const savePaymentForm = (event: FormEvent) => {
     event.preventDefault();
     setPaymentNotice('');
@@ -1509,6 +1634,26 @@ function SettingsPage() {
     saveWorkspace.mutate({ data: workspaceForm }, {
       onSuccess: async (values) => { setWorkspaceForm(values); setWorkspaceNotice('Workspace preferences saved.'); await qc.invalidateQueries({ queryKey: getGetWorkspaceSettingsQueryKey() }); },
       onError: () => setWorkspaceNotice('Workspace preferences could not be saved.'),
+    });
+  };
+  const saveAndroidAgentForm = (event: FormEvent) => {
+    event.preventDefault();
+    if (!workspaceForm) return;
+    setAndroidAgentNotice('');
+    saveAndroidAgent.mutate({ data: {
+      androidAgentApkUrl: workspaceForm.androidAgentApkUrl,
+      androidAgentComponentName: workspaceForm.androidAgentComponentName,
+      androidAgentSignatureChecksum: workspaceForm.androidAgentSignatureChecksum,
+    } }, {
+      onSuccess: (values) => {
+        setWorkspaceForm((current) => current ? { ...current, ...values } : current);
+        qc.setQueryData<WorkspaceSettings>(getGetWorkspaceSettingsQueryKey(), (current) => current ? { ...current, ...values } : current);
+        setAndroidAgentNotice('Android Agent & QR settings saved.');
+      },
+      onError: (error) => {
+        const responseError = (error as { data?: { error?: unknown } } | null)?.data?.error;
+        setAndroidAgentNotice(typeof responseError === 'string' ? responseError : 'Android Agent & QR settings could not be saved.');
+      },
     });
   };
   const exportWorkspace = async () => {
@@ -1563,6 +1708,26 @@ function SettingsPage() {
         </form>}
       </Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Smartphone size={18} /></span><div><div className="eyebrow">ANDROID DEVICE OWNER</div><h2>Agent installation</h2></div></div><p className="settings-intro">Each financed phone must be enrolled with the shop’s Android Device Owner agent before remote device actions can be executed.</p><div className="setup-steps"><div><span>01</span><div><strong>Create the finance record</strong><p>Add a customer and device in Devices. Store the one-time enrollment token securely.</p></div></div><div><span>02</span><div><strong>Provision the Android phone</strong><p>Install the approved agent and provision the device as Device Owner using your managed setup process.</p></div></div><div><span>03</span><div><strong>Enroll and verify check-in</strong><p>The agent exchanges the token, checks in securely and reports its enrolled status here.</p></div></div><div><span>04</span><div><strong>Wait for command acknowledgment</strong><p>Lock, unlock and release requests remain queued until the device agent reports the result.</p></div></div></div></Panel>
+      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><QrCode size={18} /></span><div><div className="eyebrow">ANDROID PROVISIONING</div><h2>Android Agent &amp; QR Settings</h2></div></div>
+        <p className="settings-intro">Save the LockGuard APK download location and signing details used to build a secure, one-time provisioning QR for each pending device.</p>
+        {androidAgentNotice && <div className="inline-notice" role="status" data-testid="status-android-agent-settings">{androidAgentNotice}<button type="button" onClick={() => setAndroidAgentNotice('')} aria-label="Dismiss Android Agent settings message"><X size={15} /></button></div>}
+        {workspace.isLoading ? <LoadingPanel /> : workspace.isError || !workspaceForm ? <QueryMessage error retry={() => void workspace.refetch()} /> : <form className="form-stack form-grid settings-form" onSubmit={saveAndroidAgentForm}>
+          <Field label="LockGuardAgent.apk download URL" hint="Use a direct HTTPS download link that new Android devices can reach.">
+            <input type="url" maxLength={2048} value={workspaceForm.androidAgentApkUrl} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentApkUrl: event.target.value })} placeholder="https://your-site.example/LockGuardAgent.apk" data-testid="input-android-agent-apk-url" />
+          </Field>
+          <Field label="Android package component name" hint="Default: com.fazalrabi.lockguard/.MyDeviceAdminReceiver">
+            <input required maxLength={255} value={workspaceForm.androidAgentComponentName} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentComponentName: event.target.value })} data-testid="input-android-agent-component-name" />
+          </Field>
+          <Field label="APK signing-certificate SHA-256 checksum" hint="Android uses a Base64URL certificate digest. A 64-character hexadecimal SHA-256 digest is converted when generating the QR.">
+            <input maxLength={128} autoComplete="off" value={workspaceForm.androidAgentSignatureChecksum} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentSignatureChecksum: event.target.value })} placeholder="Base64URL digest or 64-character SHA-256 hex" data-testid="input-android-agent-signature-checksum" />
+          </Field>
+          <div className="form-full android-qr-readiness" data-testid="status-android-agent-qr-readiness">
+            <span className={workspaceForm.androidAgentApkUrl && workspaceForm.androidAgentSignatureChecksum ? 'settings-ready-dot is-ready' : 'settings-ready-dot'} />
+            {workspaceForm.androidAgentApkUrl && workspaceForm.androidAgentSignatureChecksum ? 'Ready to generate device setup QRs after saving.' : 'Add the APK URL and checksum before device setup QRs can be generated.'}
+          </div>
+          <div className="form-full"><Button type="submit" disabled={saveAndroidAgent.isPending} data-testid="button-save-android-agent-settings">{saveAndroidAgent.isPending ? 'Saving…' : 'Save Android Agent Settings'}</Button></div>
+        </form>}
+      </Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon warm"><Mail size={18} /></span><div><div className="eyebrow">CUSTOMER COMMUNICATION</div><h2>Email delivery</h2></div></div><div className="settings-status-line"><span>Provider status</span><strong data-testid="settings-email-status">{status.isLoading ? 'Checking…' : status.isError ? 'Status unavailable' : status.data?.configured ? 'Configured' : 'Not configured'}</strong></div><p className="settings-intro">{status.isError ? 'Delivery configuration could not be confirmed. Sending remains disabled until the status check succeeds.' : status.data?.configured ? `Email provider: ${status.data.provider}${status.data.senderEmail ? ` · ${status.data.senderEmail}` : ''}` : 'Add a Resend API key to the server environment to enable branded email delivery. Reminders remain records only; this screen does not send messages.'}</p></Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><CreditCard size={18} /></span><div><div className="eyebrow">CUSTOMER PAYMENT SUPPORT</div><h2>Shop payment details</h2></div></div><p className="settings-intro">These details are sent to enrolled phones at their next server check-in and shown on the payment-status screen.</p>
         {paymentSettings.isError && <p className="form-error" role="alert">Payment details could not be loaded. Try refreshing before editing.</p>}

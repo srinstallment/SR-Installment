@@ -2,11 +2,17 @@ import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import {
   GetWorkspaceSettingsResponse,
+  UpdateAndroidAgentSettingsBody,
+  UpdateAndroidAgentSettingsResponse,
   UpdateWorkspaceSettingsBody,
   UpdateWorkspaceSettingsResponse,
 } from "@workspace/api-zod";
 import { db, workspaceSettingsTable } from "@workspace/db";
 import { getEmailDeliveryStatus } from "../lib/emailDelivery";
+import {
+  DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
+  validateAndroidAgentQrSettings,
+} from "../lib/androidProvisioning";
 
 const router: IRouter = Router();
 const settingsId = 1;
@@ -39,6 +45,9 @@ const defaultSettings = {
   upcomingAlerts: true,
   manualReminders: true,
   emailOtpEnabled: false,
+  androidAgentApkUrl: "",
+  androidAgentComponentName: DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
+  androidAgentSignatureChecksum: "",
 };
 
 router.get("/settings", async (_req, res): Promise<void> => {
@@ -52,6 +61,50 @@ router.get("/settings", async (_req, res): Promise<void> => {
     ...(row?.settings ?? {}),
   });
   res.json(parsed);
+});
+
+router.patch("/settings/android-agent", async (req, res): Promise<void> => {
+  const body = UpdateAndroidAgentSettingsBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+  const androidAgentSettings = {
+    androidAgentApkUrl: body.data.androidAgentApkUrl.trim(),
+    androidAgentComponentName: body.data.androidAgentComponentName.trim(),
+    androidAgentSignatureChecksum:
+      body.data.androidAgentSignatureChecksum.trim(),
+  };
+  const validationError = validateAndroidAgentQrSettings({
+    apkUrl: androidAgentSettings.androidAgentApkUrl,
+    componentName: androidAgentSettings.androidAgentComponentName,
+    signatureChecksum: androidAgentSettings.androidAgentSignatureChecksum,
+  });
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+  const [existing] = await db
+    .select({ settings: workspaceSettingsTable.settings })
+    .from(workspaceSettingsTable)
+    .where(eq(workspaceSettingsTable.id, settingsId))
+    .limit(1);
+  const merged = {
+    ...defaultSettings,
+    ...(existing?.settings ?? {}),
+    ...androidAgentSettings,
+  };
+  const [row] = await db
+    .insert(workspaceSettingsTable)
+    .values({ id: settingsId, settings: merged })
+    .onConflictDoUpdate({
+      target: workspaceSettingsTable.id,
+      set: { settings: merged, updatedAt: new Date() },
+    })
+    .returning({ settings: workspaceSettingsTable.settings });
+  const response = UpdateAndroidAgentSettingsResponse.parse(row.settings);
+  req.log.info({ settingsId }, "Android agent provisioning settings updated");
+  res.json(response);
 });
 
 router.patch("/settings", async (req, res): Promise<void> => {
@@ -87,7 +140,20 @@ router.patch("/settings", async (req, res): Promise<void> => {
     receiptTitle: body.data.receiptTitle.trim(),
     receiptPhone: body.data.receiptPhone.trim(),
     receiptFooter: body.data.receiptFooter.trim(),
+    androidAgentApkUrl: body.data.androidAgentApkUrl.trim(),
+    androidAgentComponentName: body.data.androidAgentComponentName.trim(),
+    androidAgentSignatureChecksum:
+      body.data.androidAgentSignatureChecksum.trim(),
   };
+  const androidSettingsError = validateAndroidAgentQrSettings({
+    apkUrl: normalized.androidAgentApkUrl,
+    componentName: normalized.androidAgentComponentName,
+    signatureChecksum: normalized.androidAgentSignatureChecksum,
+  });
+  if (androidSettingsError) {
+    res.status(400).json({ error: androidSettingsError });
+    return;
+  }
   try {
     new Intl.DateTimeFormat("en", { timeZone: normalized.timezone }).format();
   } catch {

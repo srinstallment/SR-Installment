@@ -424,6 +424,24 @@ export interface ReminderUpdate {
   notes?: string;
 }
 
+export interface AndroidAgentSettings {
+  androidAgentApkUrl: string;
+  androidAgentComponentName: string;
+  androidAgentSignatureChecksum: string;
+}
+
+export interface AndroidAgentSettingsInput {
+  /** @maxLength 2048 */
+  androidAgentApkUrl: string;
+  /**
+     * @minLength 3
+     * @maxLength 255
+     */
+  androidAgentComponentName: string;
+  /** @maxLength 128 */
+  androidAgentSignatureChecksum: string;
+}
+
 export type WorkspaceSettingsCurrency = typeof WorkspaceSettingsCurrency[keyof typeof WorkspaceSettingsCurrency];
 
 
@@ -495,6 +513,9 @@ export interface WorkspaceSettings {
   upcomingAlerts: boolean;
   manualReminders: boolean;
   emailOtpEnabled: boolean;
+  androidAgentApkUrl: string;
+  androidAgentComponentName: string;
+  androidAgentSignatureChecksum: string;
 }
 
 export type WorkspaceSettingsInputCurrency = typeof WorkspaceSettingsInputCurrency[keyof typeof WorkspaceSettingsInputCurrency];
@@ -578,6 +599,15 @@ export interface WorkspaceSettingsInput {
   upcomingAlerts: boolean;
   manualReminders: boolean;
   emailOtpEnabled: boolean;
+  /** @maxLength 2048 */
+  androidAgentApkUrl: string;
+  /**
+     * @minLength 3
+     * @maxLength 255
+     */
+  androidAgentComponentName: string;
+  /** @maxLength 128 */
+  androidAgentSignatureChecksum: string;
 }
 
 export interface Device {
@@ -651,10 +681,31 @@ export interface DeviceInput {
   graceDays: number;
 }
 
+export type DeviceProvisioningPayloadAndroidAppExtraPROVISIONINGADMINEXTRASBUNDLE = {
+  server_url: string;
+  device_token: string;
+};
+
+export interface DeviceProvisioningPayload {
+  'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME': string;
+  'android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM': string;
+  'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION': string;
+  'android.app.extra.PROVISIONING_SKIP_ENCRYPTION': boolean;
+  'android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE': DeviceProvisioningPayloadAndroidAppExtraPROVISIONINGADMINEXTRASBUNDLE;
+}
+
 export interface DeviceCreated {
   device: Device;
   enrollmentToken: string;
   enrollmentEndpoint: string;
+  enrollmentExpiresAt: string;
+  provisioningPayload: DeviceProvisioningPayload | null;
+}
+
+export interface DeviceSetupQr {
+  deviceToken: string;
+  expiresAt: string;
+  provisioningPayload: DeviceProvisioningPayload;
 }
 
 export type DeviceActionInputAction = typeof DeviceActionInputAction[keyof typeof DeviceActionInputAction];

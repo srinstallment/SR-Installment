@@ -34,6 +34,8 @@ import type {
   AgentCommandResultInput,
   AgentEnrollmentInput,
   AgentEnrollmentResult,
+  AndroidAgentSettings,
+  AndroidAgentSettingsInput,
   Customer,
   CustomerInput,
   Dashboard,
@@ -43,6 +45,7 @@ import type {
   DeviceCreated,
   DeviceInput,
   DeviceScheduleUpdate,
+  DeviceSetupQr,
   GetReportSummaryParams,
   HealthStatus,
   Installment,
@@ -1307,6 +1310,81 @@ export function useGenerateOfflineUnlockPin<TData = Awaited<ReturnType<typeof ge
 
 
 
+
+export const getGenerateDeviceSetupQrUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${deviceId}/setup-qr`
+}
+
+/**
+ * Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
+ * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ */
+export const generateDeviceSetupQr = async (deviceId: string, options?: Parameters<typeof customFetch>[1]): Promise<DeviceSetupQr> => {
+
+  return customFetch<DeviceSetupQr>(getGenerateDeviceSetupQrUrl(deviceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getGenerateDeviceSetupQrMutationKey = () => ['generateDeviceSetupQr'] as const;
+
+export const getGenerateDeviceSetupQrMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateDeviceSetupQr>>, TError,GenerateDeviceSetupQrMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateDeviceSetupQr>>, TError,GenerateDeviceSetupQrMutationVariables, TContext> => {
+
+const mutationKey = getGenerateDeviceSetupQrMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateDeviceSetupQr>>, GenerateDeviceSetupQrMutationVariables> = (props) => {
+          const {deviceId} = props ?? {};
+
+          return  generateDeviceSetupQr(deviceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateDeviceSetupQrMutationResult = NonNullable<Awaited<ReturnType<typeof generateDeviceSetupQr>>>
+
+    export type GenerateDeviceSetupQrMutationError = ErrorType<void>
+    export type GenerateDeviceSetupQrMutationVariables = {deviceId: string}
+
+    /**
+ * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ */
+export const useGenerateDeviceSetupQr = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateDeviceSetupQr>>, TError,GenerateDeviceSetupQrMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generateDeviceSetupQr>>,
+        TError,
+        GenerateDeviceSetupQrMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateDeviceSetupQrMutationOptions(options), queryClient);
+    }
 
 export const getGetShopPaymentDetailsUrl = () => {
 
@@ -2784,6 +2862,94 @@ export const useUpdateWorkspaceSettings = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateWorkspaceSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAndroidAgentSettingsUrl = () => {
+
+
+
+
+  return `/api/settings/android-agent`
+}
+
+/**
+ * @summary Save only Android agent provisioning settings
+ */
+export const updateAndroidAgentSettings = async (androidAgentSettingsInput: AndroidAgentSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AndroidAgentSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AndroidAgentSettings>(getUpdateAndroidAgentSettingsUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(androidAgentSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAndroidAgentSettingsMutationKey = () => ['updateAndroidAgentSettings'] as const;
+
+export const getUpdateAndroidAgentSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAndroidAgentSettings>>, TError,UpdateAndroidAgentSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAndroidAgentSettings>>, TError,UpdateAndroidAgentSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAndroidAgentSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAndroidAgentSettings>>, UpdateAndroidAgentSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAndroidAgentSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAndroidAgentSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAndroidAgentSettings>>>
+    export type UpdateAndroidAgentSettingsMutationBody = BodyType<AndroidAgentSettingsInput>
+    export type UpdateAndroidAgentSettingsMutationError = ErrorType<void>
+    export type UpdateAndroidAgentSettingsMutationVariables = {data: BodyType<AndroidAgentSettingsInput>}
+
+    /**
+ * @summary Save only Android agent provisioning settings
+ */
+export const useUpdateAndroidAgentSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAndroidAgentSettings>>, TError,UpdateAndroidAgentSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAndroidAgentSettings>>,
+        TError,
+        UpdateAndroidAgentSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAndroidAgentSettingsMutationOptions(options), queryClient);
     }
 
 export const getListActivityUrl = () => {

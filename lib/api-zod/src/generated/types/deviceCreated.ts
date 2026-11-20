@@ -6,9 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Device } from './device';
+import type { DeviceProvisioningPayload } from './deviceProvisioningPayload';
 
 export interface DeviceCreated {
   device: Device;
   enrollmentToken: string;
   enrollmentEndpoint: string;
+  enrollmentExpiresAt: Date;
+  provisioningPayload: DeviceProvisioningPayload | null;
 }

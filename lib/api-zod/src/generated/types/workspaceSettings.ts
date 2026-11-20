@@ -32,4 +32,7 @@ export interface WorkspaceSettings {
   upcomingAlerts: boolean;
   manualReminders: boolean;
   emailOtpEnabled: boolean;
+  androidAgentApkUrl: string;
+  androidAgentComponentName: string;
+  androidAgentSignatureChecksum: string;
 }

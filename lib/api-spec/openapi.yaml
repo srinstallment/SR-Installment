@@ -269,6 +269,28 @@ paths:
           description: Device not found
         "409":
           description: Device has not received its recovery credential
+  /devices/{deviceId}/setup-qr:
+    post:
+      operationId: generateDeviceSetupQr
+      tags: [devices]
+      summary: Rotate a pending device enrollment token and build its Android setup QR payload
+      description: Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Fresh enrollment token and Android Enterprise provisioning payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSetupQr" }
+        "404":
+          description: Device not found
+        "409":
+          description: Device is already enrolled, released, or Android QR settings are incomplete
   /shop-payment-details:
     get:
       operationId: getShopPaymentDetails
@@ -583,6 +605,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceSettings" }
+  /settings/android-agent:
+    patch:
+      operationId: updateAndroidAgentSettings
+      tags: [settings]
+      summary: Save only Android agent provisioning settings
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AndroidAgentSettingsInput" }
+      responses:
+        "200":
+          description: Saved Android agent provisioning settings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AndroidAgentSettings" }
+        "400":
+          description: Invalid Android agent settings
   /activity:
     get:
       operationId: listActivity
@@ -892,9 +933,23 @@ components:
         sentAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    AndroidAgentSettings:
+      type: object
+      required: [androidAgentApkUrl, androidAgentComponentName, androidAgentSignatureChecksum]
+      properties:
+        androidAgentApkUrl: { type: string }
+        androidAgentComponentName: { type: string }
+        androidAgentSignatureChecksum: { type: string }
+    AndroidAgentSettingsInput:
+      type: object
+      required: [androidAgentApkUrl, androidAgentComponentName, androidAgentSignatureChecksum]
+      properties:
+        androidAgentApkUrl: { type: string, maxLength: 2048 }
+        androidAgentComponentName: { type: string, minLength: 3, maxLength: 255 }
+        androidAgentSignatureChecksum: { type: string, maxLength: 128 }
     WorkspaceSettings:
       type: object
-      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled]
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled, androidAgentApkUrl, androidAgentComponentName, androidAgentSignatureChecksum]
       properties:
         businessName: { type: string }
         ownerName: { type: string }
@@ -916,9 +971,12 @@ components:
         upcomingAlerts: { type: boolean }
         manualReminders: { type: boolean }
         emailOtpEnabled: { type: boolean }
+        androidAgentApkUrl: { type: string }
+        androidAgentComponentName: { type: string }
+        androidAgentSignatureChecksum: { type: string }
     WorkspaceSettingsInput:
       type: object
-      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled]
+      required: [businessName, ownerName, phone, email, city, currency, address, dateFormat, timezone, rowsPerPage, weekStart, paymentMethods, receiptTitle, receiptPhone, receiptFooter, showAddress, overdueAlerts, upcomingAlerts, manualReminders, emailOtpEnabled, androidAgentApkUrl, androidAgentComponentName, androidAgentSignatureChecksum]
       properties:
         businessName: { type: string, maxLength: 120 }
         ownerName: { type: string, maxLength: 120 }
@@ -940,6 +998,9 @@ components:
         upcomingAlerts: { type: boolean }
         manualReminders: { type: boolean }
         emailOtpEnabled: { type: boolean }
+        androidAgentApkUrl: { type: string, maxLength: 2048 }
+        androidAgentComponentName: { type: string, minLength: 3, maxLength: 255 }
+        androidAgentSignatureChecksum: { type: string, maxLength: 128 }
     Device:
       type: object
       required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, createdAt]
@@ -980,11 +1041,42 @@ components:
         graceDays: { type: integer, minimum: 0, maximum: 30 }
     DeviceCreated:
       type: object
-      required: [device, enrollmentToken, enrollmentEndpoint]
+      required: [device, enrollmentToken, enrollmentEndpoint, enrollmentExpiresAt, provisioningPayload]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         enrollmentToken: { type: string }
         enrollmentEndpoint: { type: string }
+        enrollmentExpiresAt: { type: string, format: date-time }
+        provisioningPayload:
+          anyOf:
+            - $ref: "#/components/schemas/DeviceProvisioningPayload"
+            - type: "null"
+    DeviceProvisioningPayload:
+      type: object
+      required:
+        - "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME"
+        - "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM"
+        - "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION"
+        - "android.app.extra.PROVISIONING_SKIP_ENCRYPTION"
+        - "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE"
+      properties:
+        "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": { type: string }
+        "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": { type: string }
+        "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": { type: string, format: uri }
+        "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": { type: boolean }
+        "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE":
+          type: object
+          required: [server_url, device_token]
+          properties:
+            server_url: { type: string, format: uri }
+            device_token: { type: string }
+    DeviceSetupQr:
+      type: object
+      required: [deviceToken, expiresAt, provisioningPayload]
+      properties:
+        deviceToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        provisioningPayload: { $ref: "#/components/schemas/DeviceProvisioningPayload" }
     DeviceActionInput:
       type: object
       required: [action]
