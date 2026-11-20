@@ -11,10 +11,11 @@ import {
   Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, QrCode, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
   CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
-  Phone, MessageCircle, CheckCircle2, AlertTriangle,
+  Phone, MessageCircle, CheckCircle2, AlertTriangle, Copy,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
+  getGetOfflineReleasePasswordQueryKey,
   getGetReportSummaryQueryKey,
   getGetAdminSessionQueryKey,
   getGenerateOfflineUnlockPinQueryKey,
@@ -23,7 +24,7 @@ import {
   getListInstallmentsQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
   useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
   useCreateDevice, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
-  useGenerateOfflineUnlockPin, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
+  useGenerateOfflineUnlockPin, useGetOfflineReleasePassword, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
   useListActivity, useListCustomers, useListDevices, useListPayments, useListReminders,
   useListInstallments, useQueueDeviceAction, useRecordPayment, useRetryReminderDelivery,
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
@@ -692,11 +693,23 @@ function DevicesPage() {
   } | null>(null);
   const [offlinePin, setOfflinePin] = useState<{ device: Device; result: OfflineUnlockPin } | null>(null);
   const [pinLoadingDeviceId, setPinLoadingDeviceId] = useState('');
+  const [releasePasswordLoadingDeviceId, setReleasePasswordLoadingDeviceId] = useState('');
+  const [releasePasswordDialog, setReleasePasswordDialog] = useState<{ device: Device; password: string } | null>(null);
+  const [showReleasePassword, setShowReleasePassword] = useState(false);
   const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'grace_unlock' | 'release' | 'siren'; message: string; durationHours?: string } | null>(null);
   const [quickPayment, setQuickPayment] = useState<{ device: Device; installment: Installment; method: PaymentInputMethod; reference: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
   const pinQuery = useGenerateOfflineUnlockPin(pinLoadingDeviceId, { query: { enabled: Boolean(pinLoadingDeviceId), queryKey: getGenerateOfflineUnlockPinQueryKey(pinLoadingDeviceId), staleTime: 0, gcTime: 0, refetchOnMount: 'always' } });
+  const releasePasswordQuery = useGetOfflineReleasePassword(releasePasswordLoadingDeviceId, {
+    query: {
+      enabled: Boolean(releasePasswordLoadingDeviceId),
+      queryKey: getGetOfflineReleasePasswordQueryKey(releasePasswordLoadingDeviceId),
+      staleTime: 0,
+      gcTime: 0,
+      refetchOnMount: 'always',
+    },
+  });
   useEffect(() => {
     if (!pinLoadingDeviceId) return;
     const device = devices.data?.find((item) => item.id === pinLoadingDeviceId);
@@ -708,6 +721,27 @@ function DevicesPage() {
       setPinLoadingDeviceId('');
     }
   }, [pinLoadingDeviceId, pinQuery.data, pinQuery.isError, pinQuery.isFetchedAfterMount, devices.data]);
+  useEffect(() => {
+    if (!releasePasswordLoadingDeviceId) return;
+    const device = devices.data?.find((item) => item.id === releasePasswordLoadingDeviceId);
+    if (releasePasswordQuery.isFetchedAfterMount && releasePasswordQuery.data && device) {
+      setReleasePasswordDialog({
+        device,
+        password: releasePasswordQuery.data.offlineReleasePassword,
+      });
+      setShowReleasePassword(false);
+      setReleasePasswordLoadingDeviceId('');
+    } else if (releasePasswordQuery.isError) {
+      setNotice('Could not retrieve the device-specific offline release password.');
+      setReleasePasswordLoadingDeviceId('');
+    }
+  }, [
+    releasePasswordLoadingDeviceId,
+    releasePasswordQuery.data,
+    releasePasswordQuery.isError,
+    releasePasswordQuery.isFetchedAfterMount,
+    devices.data,
+  ]);
   const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.customerPhone} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
   const deviceCounts = useMemo(() => {
     const records = devices.data || [];
@@ -863,6 +897,23 @@ function DevicesPage() {
     setPinLoadingDeviceId(device.id);
     setNotice('');
   };
+  const revealOfflineReleasePassword = (device: Device) => {
+    setReleasePasswordDialog(null);
+    setShowReleasePassword(false);
+    setReleasePasswordLoadingDeviceId(device.id);
+    setNotice('');
+  };
+  const closeOfflineReleasePassword = () => {
+    if (releasePasswordDialog) {
+      qc.removeQueries({
+        queryKey: getGetOfflineReleasePasswordQueryKey(releasePasswordDialog.device.id),
+        exact: true,
+      });
+    }
+    setReleasePasswordDialog(null);
+    setReleasePasswordLoadingDeviceId('');
+    setShowReleasePassword(false);
+  };
   const setupQrJson = setupQrDialog?.payload
     ? JSON.stringify(setupQrDialog.payload, null, 2)
     : '';
@@ -900,6 +951,7 @@ function DevicesPage() {
           <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'grace_unlock', message: '', durationHours: '24' })} disabled={!d.agentEnrolled || d.status === 'Released' || commandPending || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : 'Temporary unlock; does not record a payment.'} data-testid={`button-grace-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock (Grace)</button>
           <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={!releaseEligible || queue.isPending} title={!installmentsFullyPaid(d.id) ? 'Release is available only after full payoff.' : !d.agentEnrolled ? 'Enroll the device agent first.' : 'Release after full payoff.'} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
+         <button className="text-action" onClick={() => revealOfflineReleasePassword(d)} disabled={Boolean(releasePasswordLoadingDeviceId)} data-testid={`button-offline-release-password-${d.id}`}><KeyRound size={14} /> {releasePasswordLoadingDeviceId === d.id ? 'Loading…' : 'Release password'}</button>
          {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
         <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
@@ -964,6 +1016,30 @@ function DevicesPage() {
       </div>
     </Dialog>}
     {offlinePin && <Dialog title="Offline recovery PIN" description={`${offlinePin.device.customerName} · ${offlinePin.device.model}`} onClose={() => setOfflinePin(null)} testId="dialog-offline-pin"><div className="token-panel"><span>DEVICE-SPECIFIC PIN</span><code className="offline-pin-code" data-testid="text-offline-pin">{offlinePin.result.pin}</code><p>Share this code privately with the customer. It can be used once on the enrolled phone before {dateTimeLabel(offlinePin.result.expiresAt)}. It only provides a temporary 30-minute offline unlock; the server’s payment status is unchanged.</p></div><div className="dialog-actions"><Button variant="outline" onClick={() => { void navigator.clipboard?.writeText(offlinePin.result.pin); setNotice('Offline recovery PIN copied.'); }} data-testid="button-copy-offline-pin">Copy PIN</Button><Button onClick={() => setOfflinePin(null)} data-testid="button-close-offline-pin">Done</Button></div></Dialog>}
+     {releasePasswordDialog && <Dialog
+       title="Offline device release password"
+       description={`${releasePasswordDialog.device.customerName} · ${releasePasswordDialog.device.model}`}
+       onClose={closeOfflineReleasePassword}
+       testId="dialog-offline-release-password"
+     >
+       <div className="token-panel">
+         <span>PERMANENT DEVICE-SPECIFIC CREDENTIAL</span>
+         <code className="offline-pin-code" data-testid="text-offline-release-password">
+           {showReleasePassword ? releasePasswordDialog.password : '•••••••••••'}
+         </code>
+         <p>This password permanently removes the agreed Device Owner controls on this phone, even without a server connection. Share it only after full payoff and keep it separate from the temporary 6-digit Offline PIN.</p>
+       </div>
+       <div className="dialog-actions">
+         <Button variant="outline" onClick={() => setShowReleasePassword((value) => !value)} data-testid="button-toggle-offline-release-password">
+           {showReleasePassword ? <EyeOff size={15} /> : <Eye size={15} />}
+           {showReleasePassword ? 'Hide' : 'Show'}
+         </Button>
+         <Button variant="outline" onClick={() => copySetupValue(releasePasswordDialog.password, 'Offline release password')} data-testid="button-copy-offline-release-password">
+           <Copy size={15} /> Copy
+         </Button>
+         <Button onClick={closeOfflineReleasePassword} data-testid="button-close-offline-release-password">Done</Button>
+       </div>
+     </Dialog>}
     {quickPayment && <Dialog
       title="Pay installment and unlock"
       description={`${quickPayment.device.customerName} · ${quickPayment.device.model}`}

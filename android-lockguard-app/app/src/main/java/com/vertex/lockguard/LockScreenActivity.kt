@@ -191,6 +191,22 @@ class LockScreenActivity : Activity() {
         })
         root.addView(pinCard)
 
+        if (policy.isDeviceOwner() && !prefs.offlineReleasePasswordHash.isNullOrBlank()) {
+            root.addView(actionButton("Permanent release (shop password)", Color.rgb(150, 32, 55)) {
+                OfflineReleaseDialog.show(this, prefs, policy) {
+                    LockNotifications.dismiss(this)
+                    runCatching { stopLockTask() }
+                    SyncScheduler.enqueueOfflineReleaseReport(this)
+                    Toast.makeText(
+                        this,
+                        "Device released locally. Keep the app installed until server confirmation.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    finish()
+                }
+            })
+        }
+
         root.addView(actionButton("I Have Paid / Check Status", Color.rgb(48, 105, 245)) {
             checkStatus()
         })

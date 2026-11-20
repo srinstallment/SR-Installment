@@ -269,6 +269,26 @@ paths:
           description: Device not found
         "409":
           description: Device has not received its recovery credential
+  /devices/{deviceId}/offline-release-password:
+    get:
+      operationId: getOfflineReleasePassword
+      tags: [devices]
+      summary: Reveal the device-specific permanent offline release password
+      description: Returns the password only to the authenticated administrator. The response is uncached and the access is audited.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Device-specific offline release password
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfflineReleasePassword" }
+        "404":
+          description: Device not found
   /devices/{deviceId}/setup-qr:
     post:
       operationId: generateDeviceSetupQr
@@ -684,6 +704,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AgentCheckInResult" }
+  /agent/offline-release:
+    post:
+      operationId: confirmOfflineRelease
+      tags: [agent]
+      summary: Confirm permanent device release using the device-specific offline password
+      description: Verifies the password after the agent has cleared Device Owner controls locally, then marks the device Released without changing the payment ledger.
+      security: [{ deviceToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfflineReleaseInput" }
+      responses:
+        "200":
+          description: Offline release recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OfflineReleaseResult" }
+        "403":
+          description: Offline release password is incorrect
   /agent/commands/{commandId}/result:
     post:
       operationId: reportAgentCommandResult
@@ -1156,12 +1196,14 @@ components:
         consentVersion: { type: string, enum: [lockguard-device-management-v2] }
     AgentEnrollmentResult:
       type: object
-      required: [deviceId, deviceToken, serverEndpoint, offlinePinSeed]
+      required: [deviceId, deviceToken, serverEndpoint, offlinePinSeed, offlineReleasePassword, offlineReleasePasswordHash]
       properties:
         deviceId: { type: string, format: uuid }
         deviceToken: { type: string }
         serverEndpoint: { type: string }
         offlinePinSeed: { type: string }
+        offlineReleasePassword: { type: string, pattern: "^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$" }
+        offlineReleasePasswordHash: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
     AgentCheckInInput:
       type: object
       required: [appVersion]
@@ -1179,16 +1221,33 @@ components:
         createdAt: { type: string, format: date-time }
     AgentCheckInResult:
       type: object
-      required: [device, shopPaymentDetails, pendingCommands, serverTime, graceUnlockUntil]
+      required: [device, shopPaymentDetails, pendingCommands, serverTime, graceUnlockUntil, offlineReleasePassword, offlineReleasePasswordHash]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         shopPaymentDetails: { $ref: "#/components/schemas/ShopPaymentDetails" }
         offlinePinSeed: { type: ["string", "null"] }
+        offlineReleasePassword: { type: string, pattern: "^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$" }
+        offlineReleasePasswordHash: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
         graceUnlockUntil: { type: ["string", "null"], format: date-time }
         pendingCommands:
           type: array
           items: { $ref: "#/components/schemas/AgentCommand" }
         serverTime: { type: string, format: date-time }
+    OfflineReleasePassword:
+      type: object
+      required: [offlineReleasePassword]
+      properties:
+        offlineReleasePassword: { type: string, pattern: "^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$" }
+    OfflineReleaseInput:
+      type: object
+      required: [offlineReleasePassword]
+      properties:
+        offlineReleasePassword: { type: string, minLength: 8, maxLength: 16 }
+    OfflineReleaseResult:
+      type: object
+      required: [released]
+      properties:
+        released: { type: boolean }
     OfflineUnlockPin:
       type: object
       required: [pin, expiresAt, validForSeconds]

@@ -22,6 +22,10 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
             finishPendingRelease(pendingReleaseId)
             return Result.success()
         }
+        if (prefs.pendingOfflineRelease) {
+            SyncScheduler.enqueueOfflineReleaseReport(applicationContext)
+            return Result.success()
+        }
         if (!prefs.consentAccepted || !policy.isDeviceOwner()) return Result.success()
 
         var serverReached = false

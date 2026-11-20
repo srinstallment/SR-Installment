@@ -35,6 +35,28 @@ class AgentApiClient(context: Context) {
         request("/api/agent/commands/$commandId/result", body, token)
     }
 
+    fun reportOfflineRelease(): Boolean {
+        val token = prefs.deviceToken ?: error("This device has not been enrolled.")
+        val password = prefs.offlineReleasePassword
+            ?: error("Offline release credential is not available.")
+        return try {
+            request(
+                "/api/agent/offline-release",
+                JSONObject().put("offlineReleasePassword", password),
+                token,
+            )
+            true
+        } catch (error: Exception) {
+            if (error.message?.contains("Device credential is invalid or released.") == true) {
+                // The server may have finalized a remote release just before this
+                // offline-release acknowledgement arrived.
+                true
+            } else {
+                throw error
+            }
+        }
+    }
+
     private fun request(path: String, body: JSONObject, bearerToken: String?): JSONObject {
         val base = prefs.serverBaseUrl.trim().trimEnd('/')
         require(base.startsWith("https://", ignoreCase = true)) {

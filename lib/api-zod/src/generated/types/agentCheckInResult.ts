@@ -14,6 +14,10 @@ export interface AgentCheckInResult {
   shopPaymentDetails: ShopPaymentDetails;
   /** @nullable */
   offlinePinSeed?: string | null;
+  /** @pattern ^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$ */
+  offlineReleasePassword: string;
+  /** @pattern ^[a-fA-F0-9]{64}$ */
+  offlineReleasePasswordHash: string;
   /** @nullable */
   graceUnlockUntil: Date | null;
   pendingCommands: AgentCommand[];

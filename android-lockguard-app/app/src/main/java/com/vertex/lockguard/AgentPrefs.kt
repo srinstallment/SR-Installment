@@ -128,6 +128,44 @@ class AgentPrefs(context: Context) {
             }
         }
 
+    var offlineReleasePassword: String?
+        get() = readSecret(KEY_OFFLINE_RELEASE_PASSWORD)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                securePrefs.edit()
+                    .remove("${KEY_OFFLINE_RELEASE_PASSWORD}_iv")
+                    .remove("${KEY_OFFLINE_RELEASE_PASSWORD}_data")
+                    .apply()
+            } else {
+                writeSecret(KEY_OFFLINE_RELEASE_PASSWORD, value)
+            }
+        }
+
+    var offlineReleasePasswordHash: String?
+        get() = readSecret(KEY_OFFLINE_RELEASE_PASSWORD_HASH)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                securePrefs.edit()
+                    .remove("${KEY_OFFLINE_RELEASE_PASSWORD_HASH}_iv")
+                    .remove("${KEY_OFFLINE_RELEASE_PASSWORD_HASH}_data")
+                    .apply()
+            } else {
+                writeSecret(KEY_OFFLINE_RELEASE_PASSWORD_HASH, value)
+            }
+        }
+
+    var pendingOfflineRelease: Boolean
+        get() = prefs.getBoolean(KEY_PENDING_OFFLINE_RELEASE, false)
+        set(value) { prefs.edit().putBoolean(KEY_PENDING_OFFLINE_RELEASE, value).apply() }
+
+    var offlineReleaseBlockedUntil: Long
+        get() = prefs.getLong(KEY_RELEASE_BLOCKED_UNTIL, 0L)
+        private set(value) { prefs.edit().putLong(KEY_RELEASE_BLOCKED_UNTIL, value).apply() }
+
+    var offlineReleaseFailureCount: Int
+        get() = prefs.getInt(KEY_RELEASE_FAILURE_COUNT, 0)
+        private set(value) { prefs.edit().putInt(KEY_RELEASE_FAILURE_COUNT, value).apply() }
+
     var lastAcceptedPinSlot: Long
         get() = prefs.getLong(KEY_LAST_PIN_SLOT, -1L)
         private set(value) { prefs.edit().putLong(KEY_LAST_PIN_SLOT, value).apply() }
@@ -181,6 +219,28 @@ class AgentPrefs(context: Context) {
         return true
     }
 
+    fun mayTryOfflineReleasePassword(): Boolean =
+        trustedNowEpochMillis() >= offlineReleaseBlockedUntil
+
+    fun recordOfflineReleasePasswordFailure(): Int {
+        if (!mayTryOfflineReleasePassword()) return 0
+        val failures = offlineReleaseFailureCount + 1
+        return if (failures >= MAX_OFFLINE_RELEASE_FAILURES) {
+            offlineReleaseFailureCount = 0
+            offlineReleaseBlockedUntil =
+                trustedNowEpochMillis() + OFFLINE_RELEASE_LOCKOUT_MS
+            MAX_OFFLINE_RELEASE_FAILURES
+        } else {
+            offlineReleaseFailureCount = failures
+            failures
+        }
+    }
+
+    fun clearOfflineReleasePasswordFailures() {
+        offlineReleaseFailureCount = 0
+        offlineReleaseBlockedUntil = 0L
+    }
+
     fun acceptServerExtras(response: JSONObject) {
         graceUnlockUntil = response.optString("graceUnlockUntil", "")
             .takeUnless { it.isBlank() || it == "null" }
@@ -188,6 +248,12 @@ class AgentPrefs(context: Context) {
         response.optString("offlinePinSeed")
             .takeIf { it.isNotBlank() && it != "null" }
             ?.let { offlinePinSeed = it }
+        response.optString("offlineReleasePassword")
+            .takeIf { it.isNotBlank() && it != "null" }
+            ?.let { offlineReleasePassword = it }
+        response.optString("offlineReleasePasswordHash")
+            .takeIf { it.isNotBlank() && it != "null" }
+            ?.let { offlineReleasePasswordHash = it }
         val payment = response.optJSONObject("shopPaymentDetails") ?: return
         shopName = payment.optString("shopName", shopName)
         shopPhone = payment.optString("supportPhone", shopPhone)
@@ -202,11 +268,14 @@ class AgentPrefs(context: Context) {
     fun clearEnrollment() {
         deviceToken = null
         offlinePinSeed = null
+        offlineReleasePassword = null
+        offlineReleasePasswordHash = null
         deviceImei = ""
         consentAccepted = false
         consentVersion = ""
         graceUnlockUntil = ""
         pendingReleaseCommandId = ""
+        pendingOfflineRelease = false
         prefs.edit()
             .remove(KEY_STATUS)
             .remove(KEY_DUE_DATE)
@@ -215,6 +284,8 @@ class AgentPrefs(context: Context) {
             .remove(KEY_LAST_PIN_SLOT)
             .remove(KEY_PIN_BLOCKED_UNTIL)
             .remove(KEY_PIN_FAILURE_COUNT)
+            .remove(KEY_RELEASE_BLOCKED_UNTIL)
+            .remove(KEY_RELEASE_FAILURE_COUNT)
             .remove(KEY_OFFLINE_UNLOCK_UNTIL)
             .apply()
     }
@@ -276,6 +347,8 @@ class AgentPrefs(context: Context) {
         const val CONSENT_VERSION = "lockguard-device-management-v2"
         private const val MAX_OFFLINE_PIN_FAILURES = 5
         private const val OFFLINE_PIN_LOCKOUT_MS = 5 * 60 * 1000L
+        private const val MAX_OFFLINE_RELEASE_FAILURES = 5
+        private const val OFFLINE_RELEASE_LOCKOUT_MS = 5 * 60 * 1000L
         private const val KEY_SERVER_URL = "server_base_url"
         private const val KEY_SHOP_PHONE = "shop_phone"
         private const val KEY_PAYMENT_INFO = "payment_info"
@@ -305,5 +378,10 @@ class AgentPrefs(context: Context) {
         private const val KEY_DEVICE_TOKEN_IV = "device_token_iv"
         private const val KEY_DEVICE_TOKEN_DATA = "device_token_data"
         private const val KEY_OFFLINE_PIN_SEED = "offline_pin_seed"
+        private const val KEY_OFFLINE_RELEASE_PASSWORD = "offline_release_password"
+        private const val KEY_OFFLINE_RELEASE_PASSWORD_HASH = "offline_release_password_hash"
+        private const val KEY_PENDING_OFFLINE_RELEASE = "pending_offline_release"
+        private const val KEY_RELEASE_BLOCKED_UNTIL = "offline_release_blocked_until"
+        private const val KEY_RELEASE_FAILURE_COUNT = "offline_release_failure_count"
     }
 }

@@ -5,10 +5,12 @@ with informed customer consent. It is separate from the admin website.
 
 ## Included
 
-- Dark navy LockGuard status screen and HTTPS server configuration.
+- Dark midnight-navy InstaShop Device Guard status screen, security diagnostics,
+  and HTTPS server configuration.
 - One-time enrollment using the existing API:
   - `POST /api/agent/enroll`
   - `POST /api/agent/check-in`
+  - `POST /api/agent/offline-release`
   - `POST /api/agent/commands/{commandId}/result`
 - Device token encrypted with Android Keystore before local storage.
 - Per-device offline recovery seed encrypted by the server at rest and in
@@ -16,6 +18,13 @@ with informed customer consent. It is separate from the admin website.
   HMAC-SHA256 PIN from the Devices page; it expires at the end of its
   15-minute time window, can be accepted once per window, and grants a
   temporary 30-minute local unlock without changing payment status.
+- A separate permanent offline release password is generated for each financed
+  device. The database stores its SHA-256 verifier and an AES-GCM encrypted
+  copy; authenticated enrollment/check-in delivers it over HTTPS, and Android
+  stores it encrypted with Android Keystore. The admin can reveal or copy it
+  from Devices. The app verifies it offline with a constant-time hash compare,
+  clears Device Owner restrictions, and queues a server release confirmation
+  until a connection is available. It does not change the payment ledger.
 - Shop name, Easypaisa/JazzCash accounts, bank details, support phone, and
   payment instructions managed in Admin > Settings and refreshed at check-in.
 - WorkManager check-in on reboot/app update and every 30 minutes.
@@ -31,6 +40,9 @@ with informed customer consent. It is separate from the admin website.
   payment ledger, and are cached for offline expiry.
 - A fully-paid release command clears those restrictions and asks Android to
   clear Device Owner status before the app reports release to the server.
+- The permanent offline release password can also release Device Owner controls
+  without a live connection. Only disclose it after payoff and keep the app
+  installed until its queued release confirmation reaches the server.
 
 ## Open and build
 
@@ -65,9 +77,10 @@ that acceptance.
 ## Server configuration and limitations
 
 - The server must keep `SESSION_SECRET` stable and at least 32 characters.
-  It is used with a separate purpose-derived key to encrypt device recovery
-  seeds in the database. Rotating it makes existing encrypted seeds
-  unreadable, so affected devices must be re-enrolled.
+  It is used with separate purpose-derived keys to encrypt device recovery
+  seeds and offline release passwords in the database. Rotating it makes
+  existing encrypted values unreadable, so affected devices must be
+  re-enrolled or have credentials rotated.
 - Offline PINs use the server-provisioned per-device seed and the current
   15-minute time window. The app protects the seed at rest with Android
   Keystore, limits failed attempts, and permits one local unlock for 30

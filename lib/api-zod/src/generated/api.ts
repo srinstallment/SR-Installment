@@ -394,6 +394,22 @@ export const GenerateOfflineUnlockPinResponse = zod.object({
 
 
 /**
+ * Returns the password only to the authenticated administrator. The response is uncached and the access is audited.
+ * @summary Reveal the device-specific permanent offline release password
+ */
+export const GetOfflineReleasePasswordParams = zod.object({
+  "deviceId": zod.coerce.string().uuid()
+})
+
+export const getOfflineReleasePasswordResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
+
+
+export const GetOfflineReleasePasswordResponse = zod.object({
+  "offlineReleasePassword": zod.string().regex(getOfflineReleasePasswordResponseOfflineReleasePasswordRegExp)
+})
+
+
+/**
  * Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
  * @summary Rotate a pending device enrollment token and build its Android setup QR payload
  */
@@ -1189,11 +1205,17 @@ export const EnrollAgentBody = zod.object({
   "consentVersion": zod.enum(['lockguard-device-management-v2'])
 })
 
+export const enrollAgentResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
+export const enrollAgentResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');
+
+
 export const EnrollAgentResponse = zod.object({
   "deviceId": zod.string().uuid(),
   "deviceToken": zod.string(),
   "serverEndpoint": zod.string(),
-  "offlinePinSeed": zod.string()
+  "offlinePinSeed": zod.string(),
+  "offlineReleasePassword": zod.string().regex(enrollAgentResponseOfflineReleasePasswordRegExp),
+  "offlineReleasePasswordHash": zod.string().regex(enrollAgentResponseOfflineReleasePasswordHashRegExp)
 })
 
 
@@ -1209,6 +1231,10 @@ export const AgentCheckInBody = zod.object({
   "reportedDeviceStatus": zod.union([zod.literal('Pending'),zod.literal('Active'),zod.literal('Grace Period'),zod.literal('Locked'),zod.literal('Released'),zod.literal(null)]).nullish(),
   "offlinePinSeedReady": zod.boolean().optional()
 })
+
+export const agentCheckInResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
+export const agentCheckInResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');
+
 
 export const AgentCheckInResponse = zod.object({
   "device": zod.object({
@@ -1242,6 +1268,8 @@ export const AgentCheckInResponse = zod.object({
   "paymentInstructions": zod.string()
 }),
   "offlinePinSeed": zod.string().nullish(),
+  "offlineReleasePassword": zod.string().regex(agentCheckInResponseOfflineReleasePasswordRegExp),
+  "offlineReleasePasswordHash": zod.string().regex(agentCheckInResponseOfflineReleasePasswordHashRegExp),
   "graceUnlockUntil": zod.coerce.date().nullable(),
   "pendingCommands": zod.array(zod.object({
   "id": zod.string().uuid(),
@@ -1250,6 +1278,24 @@ export const AgentCheckInResponse = zod.object({
   "createdAt": zod.coerce.date()
 })),
   "serverTime": zod.coerce.date()
+})
+
+
+/**
+ * Verifies the password after the agent has cleared Device Owner controls locally, then marks the device Released without changing the payment ledger.
+ * @summary Confirm permanent device release using the device-specific offline password
+ */
+export const confirmOfflineReleaseBodyOfflineReleasePasswordMin = 8;
+export const confirmOfflineReleaseBodyOfflineReleasePasswordMax = 16;
+
+
+
+export const ConfirmOfflineReleaseBody = zod.object({
+  "offlineReleasePassword": zod.string().min(confirmOfflineReleaseBodyOfflineReleasePasswordMin).max(confirmOfflineReleaseBodyOfflineReleasePasswordMax)
+})
+
+export const ConfirmOfflineReleaseResponse = zod.object({
+  "released": zod.boolean()
 })
 
 

@@ -7,13 +7,13 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -29,8 +29,16 @@ class MainActivity : Activity() {
     private lateinit var dueValue: TextView
     private lateinit var graceValue: TextView
     private lateinit var syncedValue: TextView
-    private lateinit var diagnosticsValue: TextView
+    private lateinit var policyBanner: TextView
+    private lateinit var bootloaderValue: TextView
+    private lateinit var verifiedBootValue: TextView
+    private lateinit var oemUnlockValue: TextView
+    private lateinit var requiredPoliciesValue: TextView
+    private lateinit var ownerValue: TextView
+    private lateinit var tokenValue: TextView
     private lateinit var endpointValue: TextView
+    private lateinit var configureButton: Button
+    private lateinit var releaseButton: Button
     private lateinit var content: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +81,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.rgb(7, 18, 37))
+            setBackgroundColor(Color.rgb(10, 17, 40))
             setFillViewport(true)
         }
         content = LinearLayout(this).apply {
@@ -87,76 +95,85 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
         }
-        val icon = text("▣", 30f, Color.rgb(104, 99, 255), true)
-        brandRow.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val iconFrame = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(24, 46, 91), 16)
+        }
+        val icon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_device_guard)
+            contentDescription = "Device protection"
+        }
+        iconFrame.addView(icon, LinearLayout.LayoutParams(dp(40), dp(40)))
+        brandRow.addView(iconFrame, LinearLayout.LayoutParams(dp(48), dp(48)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(text("LockGuard Agent", 21f, Color.WHITE, true))
-        titles.addView(text("Device Owner Security & Compliance", 12f, Color.rgb(158, 174, 202)))
+        titles.setPadding(dp(12), 0, 0, 0)
+        titles.addView(text("InstaShop Device Guard", 20f, Color.WHITE, true))
+        titles.addView(text("Authorized Installment Protection", 12f, Color.rgb(165, 181, 210)))
         brandRow.addView(titles)
         content.addView(brandRow)
 
         val consent = card()
-        consent.addView(text("CUSTOMER DEVICE MANAGEMENT", 12f, Color.rgb(255, 190, 88), true))
+        consent.addView(text("CUSTOMER DEVICE MANAGEMENT", 11f, Color.rgb(245, 184, 68), true))
         consent.addView(spacer(8))
         consent.addView(text(
             "This app can apply a payment-status lock only after this device is provisioned as Device Owner and the customer accepts the management notice.",
             14f,
-            Color.rgb(213, 224, 243),
+            Color.rgb(204, 215, 236),
         ))
         consent.addView(spacer(12))
         val consentButton = button(
             if (prefs.consentAccepted) "Management notice accepted" else "Review & accept management notice",
-            Color.rgb(42, 80, 142),
+            Color.rgb(37, 99, 235),
         ) { showConsentNotice() }
         consent.addView(consentButton)
         content.addView(consent)
 
         val statusCard = card()
         val statusHeader = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        statusHeader.addView(text("DEVICE STATUS", 12f, Color.rgb(170, 188, 215), true), weightParams())
+        statusHeader.addView(text("DEVICE STATUS", 11f, Color.rgb(166, 182, 211), true), weightParams())
         statusValue = badge(prefs.cachedStatus)
         statusHeader.addView(statusValue)
         statusCard.addView(statusHeader)
         statusCard.addView(spacer(18))
-        statusCard.addView(text("Next Installment Due", 13f, Color.rgb(189, 202, 224)))
-        dueValue = text("—", 24f, Color.WHITE, true)
+        statusCard.addView(text("Next Installment Due", 13f, Color.rgb(178, 194, 222)))
+        dueValue = text("—", 26f, Color.WHITE, true)
         statusCard.addView(dueValue)
-        graceValue = text("Grace Period Until: —", 14f, Color.rgb(255, 191, 79), true)
+        graceValue = text("Grace Period Until: —", 14f, Color.rgb(245, 184, 68), true)
         statusCard.addView(graceValue)
         statusCard.addView(spacer(9))
-        syncedValue = text("Last Synced: Not yet", 12f, Color.rgb(170, 188, 215))
+        syncedValue = text("Last Synced: Not yet", 12f, Color.rgb(166, 182, 211))
         statusCard.addView(syncedValue)
         content.addView(statusCard)
 
         val diagnostics = card()
-        diagnostics.addView(text("SECURITY DIAGNOSTICS", 12f, Color.rgb(170, 188, 215), true))
-        diagnostics.addView(spacer(10))
-        diagnosticsValue = text("", 13f, Color.rgb(222, 232, 248))
-        diagnostics.addView(diagnosticsValue)
+        diagnostics.addView(text("SECURITY DIAGNOSTICS", 11f, Color.rgb(166, 182, 211), true))
+        diagnostics.addView(spacer(12))
+        policyBanner = text("", 12f, Color.rgb(245, 184, 68), true).apply {
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(Color.rgb(58, 47, 31), 12)
+        }
+        diagnostics.addView(policyBanner)
         diagnostics.addView(spacer(8))
-        endpointValue = text("", 12f, Color.rgb(142, 163, 197))
-        diagnostics.addView(endpointValue)
+        bootloaderValue = addDiagnosticRow(diagnostics, "Bootloader")
+        verifiedBootValue = addDiagnosticRow(diagnostics, "Verified Boot")
+        oemUnlockValue = addDiagnosticRow(diagnostics, "OEM unlocking")
+        requiredPoliciesValue = addDiagnosticRow(diagnostics, "Required policies")
+        ownerValue = addDiagnosticRow(diagnostics, "Device Owner Mode")
+        tokenValue = addDiagnosticRow(diagnostics, "Device Token")
+        endpointValue = addDiagnosticRow(diagnostics, "Server Endpoint")
         content.addView(diagnostics)
 
-        content.addView(button("Check In With Server Now", Color.rgb(47, 105, 245)) {
+        content.addView(button("Check In With Server Now", Color.rgb(37, 99, 235)) {
             doCheckIn()
         })
-        content.addView(button("Configure Server URL", Color.rgb(32, 48, 73)) {
+        configureButton = button("Configure Server URL", Color.rgb(38, 51, 74)) {
             showConfigureServer()
-        })
-        content.addView(button("Device enrollment / transfer", Color.rgb(25, 38, 60)) {
-            showEnrollmentDialog()
-        })
-
-        val warning = card()
-        warning.addView(text("SECURITY REQUIREMENTS", 12f, Color.rgb(255, 190, 88), true))
-        warning.addView(spacer(7))
-        warning.addView(text(
-            "OEM unlocking should be off. Device Owner enrollment must be active. USB debugging should be off after provisioning. Android Device Owner mode is required; a normal APK install cannot control lock settings.",
-            13f,
-            Color.rgb(216, 225, 240),
-        ))
-        content.addView(warning)
+        }
+        content.addView(configureButton)
+        releaseButton = button("Release", Color.rgb(220, 38, 38)) {
+            showReleaseDialog()
+        }.apply { visibility = View.GONE }
+        content.addView(releaseButton)
 
         val footer = text(
             "Management restrictions are applied only after explicit on-device acceptance. Contact the shop if payment status is incorrect.",
@@ -177,22 +194,41 @@ class MainActivity : Activity() {
             "Grace Period Until: Not scheduled"
         }
         syncedValue.text = "Last Synced: ${formatSyncTime(prefs.lastSyncedAt)}"
-        val owner = if (policy.isDeviceOwner()) "Active (Device Owner)" else "Not active"
-        val consent = if (
-            prefs.consentAccepted &&
-            prefs.consentVersion == AgentPrefs.CONSENT_VERSION
-        ) "Accepted (${prefs.consentVersion})" else "Not accepted"
-        val token = if (prefs.deviceToken != null) "Registered" else "Not enrolled"
-        val restrictions = if (policy.areConsentedPoliciesApplied()) {
-            "Factory reset: blocked\nSafe boot: blocked\nUSB debugging: blocked\nApp uninstall: blocked"
-        } else if (policy.isDeviceOwner() && prefs.consentAccepted) {
-            "Management policies: incomplete; reapply before enrollment"
+        val policiesActive = policy.areConsentedPoliciesApplied()
+        policyBanner.text = if (policiesActive) {
+            "Required device policies are active. Verify hardware security in Android Settings."
         } else {
-            "Management restrictions: inactive"
+            "Security setup needs attention. Device Owner mode and customer consent are required."
         }
-        diagnosticsValue.text =
-            "Device Owner Mode: $owner\nCustomer consent: $consent\nDevice Token: $token\n$restrictions\nOEM unlocking: verify it is disabled in Android settings"
-        endpointValue.text = "Server Endpoint: ${prefs.serverBaseUrl}/api/agent/check-in"
+        policyBanner.setTextColor(if (policiesActive) Color.rgb(110, 231, 183) else Color.rgb(245, 184, 68))
+        policyBanner.background = rounded(
+            if (policiesActive) Color.rgb(19, 57, 54) else Color.rgb(58, 47, 31),
+            12,
+        )
+        bootloaderValue.text = "Verify in Android Settings"
+        verifiedBootValue.text = "Not independently verified"
+        oemUnlockValue.text = "Confirm it is disabled"
+        requiredPoliciesValue.text = if (policiesActive) "Active" else "Not active"
+        requiredPoliciesValue.setTextColor(
+            if (policiesActive) Color.rgb(110, 231, 183) else Color.rgb(245, 184, 68),
+        )
+        ownerValue.text = if (policy.isDeviceOwner()) "Active (Device Owner)" else "Not Active"
+        ownerValue.setTextColor(
+            if (policy.isDeviceOwner()) Color.rgb(110, 231, 183) else Color.rgb(245, 184, 68),
+        )
+        val token = prefs.deviceToken
+        tokenValue.text = token?.let {
+            "Active • ${it.take(6)}…${it.takeLast(4)}"
+        } ?: "Not registered"
+        tokenValue.setTextColor(if (token == null) Color.rgb(245, 184, 68) else Color.rgb(190, 205, 231))
+        endpointValue.text = prefs.serverBaseUrl.ifBlank { "Not configured" }
+        val activeEnrolled = policy.isDeviceOwner() &&
+            !prefs.deviceToken.isNullOrBlank() &&
+            prefs.cachedStatus == "Active"
+        configureButton.visibility = if (activeEnrolled) View.GONE else View.VISIBLE
+        releaseButton.visibility = if (
+            activeEnrolled
+        ) View.VISIBLE else View.GONE
     }
 
     private fun showConsentNotice() {
@@ -352,8 +388,7 @@ class MainActivity : Activity() {
                                 return@onSuccess
                             }
                             prefs.deviceToken = token
-                            prefs.offlinePinSeed = response.optString("offlinePinSeed")
-                                .takeIf { it.isNotBlank() && it != "null" }
+                            prefs.acceptServerExtras(response)
                             prefs.deviceImei = imeiValue.replace("\\s".toRegex(), "")
                             returnedEndpoint.substringBeforeLast("/api/agent/check-in")
                                 .takeIf { it.startsWith("https://") }
@@ -372,6 +407,15 @@ class MainActivity : Activity() {
     }
 
     private fun doCheckIn() {
+        if (prefs.pendingOfflineRelease) {
+            SyncScheduler.enqueueOfflineReleaseReport(this)
+            Toast.makeText(
+                this,
+                "This device has been released locally. Keep the app installed until the server confirms it.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         if (prefs.deviceToken == null) {
             showEnrollmentDialog()
             return
@@ -400,14 +444,48 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun showReleaseDialog() {
+        OfflineReleaseDialog.show(this, prefs, policy) {
+            LockNotifications.dismiss(this)
+            SyncScheduler.enqueueOfflineReleaseReport(this)
+            refreshDetails()
+            Toast.makeText(
+                this,
+                "Device released locally. Server confirmation will retry when it reconnects.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     private fun openLockScreen() {
         startActivity(Intent(this, LockScreenActivity::class.java))
+    }
+
+    private fun addDiagnosticRow(container: LinearLayout, label: String): TextView {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        row.addView(
+            text(label, 12f, Color.rgb(151, 169, 199)),
+            LinearLayout.LayoutParams(dp(128), ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        val value = text("—", 12f, Color.rgb(219, 229, 246)).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }
+        row.addView(value, weightParams())
+        container.addView(row)
+        return value
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(18), dp(18), dp(18))
-        background = rounded(Color.rgb(16, 34, 63), 22)
+        background = rounded(Color.rgb(19, 31, 61), 22).apply {
+            setStroke(dp(1), Color.rgb(30, 41, 59))
+        }
         elevation = dp(3).toFloat()
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -457,11 +535,11 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun statusColor(status: String): Int = when {
-        status.contains("lock", true) -> Color.rgb(198, 45, 72)
-        status.contains("grace", true) -> Color.rgb(165, 105, 31)
-        status.contains("release", true) -> Color.rgb(65, 127, 99)
-        status.contains("active", true) -> Color.rgb(39, 93, 174)
-        else -> Color.rgb(26, 145, 133)
+        status.contains("lock", true) -> Color.rgb(220, 38, 38)
+        status.contains("grace", true) -> Color.rgb(217, 119, 6)
+        status.contains("release", true) -> Color.rgb(5, 150, 105)
+        status.contains("active", true) -> Color.rgb(5, 150, 105)
+        else -> Color.rgb(13, 148, 136)
     }
 
     private fun parseDate(value: String): LocalDate? =

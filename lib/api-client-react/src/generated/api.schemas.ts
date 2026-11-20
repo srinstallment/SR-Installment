@@ -879,6 +879,10 @@ export interface AgentEnrollmentResult {
   deviceToken: string;
   serverEndpoint: string;
   offlinePinSeed: string;
+  /** @pattern ^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$ */
+  offlineReleasePassword: string;
+  /** @pattern ^[a-fA-F0-9]{64}$ */
+  offlineReleasePasswordHash: string;
 }
 
 /**
@@ -938,10 +942,31 @@ export interface AgentCheckInResult {
   shopPaymentDetails: ShopPaymentDetails;
   /** @nullable */
   offlinePinSeed?: string | null;
+  /** @pattern ^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$ */
+  offlineReleasePassword: string;
+  /** @pattern ^[a-fA-F0-9]{64}$ */
+  offlineReleasePasswordHash: string;
   /** @nullable */
   graceUnlockUntil: string | null;
   pendingCommands: AgentCommand[];
   serverTime: string;
+}
+
+export interface OfflineReleasePassword {
+  /** @pattern ^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$ */
+  offlineReleasePassword: string;
+}
+
+export interface OfflineReleaseInput {
+  /**
+     * @minLength 8
+     * @maxLength 16
+     */
+  offlineReleasePassword: string;
+}
+
+export interface OfflineReleaseResult {
+  released: boolean;
 }
 
 export interface OfflineUnlockPin {

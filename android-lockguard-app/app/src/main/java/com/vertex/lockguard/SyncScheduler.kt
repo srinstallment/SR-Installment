@@ -2,6 +2,7 @@ package com.vertex.lockguard
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -14,8 +15,12 @@ object SyncScheduler {
     private const val PERIODIC_WORK = "lockguard-periodic-sync"
     private const val OFFLINE_UNLOCK_EXPIRY_WORK = "lockguard-offline-unlock-expiry"
     private const val GRACE_UNLOCK_EXPIRY_WORK = "lockguard-grace-unlock-expiry"
+    private const val OFFLINE_RELEASE_REPORT_WORK = "lockguard-offline-release-report"
 
     fun schedule(context: Context) {
+        if (AgentPrefs(context).pendingOfflineRelease) {
+            enqueueOfflineReleaseReport(context)
+        }
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
             .build()
@@ -32,6 +37,21 @@ object SyncScheduler {
     fun enqueueNow(context: Context) {
         WorkManager.getInstance(context)
             .enqueue(OneTimeWorkRequestBuilder<AgentSyncWorker>().build())
+    }
+
+    fun enqueueOfflineReleaseReport(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<OfflineReleaseReportWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            OFFLINE_RELEASE_REPORT_WORK,
+            ExistingWorkPolicy.KEEP,
+            request,
+        )
     }
 
     fun enqueueOfflineUnlockExpiry(context: Context) {

@@ -43,6 +43,13 @@
       "when": 1795137047647,
       "tag": "0005_supreme_loki",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795159745803,
+      "tag": "0006_brief_patriot",
+      "breakpoints": true
     }
   ]
 }

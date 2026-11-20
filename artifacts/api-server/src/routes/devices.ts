@@ -41,6 +41,10 @@ import {
   createAndroidProvisioningPayload,
   getAndroidAgentQrSettings,
 } from "../lib/androidProvisioning";
+import {
+  createOfflineReleaseCredential,
+  ensureOfflineReleaseCredential,
+} from "../lib/offlineReleasePassword";
 
 const router: IRouter = Router();
 
@@ -82,6 +86,44 @@ router.get("/devices/:deviceId/offline-pin", async (req, res): Promise<void> => 
   req.log.info({ deviceId: device.id }, "Offline recovery PIN generated");
   res.json(pin);
 });
+
+router.get(
+  "/devices/:deviceId/offline-release-password",
+  async (req, res): Promise<void> => {
+    res.set("Cache-Control", "no-store, private");
+    res.set("Pragma", "no-cache");
+    const deviceId = Array.isArray(req.params.deviceId)
+      ? req.params.deviceId[0]
+      : req.params.deviceId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId)) {
+      res.status(400).json({ error: "Invalid device ID." });
+      return;
+    }
+    const [device] = await db
+      .select({
+        id: devicesTable.id,
+        customerId: devicesTable.customerId,
+        model: devicesTable.model,
+      })
+      .from(devicesTable)
+      .where(eq(devicesTable.id, deviceId))
+      .limit(1);
+    if (!device) {
+      res.status(404).json({ error: "Device not found." });
+      return;
+    }
+
+    const credential = await ensureOfflineReleaseCredential(device.id);
+    await db.insert(activityTable).values({
+      eventType: "device.offline_release_password_revealed",
+      message: `The administrator viewed the offline release password for ${device.model}.`,
+      customerId: device.customerId,
+      deviceId: device.id,
+    });
+    req.log.info({ deviceId: device.id }, "Offline device release password revealed");
+    res.json({ offlineReleasePassword: credential.password });
+  },
+);
 
 router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
   const params = GenerateDeviceSetupQrParams.safeParse(req.params);
@@ -324,45 +366,67 @@ router.post("/devices", async (req, res): Promise<void> => {
   const enrollmentExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
   try {
-    const device = await db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(devicesTable)
-        .values({
-          customerId,
-          model: body.data.model.trim(),
-          imei,
-          serialNumber: body.data.serialNumber?.trim() || null,
-          principal: body.data.principal,
-          profitPercent: body.data.profitPercent ?? null,
-          planNotes: body.data.planNotes?.trim() || null,
-          installmentCount: body.data.installmentCount,
-          startDate,
-          nextDueDate: firstDueDate,
-          graceDays: body.data.graceDays,
-          status: "Pending",
-          enrollmentTokenHash: hashToken(token),
-          enrollmentExpiresAt,
-        })
-        .returning();
+    let device: typeof devicesTable.$inferSelect | undefined;
+    for (let attempt = 0; attempt < 5 && !device; attempt += 1) {
+      const offlineReleaseCredential = createOfflineReleaseCredential();
+      try {
+        device = await db.transaction(async (tx) => {
+          const [created] = await tx
+            .insert(devicesTable)
+            .values({
+              customerId,
+              model: body.data.model.trim(),
+              imei,
+              serialNumber: body.data.serialNumber?.trim() || null,
+              principal: body.data.principal,
+              profitPercent: body.data.profitPercent ?? null,
+              planNotes: body.data.planNotes?.trim() || null,
+              installmentCount: body.data.installmentCount,
+              startDate,
+              nextDueDate: firstDueDate,
+              graceDays: body.data.graceDays,
+              status: "Pending",
+              enrollmentTokenHash: hashToken(token),
+              enrollmentExpiresAt,
+              offlineReleasePasswordHash: offlineReleaseCredential.hash,
+              offlineReleasePasswordEncrypted: offlineReleaseCredential.encrypted,
+            })
+            .returning();
 
-      await tx.insert(installmentsTable).values(
-        amounts.map((amount, index) => ({
-          deviceId: created.id,
-          installmentNumber: index + 1,
-          dueDate: addMonths(firstDueDate, index),
-          amount,
-        })),
-      );
+          await tx.insert(installmentsTable).values(
+            amounts.map((amount, index) => ({
+              deviceId: created.id,
+              installmentNumber: index + 1,
+              dueDate: addMonths(firstDueDate, index),
+              amount,
+            })),
+          );
 
-      await tx.insert(activityTable).values({
-        eventType: "device.created",
-        message: `${created.model} financing schedule created for ${customer.name}.`,
-        customerId,
-        deviceId: created.id,
-      });
+          await tx.insert(activityTable).values({
+            eventType: "device.created",
+            message: `${created.model} financing schedule created for ${customer.name}.`,
+            customerId,
+            deviceId: created.id,
+          });
 
-      return created;
-    });
+          return created;
+        });
+      } catch (error) {
+        const databaseError = error as { code?: string; constraint?: string };
+        if (
+          databaseError.code === "23505" &&
+          databaseError.constraint === "devices_offline_release_password_hash_unique" &&
+          attempt < 4
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!device) {
+      res.status(500).json({ error: "A unique offline release password could not be generated." });
+      return;
+    }
 
     const view = await getDeviceView(device.id);
     if (!view) {
@@ -411,7 +475,13 @@ router.post("/devices", async (req, res): Promise<void> => {
       "code" in error &&
       error.code === "23505"
     ) {
-      res.status(409).json({ error: "A device with this IMEI already exists." });
+      const constraint = "constraint" in error ? error.constraint : undefined;
+      res.status(409).json({
+        error:
+          constraint === "devices_offline_release_password_hash_unique"
+            ? "A unique offline release password could not be allocated. Try creating the device again."
+            : "A device with this IMEI already exists.",
+      });
       return;
     }
     throw error;

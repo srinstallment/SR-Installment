@@ -55,6 +55,9 @@ import type {
   ListPaymentsParams,
   ListRemindersParams,
   NotificationStatus,
+  OfflineReleaseInput,
+  OfflineReleasePassword,
+  OfflineReleaseResult,
   OfflineUnlockPin,
   PaymentInput,
   PaymentRecord,
@@ -1299,6 +1302,108 @@ export function useGenerateOfflineUnlockPin<TData = Awaited<ReturnType<typeof ge
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGenerateOfflineUnlockPinQueryOptions(deviceId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetOfflineReleasePasswordUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${deviceId}/offline-release-password`
+}
+
+/**
+ * Returns the password only to the authenticated administrator. The response is uncached and the access is audited.
+ * @summary Reveal the device-specific permanent offline release password
+ */
+export const getOfflineReleasePassword = async (deviceId: string, options?: Parameters<typeof customFetch>[1]): Promise<OfflineReleasePassword> => {
+
+  return customFetch<OfflineReleasePassword>(getGetOfflineReleasePasswordUrl(deviceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOfflineReleasePasswordQueryKey = (deviceId: string,) => {
+    return [
+    `/api/devices/${deviceId}/offline-release-password`
+    ] as const;
+    }
+
+
+export const getGetOfflineReleasePasswordQueryOptions = <TData = Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError = ErrorType<void>>(deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOfflineReleasePasswordQueryKey(deviceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOfflineReleasePassword>>> = ({ signal }) => getOfflineReleasePassword(deviceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: deviceId !== null && deviceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOfflineReleasePasswordQueryResult = NonNullable<Awaited<ReturnType<typeof getOfflineReleasePassword>>>
+export type GetOfflineReleasePasswordQueryError = ErrorType<void>
+
+
+export function useGetOfflineReleasePassword<TData = Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError = ErrorType<void>>(
+ deviceId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOfflineReleasePassword>>,
+          TError,
+          Awaited<ReturnType<typeof getOfflineReleasePassword>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOfflineReleasePassword<TData = Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError = ErrorType<void>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOfflineReleasePassword>>,
+          TError,
+          Awaited<ReturnType<typeof getOfflineReleasePassword>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOfflineReleasePassword<TData = Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError = ErrorType<void>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Reveal the device-specific permanent offline release password
+ */
+
+export function useGetOfflineReleasePassword<TData = Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError = ErrorType<void>>(
+ deviceId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOfflineReleasePassword>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOfflineReleasePasswordQueryOptions(deviceId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -3328,6 +3433,95 @@ export const useAgentCheckIn = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getAgentCheckInMutationOptions(options), queryClient);
+    }
+
+export const getConfirmOfflineReleaseUrl = () => {
+
+
+
+
+  return `/api/agent/offline-release`
+}
+
+/**
+ * Verifies the password after the agent has cleared Device Owner controls locally, then marks the device Released without changing the payment ledger.
+ * @summary Confirm permanent device release using the device-specific offline password
+ */
+export const confirmOfflineRelease = async (offlineReleaseInput: OfflineReleaseInput, options?: Parameters<typeof customFetch>[1]): Promise<OfflineReleaseResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OfflineReleaseResult>(getConfirmOfflineReleaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(offlineReleaseInput)
+  }
+);}
+
+
+
+
+
+export const getConfirmOfflineReleaseMutationKey = () => ['confirmOfflineRelease'] as const;
+
+export const getConfirmOfflineReleaseMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmOfflineRelease>>, TError,ConfirmOfflineReleaseMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmOfflineRelease>>, TError,ConfirmOfflineReleaseMutationVariables, TContext> => {
+
+const mutationKey = getConfirmOfflineReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmOfflineRelease>>, ConfirmOfflineReleaseMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  confirmOfflineRelease(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmOfflineReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof confirmOfflineRelease>>>
+    export type ConfirmOfflineReleaseMutationBody = BodyType<OfflineReleaseInput>
+    export type ConfirmOfflineReleaseMutationError = ErrorType<void>
+    export type ConfirmOfflineReleaseMutationVariables = {data: BodyType<OfflineReleaseInput>}
+
+    /**
+ * @summary Confirm permanent device release using the device-specific offline password
+ */
+export const useConfirmOfflineRelease = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmOfflineRelease>>, TError,ConfirmOfflineReleaseMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmOfflineRelease>>,
+        TError,
+        ConfirmOfflineReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmOfflineReleaseMutationOptions(options), queryClient);
     }
 
 export const getReportAgentCommandResultUrl = (commandId: string,) => {

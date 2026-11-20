@@ -5,6 +5,8 @@ import {
   AgentCheckInResponse,
   EnrollAgentBody,
   EnrollAgentResponse,
+  ConfirmOfflineReleaseBody,
+  ConfirmOfflineReleaseResponse,
   ReportAgentCommandResultBody,
   ReportAgentCommandResultParams,
   ReportAgentCommandResultResponse,
@@ -27,6 +29,10 @@ import {
   createOfflinePinSeed,
   decryptOfflinePinSeed,
 } from "../lib/offlinePin";
+import {
+  ensureOfflineReleaseCredential,
+  verifyOfflineReleasePassword,
+} from "../lib/offlineReleasePassword";
 import { shopPaymentSettingsTable } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -77,6 +83,7 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
     return;
   }
 
+  const offlineReleaseCredential = await ensureOfflineReleaseCredential(device.id);
   const deviceToken = createOpaqueToken();
   const offlineSeed = device.offlinePinSeedEncrypted
     ? {
@@ -110,11 +117,15 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
   });
   await applyDueState(device.id);
   req.log.info({ deviceId: device.id, appVersion: body.data.appVersion }, "Device agent enrolled");
+  res.set("Cache-Control", "no-store, private");
+  res.set("Pragma", "no-cache");
   res.json(
     EnrollAgentResponse.parse({
       deviceId: device.id,
       deviceToken,
       offlinePinSeed: offlineSeed.seed.toString("base64url"),
+      offlineReleasePassword: offlineReleaseCredential.password,
+      offlineReleasePasswordHash: offlineReleaseCredential.hash,
       serverEndpoint: `${
         process.env.PUBLIC_APP_URL?.replace(/\/$/, "") ??
         `${req.protocol}://${req.get("host")}`
@@ -174,6 +185,7 @@ router.post(
       res.status(404).json({ error: "Enrolled device could not be loaded." });
       return;
     }
+    const offlineReleaseCredential = await ensureOfflineReleaseCredential(deviceId);
     let offlinePinSeed: Buffer;
     if (row.offlinePinSeedEncrypted) {
       offlinePinSeed = decryptOfflinePinSeed(row.offlinePinSeedEncrypted);
@@ -258,10 +270,14 @@ router.post(
       parsedGraceUnlockUntil.getTime() > Date.now()
         ? parsedGraceUnlockUntil
         : null;
+    res.set("Cache-Control", "no-store, private");
+    res.set("Pragma", "no-cache");
     res.json(
       AgentCheckInResponse.parse({
         device: toDeviceView(row),
         shopPaymentDetails,
+        offlineReleasePassword: offlineReleaseCredential.password,
+        offlineReleasePasswordHash: offlineReleaseCredential.hash,
         graceUnlockUntil,
         offlinePinSeed: body.data.offlinePinSeedReady
           ? null
@@ -270,6 +286,69 @@ router.post(
         serverTime: new Date(),
       }),
     );
+  },
+);
+
+router.post(
+  "/agent/offline-release",
+  requireDeviceToken,
+  async (req, res): Promise<void> => {
+    res.set("Cache-Control", "no-store, private");
+    res.set("Pragma", "no-cache");
+    const body = ConfirmOfflineReleaseBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    const deviceId = req.agentDeviceId;
+    if (!deviceId) {
+      res.status(401).json({ error: "Device authorization is required." });
+      return;
+    }
+    const [device] = await db
+      .select({
+        id: devicesTable.id,
+        customerId: devicesTable.customerId,
+        model: devicesTable.model,
+        offlineReleasePasswordHash: devicesTable.offlineReleasePasswordHash,
+      })
+      .from(devicesTable)
+      .where(eq(devicesTable.id, deviceId))
+      .limit(1);
+    if (!device) {
+      res.status(404).json({ error: "Device not found." });
+      return;
+    }
+    if (
+      !verifyOfflineReleasePassword(
+        body.data.offlineReleasePassword,
+        device.offlineReleasePasswordHash,
+      )
+    ) {
+      res.status(403).json({ error: "Offline release password is incorrect." });
+      return;
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(devicesTable)
+        .set({
+          status: "Released",
+          agentEnrolled: false,
+          agentTokenHash: null,
+          lockMessage: null,
+        })
+        .where(eq(devicesTable.id, device.id));
+      await tx.insert(activityTable).values({
+        eventType: "device.offline_release_confirmed",
+        message: `The device agent confirmed permanent offline-password release for ${device.model}.`,
+        customerId: device.customerId,
+        deviceId: device.id,
+      });
+    });
+
+    req.log.info({ deviceId: device.id }, "Offline device release confirmed");
+    res.json(ConfirmOfflineReleaseResponse.parse({ released: true }));
   },
 );
 

@@ -93,8 +93,9 @@ class DevicePolicyController(private val context: Context) {
     }
 
     /**
-     * Called only after the server has queued Release following full payoff.
-     * Restrictions are removed before asking Android to clear Device Owner.
+     * Called only after an authorized server release or a verified,
+     * device-specific offline release password. Restrictions are removed before
+     * asking Android to clear Device Owner.
      */
     fun releaseDeviceOwner(): Boolean {
         if (!isDeviceOwner()) return !AgentPrefs(context).consentAccepted

@@ -51,6 +51,8 @@ export const devicesTable = pgTable(
     }),
     agentTokenHash: text("agent_token_hash"),
     offlinePinSeedEncrypted: text("offline_pin_seed_encrypted"),
+    offlineReleasePasswordHash: text("offline_release_password_hash"),
+    offlineReleasePasswordEncrypted: text("offline_release_password_encrypted"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     lockMessage: text("lock_message"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -61,5 +63,10 @@ export const devicesTable = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [uniqueIndex("devices_imei_unique").on(table.imei)],
+  (table) => [
+    uniqueIndex("devices_imei_unique").on(table.imei),
+    uniqueIndex("devices_offline_release_password_hash_unique").on(
+      table.offlineReleasePasswordHash,
+    ),
+  ],
 );
