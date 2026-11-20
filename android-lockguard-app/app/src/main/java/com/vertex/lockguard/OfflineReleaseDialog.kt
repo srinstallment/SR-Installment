@@ -67,7 +67,7 @@ object OfflineReleaseDialog {
             setImageResource(R.drawable.ic_visibility_off)
             contentDescription = "Show password"
             background = rounded(activity, Color.rgb(38, 51, 74), 12)
-            scaleType = ImageButton.ScaleType.CENTER
+            scaleType = android.widget.ImageView.ScaleType.CENTER
             setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
             layoutParams = LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)).apply {
                 leftMargin = dp(activity, 8)
