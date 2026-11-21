@@ -92,6 +92,13 @@ const todayForWorkspace = () => new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 }).format(new Date());
+const apiErrorMessage = (error: unknown, fallback: string) => {
+  if (!error || typeof error !== 'object' || !('data' in error)) return fallback;
+  const data = (error as { data?: unknown }).data;
+  if (!data || typeof data !== 'object' || !('error' in data)) return fallback;
+  const message = (data as { error?: unknown }).error;
+  return typeof message === 'string' && message.trim() ? message : fallback;
+};
 const calendarDateInWorkspace = (value: string) => {
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
@@ -1488,7 +1495,7 @@ function PaymentsPage() {
               ? 'Final payment recorded. The device is marked released.'
               : 'Payment recorded successfully.');
       },
-      onError: () => setNotice('Payment could not be recorded. The saved installment balance may have changed; refresh and try again.'),
+      onError: (error) => setNotice(apiErrorMessage(error, 'Payment could not be recorded. Refresh the schedule and try again.')),
     });
   };
   const saveCorrection = (event: FormEvent) => {
@@ -1534,7 +1541,7 @@ function PaymentsPage() {
       <Field label="Payment method"><select required value={recordForm.method} onChange={(event) => setRecordForm({ ...recordForm, method: event.target.value })} data-testid="select-new-payment-method">{paymentMethods.filter((method) => method !== 'Mobile Wallet').map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Transaction reference"><input maxLength={120} value={recordForm.reference} onChange={(event) => setRecordForm({ ...recordForm, reference: event.target.value })} /></Field>
       <Field label="Payment notes"><textarea rows={3} maxLength={1000} value={recordForm.notes} onChange={(event) => setRecordForm({ ...recordForm, notes: event.target.value })} /></Field>
-      {record.isError && <p className="form-error form-full" role="alert">The payment was not saved. Refresh the schedule and check the available installment balance.</p>}
+      {record.isError && <p className="form-error form-full" role="alert">{apiErrorMessage(record.error, 'The payment could not be recorded. Refresh the schedule and try again.')}</p>}
       <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={() => setRecordOpen(false)}>Cancel</Button><Button type="submit" disabled={record.isPending || !selectedRecordInstallment}>{record.isPending ? 'Recording…' : 'Save payment'}</Button></div>
     </form></Dialog>}
     {selected && <Dialog title="Correct payment" description={`${selected.customerName} · ${selected.model} · installment #${selected.installmentNumber}. Changes are blocked after release begins.`} onClose={() => setSelected(null)} testId="dialog-correct-payment"><form onSubmit={saveCorrection} className="form-stack">
@@ -1722,10 +1729,6 @@ function RemindersPage() {
       { label: 'Upcoming', value: metrics.upcoming, detail: 'Future follow-ups', tone: 'blue', icon: Clock3 },
       { label: 'Completed', value: metrics.completed, detail: 'Closed follow-ups', tone: 'teal', icon: CheckCircle2 },
     ].map(({ label, value, detail, tone, icon: Icon }) => <Panel key={label} className={`reminder-summary-card reminder-summary-${tone}`}><span className="reminder-summary-icon"><Icon size={17} /></span><div><span>{label}</span><strong>{reminders.isLoading ? '—' : value}</strong><small>{detail}</small></div></Panel>)}</div>
-    <Panel className="reminder-delivery-config">
-      <div className="reminder-config-copy"><div className="eyebrow">AUTOMATIC DELIVERY</div><strong>Email and SMS send once when a saved reminder is due.</strong><span>Delivery requires recorded customer consent and a configured provider. Internal notes are never included in customer messages.</span></div>
-      <div className="reminder-config-states"><span className={deliveryStatus.data?.configured ? 'config-state config-ready' : 'config-state'}>Email · {deliveryStatus.data?.configured ? 'Resend ready' : 'Setup required'}</span><span className={deliveryStatus.data?.smsConfigured ? 'config-state config-ready' : 'config-state'}>SMS · {deliveryStatus.data?.smsConfigured ? 'Twilio ready' : 'Setup required'}</span></div>
-    </Panel>
     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer follow-up queue</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, contact or reminder" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Needs contact</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Email', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Email consent', 'SMS consent', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.email, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.emailOptIn ? 'Yes' : 'No', r.smsOptIn ? 'Yes' : 'No', r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
       {reminders.isLoading ? <LoadingPanel /> : reminders.isError ? <QueryMessage error retry={() => void reminders.refetch()} /> : rows.length ? <div className="table-scroll"><table className="reminder-table"><thead><tr><th>Customer / contact</th><th>Follow-up</th><th>Due / priority</th><th>Delivery status</th><th>Actions</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} data-testid={`row-reminder-${r.id}`}><td><strong>{r.customerName}</strong><span className="table-subline">{r.phone || 'No phone saved'}</span><span className="table-subline">{r.email || 'No email saved'}</span><div className="reminder-contact-actions">{r.phone && <><a className="text-action" href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${r.customerName}`}><Phone size={13} />Call</a><a className="text-action" href={`https://wa.me/${r.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${r.customerName}`}><MessageCircle size={13} />WhatsApp</a></>}</div></td><td><strong>{r.subject}</strong><span className="table-subline">{r.reminderType}</span><span className="table-subline reminder-notes">{r.notes || 'No internal notes'}</span></td><td>{dateLabel(r.dueDate)}<span className="table-subline"><span className={statusClass(r.status)}>{r.status === 'Overdue' ? 'Needs contact' : r.status}</span> · {r.priority} priority</span></td><td><div className="reminder-delivery-lines"><span className={r.emailDelivery?.status === 'sent' ? 'badge badge-green' : r.emailDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>Email · {deliveryLabel(r.emailOptIn, r.emailDelivery, Boolean(deliveryStatus.data?.configured))}</span><span className={r.smsDelivery?.status === 'sent' ? 'badge badge-green' : r.smsDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>SMS · {deliveryLabel(r.smsOptIn, r.smsDelivery, Boolean(deliveryStatus.data?.smsConfigured))}</span>{(r.emailDelivery?.lastError || r.smsDelivery?.lastError) && <span className="reminder-delivery-error">{r.emailDelivery?.lastError || r.smsDelivery?.lastError}</span>}</div></td><td><div className="row-actions reminder-actions">{r.emailDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'email')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry email</button>}{r.smsDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'sms')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry SMS</button>}<button className="text-action" onClick={() => toggleDone(r)}>{r.status === 'Completed' ? 'Reopen' : 'Complete'}</button><button className="text-action" onClick={() => startEdit(r)}>Edit</button><button className="text-action text-danger" onClick={() => deleteReminder(r)}>Delete</button></div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void reminders.refetch()} />}</Panel>
     {open && <Dialog title={editing ? 'Edit reminder' : 'Add a reminder'} description="Choose customer contact channels. Enabled channels send once on the due date only after you confirm the customer’s consent." onClose={dismiss}><form className="form-stack form-grid reminder-form" onSubmit={submit}>
@@ -1843,7 +1846,6 @@ function ProfilePage() {
 }
 
 function SettingsPage() {
-  const status = useGetNotificationStatus();
   const qc = useQueryClient();
   const paymentSettings = useGetShopPaymentDetails();
   const workspace = useGetWorkspaceSettings();
@@ -1978,7 +1980,6 @@ function SettingsPage() {
           <div className="form-full"><Button type="submit" disabled={saveAndroidAgent.isPending} data-testid="button-save-android-agent-settings">{saveAndroidAgent.isPending ? 'Saving…' : 'Save Android Agent Settings'}</Button></div>
         </form>}
       </Panel>
-      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon warm"><Mail size={18} /></span><div><div className="eyebrow">CUSTOMER COMMUNICATION</div><h2>Email delivery</h2></div></div><div className="settings-status-line"><span>Provider status</span><strong data-testid="settings-email-status">{status.isLoading ? 'Checking…' : status.isError ? 'Status unavailable' : status.data?.configured ? 'Configured' : 'Not configured'}</strong></div><p className="settings-intro">{status.isError ? 'Delivery configuration could not be confirmed. Sending remains disabled until the status check succeeds.' : status.data?.configured ? `Email provider: ${status.data.provider}${status.data.senderEmail ? ` · ${status.data.senderEmail}` : ''}` : 'Add a Resend API key to the server environment to enable branded email delivery. Reminders remain records only; this screen does not send messages.'}</p></Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><CreditCard size={18} /></span><div><div className="eyebrow">CUSTOMER PAYMENT SUPPORT</div><h2>Shop payment details</h2></div></div><p className="settings-intro">These details are sent to enrolled phones at their next server check-in and shown on the payment-status screen.</p>
         {paymentSettings.isError && <p className="form-error" role="alert">Payment details could not be loaded. Try refreshing before editing.</p>}
         {paymentNotice && <div className="inline-notice" role="status" data-testid="status-payment-settings">{paymentNotice}<button onClick={() => setPaymentNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
@@ -1994,7 +1995,7 @@ function SettingsPage() {
           <div className="form-full"><Button type="submit" disabled={savePayment.isPending || paymentSettings.isError} data-testid="button-save-shop-payment-details">{savePayment.isPending ? 'Saving…' : 'Save payment details'}</Button></div>
         </form>}
       </Panel>
-    </div><aside className="settings-aside"><Panel className="safety-card"><ShieldCheck size={22} /><div className="eyebrow">SAFETY PRINCIPLE</div><h2>Queued is not applied.</h2><p>The shop console only requests actions. The enrolled agent controls execution and is the source of truth for applied device state.</p><div className="safety-state"><span className="state-pulse" /> Server queued <ArrowRight size={13} /> Agent confirms</div></Panel><Panel className="help-card"><div className="eyebrow">PRIVATE BY DESIGN</div><p>This workspace has no public sign-up and contains no demonstration customer or payment records.</p><Button variant="outline" type="button" disabled={exportPending} onClick={() => void exportWorkspace()}><Download size={15} />{exportPending ? 'Preparing export…' : 'Export workspace data'}</Button></Panel></aside></div>
+    </div><aside className="settings-aside"><Panel className="help-card"><div className="eyebrow">DATA MANAGEMENT</div><p>Download a copy of your workspace records.</p><Button variant="outline" type="button" disabled={exportPending} onClick={() => void exportWorkspace()}><Download size={15} />{exportPending ? 'Preparing export…' : 'Export workspace data'}</Button></Panel></aside></div>
   </div>;
 }
 

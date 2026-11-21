@@ -146,7 +146,9 @@ router.post(
       });
       const [paymentDates] = await tx
         .select({
-          latestPaidAt: sql<Date | null>`max(${paymentsTable.paidAt})`,
+          latestPaidAt: sql<Date | null>`max(${paymentsTable.paidAt})`.mapWith(
+            paymentsTable.paidAt,
+          ),
         })
         .from(paymentsTable)
         .where(

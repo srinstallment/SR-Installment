@@ -135,7 +135,9 @@ async function refreshInstallmentTotals(
   const [paymentTotals] = await tx
     .select({
       amount: sql<number>`coalesce(sum(${paymentsTable.amount}), 0)`,
-      latestPaidAt: sql<Date | null>`max(${paymentsTable.paidAt})`,
+      latestPaidAt: sql<Date | null>`max(${paymentsTable.paidAt})`.mapWith(
+        paymentsTable.paidAt,
+      ),
     })
     .from(paymentsTable)
     .where(
