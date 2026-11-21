@@ -20,6 +20,8 @@ tags:
     description: Financed phones and device command requests
   - name: installments
     description: Repayment schedule and payments
+  - name: other-item-plans
+    description: General merchandise installment plans that do not have a locked phone
   - name: payments
     description: Payment ledger
   - name: reminders
@@ -382,6 +384,40 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/Installment" }
+  /other-item-plans:
+    get:
+      operationId: listOtherItemPlans
+      tags: [other-item-plans]
+      summary: List non-phone installment plans
+      security: [{ adminSession: [] }]
+      responses:
+        "200":
+          description: General merchandise installment plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/OtherItemPlan" }
+    post:
+      operationId: createOtherItemPlan
+      tags: [other-item-plans]
+      summary: Create a non-phone installment plan
+      security: [{ adminSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OtherItemPlanInput" }
+      responses:
+        "201":
+          description: Plan and installment schedule created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OtherItemPlan" }
+        "400":
+          description: Invalid plan schedule
+        "404":
+          description: Customer not found
   /installments/{installmentId}/payments:
     post:
       operationId: recordPayment
@@ -840,11 +876,13 @@ components:
         notes: { type: ["string", "null"], maxLength: 2000 }
     PaymentRecord:
       type: object
-      required: [id, installmentId, deviceId, installmentNumber, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
+      required: [id, installmentId, deviceId, otherItemPlanId, category, installmentNumber, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
       properties:
         id: { type: string, format: uuid }
         installmentId: { type: string, format: uuid }
-        deviceId: { type: string, format: uuid }
+        deviceId: { type: ["string", "null"], format: uuid }
+        otherItemPlanId: { type: ["string", "null"], format: uuid }
+        category: { type: string, enum: [Mobile Phone, Other Item] }
         installmentNumber: { type: integer, minimum: 1 }
         customerName: { type: string }
         customerPhone: { type: string }
@@ -1145,18 +1183,55 @@ components:
         planNotes: { type: ["string", "null"], maxLength: 2000 }
     Installment:
       type: object
-      required: [id, deviceId, installmentNumber, customerName, model, dueDate, amount, paidAmount, status, paidAt]
+      required: [id, deviceId, otherItemPlanId, category, customerId, installmentNumber, customerName, customerPhone, model, dueDate, amount, paidAmount, status, paidAt]
       properties:
         id: { type: string, format: uuid }
-        deviceId: { type: string, format: uuid }
+        deviceId: { type: ["string", "null"], format: uuid }
+        otherItemPlanId: { type: ["string", "null"], format: uuid }
+        category: { type: string, enum: [Mobile Phone, Other Item] }
+        customerId: { type: string, format: uuid }
         installmentNumber: { type: integer }
         customerName: { type: string }
+        customerPhone: { type: string }
         model: { type: string }
         dueDate: { type: string, format: date }
         amount: { type: number }
         paidAmount: { type: number }
         status: { type: string, enum: [Due, Paid, Overdue] }
         paidAt: { type: ["string", "null"], format: date-time }
+    OtherItemPlan:
+      type: object
+      required: [id, customerId, customerName, customerPhone, itemDescription, serialNumber, principal, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        itemDescription: { type: string }
+        serialNumber: { type: ["string", "null"] }
+        principal: { type: number }
+        profitPercent: { type: ["number", "null"] }
+        planNotes: { type: ["string", "null"] }
+        installmentCount: { type: integer }
+        startDate: { type: string, format: date }
+        nextDueDate: { type: ["string", "null"], format: date }
+        graceDays: { type: integer }
+        createdAt: { type: string, format: date-time }
+    OtherItemPlanInput:
+      type: object
+      required: [customerId, itemDescription, principal, installmentCount, startDate, firstDueDate, graceDays]
+      properties:
+        customerId: { type: string, format: uuid }
+        itemDescription: { type: string, minLength: 2, maxLength: 160 }
+        serialNumber: { type: ["string", "null"], maxLength: 120 }
+        principal: { type: number, exclusiveMinimum: 0 }
+        monthlyAmount: { type: number, exclusiveMinimum: 0 }
+        profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
+        planNotes: { type: ["string", "null"], maxLength: 2000 }
+        installmentCount: { type: integer, minimum: 1, maximum: 60 }
+        startDate: { type: string, format: date }
+        firstDueDate: { type: string, format: date }
+        graceDays: { type: integer, minimum: 0, maximum: 30 }
     PaymentInput:
       type: object
       required: [amount, method]

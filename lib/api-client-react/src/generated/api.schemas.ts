@@ -134,10 +134,22 @@ export interface CustomerInput {
   notes?: string | null;
 }
 
+export type PaymentRecordCategory = typeof PaymentRecordCategory[keyof typeof PaymentRecordCategory];
+
+
+export const PaymentRecordCategory = {
+  Mobile_Phone: 'Mobile Phone',
+  Other_Item: 'Other Item',
+} as const;
+
 export interface PaymentRecord {
   id: string;
   installmentId: string;
-  deviceId: string;
+  /** @nullable */
+  deviceId: string | null;
+  /** @nullable */
+  otherItemPlanId: string | null;
+  category: PaymentRecordCategory;
   /** @minimum 1 */
   installmentNumber: number;
   customerName: string;
@@ -777,6 +789,14 @@ export interface DeviceScheduleUpdate {
   planNotes?: string | null;
 }
 
+export type InstallmentCategory = typeof InstallmentCategory[keyof typeof InstallmentCategory];
+
+
+export const InstallmentCategory = {
+  Mobile_Phone: 'Mobile Phone',
+  Other_Item: 'Other Item',
+} as const;
+
 export type InstallmentStatus = typeof InstallmentStatus[keyof typeof InstallmentStatus];
 
 
@@ -788,9 +808,15 @@ export const InstallmentStatus = {
 
 export interface Installment {
   id: string;
-  deviceId: string;
+  /** @nullable */
+  deviceId: string | null;
+  /** @nullable */
+  otherItemPlanId: string | null;
+  category: InstallmentCategory;
+  customerId: string;
   installmentNumber: number;
   customerName: string;
+  customerPhone: string;
   model: string;
   dueDate: string;
   amount: number;
@@ -798,6 +824,68 @@ export interface Installment {
   status: InstallmentStatus;
   /** @nullable */
   paidAt: string | null;
+}
+
+export interface OtherItemPlan {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  itemDescription: string;
+  /** @nullable */
+  serialNumber: string | null;
+  principal: number;
+  /** @nullable */
+  profitPercent: number | null;
+  /** @nullable */
+  planNotes: string | null;
+  installmentCount: number;
+  startDate: string;
+  /** @nullable */
+  nextDueDate: string | null;
+  graceDays: number;
+  createdAt: string;
+}
+
+export interface OtherItemPlanInput {
+  customerId: string;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  itemDescription: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  serialNumber?: string | null;
+  /** @exclusiveMinimum 0 */
+  principal: number;
+  /** @exclusiveMinimum 0 */
+  monthlyAmount?: number;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     * @nullable
+     */
+  profitPercent?: number | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  planNotes?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  installmentCount: number;
+  startDate: string;
+  firstDueDate: string;
+  /**
+     * @minimum 0
+     * @maximum 30
+     */
+  graceDays: number;
 }
 
 export type PaymentInputMethod = typeof PaymentInputMethod[keyof typeof PaymentInputMethod];

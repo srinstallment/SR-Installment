@@ -21,16 +21,16 @@ import {
   getGenerateOfflineUnlockPinQueryKey,
   getGetShopPaymentDetailsQueryKey, getGetWorkspaceSettingsQueryKey,
   getListActivityQueryKey, getListCustomersQueryKey, getListDevicesQueryKey,
-  getListInstallmentsQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
+  getListInstallmentsQueryKey, getListOtherItemPlansQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
   useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
-  useCreateDevice, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
+  useCreateDevice, useCreateOtherItemPlan, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
   useGenerateOfflineUnlockPin, useGetOfflineReleasePassword, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
-  useListActivity, useListCustomers, useListDevices, useListPayments, useListReminders,
+  useListActivity, useListCustomers, useListDevices, useListOtherItemPlans, useListPayments, useListReminders,
   useListInstallments, useQueueDeviceAction, useRecordPayment, useRetryReminderDelivery,
   useUpdateCustomer, useUpdateDeviceSchedule, useUpdatePayment, useUpdateReminder,
   useUpdateAndroidAgentSettings, useUpdateShopPaymentDetails, useUpdateWorkspaceSettings, useVoidPayment,
 } from '@workspace/api-client-react';
-import type { Customer, Device, DeviceProvisioningPayload, Installment, OfflineUnlockPin, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
+import type { Customer, Device, DeviceProvisioningPayload, Installment, OfflineUnlockPin, OtherItemPlan, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -184,7 +184,7 @@ function PageControls({ page, pageCount, onChange, numbered = false }: { page: n
     <span>Page {page} of {pageCount}</span>
     <div className="page-control-actions">
       <Button variant="outline" type="button" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button>
-      {numbered && <nav className="page-number-list" aria-label="Customer pages">
+      {numbered && <nav className="page-number-list" aria-label="Numbered pages">
         {pageWindow.map((item) => typeof item === 'number'
           ? <button key={item} type="button" className={`page-number ${page === item ? 'is-current' : ''}`} aria-current={page === item ? 'page' : undefined} aria-label={`Go to page ${item}`} onClick={() => onChange(item)}>{item}</button>
           : <span key={item} className="page-number-gap" aria-hidden="true">…</span>)}
@@ -469,11 +469,14 @@ function DashboardPage() {
 
 function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthlyAmount = false }: { customers: Customer[]; selectedCustomerId?: string; onClose: () => void; showMonthlyAmount?: boolean }) {
   const create = useCreateDevice();
+  const createOther = useCreateOtherItemPlan();
   const qc = useQueryClient();
   const today = todayForWorkspace();
   const [form, setForm] = useState({
+    category: 'Mobile Phone' as 'Mobile Phone' | 'Other Item',
     customerId: selectedCustomerId || '',
     model: '',
+    itemDescription: '',
     imei: '',
     serialNumber: '',
     principal: '',
@@ -488,9 +491,46 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
   const suggestedMonthlyAmount = Number(form.principal) > 0 && Number(form.installmentCount) > 0
     ? (Number(form.principal) / Number(form.installmentCount)).toFixed(2)
     : '';
-  const [created, setCreated] = useState<{ token: string; endpoint: string; model: string } | null>(null);
+  const [created, setCreated] = useState<
+    | { category: 'Mobile Phone'; token: string; endpoint: string; model: string }
+    | { category: 'Other Item'; itemDescription: string }
+    | null
+  >(null);
   const save = (event: FormEvent) => {
     event.preventDefault();
+    if (form.category === 'Other Item') {
+      createOther.mutate({
+        data: {
+          customerId: form.customerId,
+          itemDescription: form.itemDescription.trim(),
+          serialNumber: form.serialNumber.trim() || null,
+          principal: Number(form.principal),
+          ...(showMonthlyAmount
+            ? { monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount) }
+            : {}),
+          installmentCount: Number(form.installmentCount),
+          startDate: form.startDate,
+          firstDueDate: form.firstDueDate,
+          graceDays: Number(form.graceDays),
+          profitPercent: form.profitPercent.trim() ? Number(form.profitPercent) : null,
+          planNotes: form.planNotes.trim() || null,
+        },
+      }, {
+        onSuccess: async (result) => {
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
+            qc.invalidateQueries({ queryKey: getListOtherItemPlansQueryKey() }),
+            qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
+            qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
+            qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
+            qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+            qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
+          ]);
+          setCreated({ category: 'Other Item', itemDescription: result.itemDescription });
+        },
+      });
+      return;
+    }
     create.mutate({
       data: {
         customerId: form.customerId,
@@ -519,20 +559,30 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
           qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
           qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
         ]);
-        setCreated({ token: result.enrollmentToken, endpoint: result.enrollmentEndpoint, model: result.device.model });
+        setCreated({ category: 'Mobile Phone', token: result.enrollmentToken, endpoint: result.enrollmentEndpoint, model: result.device.model });
       },
     });
   };
-  if (created) return <Dialog title="Finance plan created" description="The repayment schedule is saved. Keep the one-time device enrollment token private." onClose={onClose} testId="dialog-plan-created">
+  if (created?.category === 'Mobile Phone') return <Dialog title="Phone installment plan created" description="The phone and repayment schedule are saved in Devices and the Installments ledger." onClose={onClose} testId="dialog-plan-created">
     <div className="token-panel"><span>ENROLLMENT TOKEN</span><code>{created.token}</code><span>ENROLLMENT ENDPOINT</span><code>{created.endpoint}</code><p>{created.model} remains pending until an enrolled agent completes setup.</p></div>
     <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => { void navigator.clipboard?.writeText(created.token); }}>Copy token</Button><Button type="button" onClick={onClose}>Done</Button></div>
   </Dialog>;
-  return <Dialog title="Create installment plan" description="Save the customer's financed device, repayment dates, and optional markup for portfolio estimates." onClose={onClose} testId="dialog-create-finance-plan">
+  if (created?.category === 'Other Item') return <Dialog title="Other-item installment plan created" description="This plan is saved to the Installments ledger and does not create a device record." onClose={onClose} testId="dialog-other-item-plan-created">
+    <div className="token-panel"><span>ITEM</span><code>{created.itemDescription}</code><p>The repayment schedule is ready in the Installments section. No phone lock or setup QR was created.</p></div>
+    <div className="dialog-actions"><Button type="button" onClick={onClose}>Done</Button></div>
+  </Dialog>;
+  return <Dialog title="Create installment plan" description="Choose a phone plan with device enrollment or a general item plan without device tracking." onClose={onClose} testId="dialog-create-finance-plan">
     <form onSubmit={save} className="form-stack form-grid">
+      <Field label="Product category"><select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value as 'Mobile Phone' | 'Other Item' })} data-testid="select-plan-category"><option>Mobile Phone</option><option>Other Item</option></select></Field>
       <Field label="Customer"><select required value={form.customerId} onChange={(event) => setForm({ ...form, customerId: event.target.value })} disabled={Boolean(selectedCustomerId)} data-testid="select-plan-customer"><option value="">Choose a customer</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
-      <Field label="Product / device model"><input required minLength={2} maxLength={100} value={form.model} onChange={(event) => setForm({ ...form, model: event.target.value })} data-testid="input-plan-model" /></Field>
-      <Field label="IMEI"><input required minLength={8} maxLength={32} inputMode="numeric" value={form.imei} onChange={(event) => setForm({ ...form, imei: event.target.value })} data-testid="input-plan-imei" /></Field>
-      <Field label="Serial number"><input maxLength={80} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></Field>
+      {form.category === 'Mobile Phone' ? <>
+        <Field label="Mobile brand / model"><input required minLength={2} maxLength={100} value={form.model} onChange={(event) => setForm({ ...form, model: event.target.value })} data-testid="input-plan-model" /></Field>
+        <Field label="IMEI"><input required minLength={8} maxLength={32} inputMode="numeric" value={form.imei} onChange={(event) => setForm({ ...form, imei: event.target.value })} data-testid="input-plan-imei" /></Field>
+        <Field label="Serial number"><input maxLength={80} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} /></Field>
+      </> : <>
+        <Field label="Item description"><input required minLength={2} maxLength={160} placeholder="Appliance, bike, electronics, etc." value={form.itemDescription} onChange={(event) => setForm({ ...form, itemDescription: event.target.value })} data-testid="input-plan-item-description" /></Field>
+        <Field label="Item serial / reference (optional)"><input maxLength={120} value={form.serialNumber} onChange={(event) => setForm({ ...form, serialNumber: event.target.value })} data-testid="input-plan-item-serial" /></Field>
+      </>}
       <Field label="Total plan amount"><input required type="number" min="0.01" step="0.01" value={form.principal} onChange={(event) => setForm({ ...form, principal: event.target.value })} data-testid="input-plan-total" /></Field>
       <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
       {showMonthlyAmount && <Field label="Monthly installment amount" hint="The final installment is adjusted to match the total plan amount."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>}
@@ -541,8 +591,8 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
       <Field label="Grace period (days)"><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
       <Field label="Profit markup on purchase cost (%)" hint="Leave blank if unknown. Reports will assume 0% until you enter it."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
       <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={form.planNotes} onChange={(event) => setForm({ ...form, planNotes: event.target.value })} /></Field>
-      {create.isError && <p className="form-error form-full" role="alert">The plan could not be saved. Check the customer, IMEI, and schedule, then try again.</p>}
-      <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={onClose}>Cancel</Button><Button type="submit" disabled={create.isPending || !customers.length} data-testid="button-submit-finance-plan">{create.isPending ? 'Saving plan…' : 'Create plan'}</Button></div>
+      {(create.isError || createOther.isError) && <p className="form-error form-full" role="alert">The plan could not be saved. Check the customer, required product details, and schedule, then try again.</p>}
+      <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={onClose}>Cancel</Button><Button type="submit" disabled={create.isPending || createOther.isPending || !customers.length} data-testid="button-submit-finance-plan">{create.isPending || createOther.isPending ? 'Saving plan…' : 'Create plan'}</Button></div>
     </form>
   </Dialog>;
 }
@@ -577,6 +627,7 @@ function CustomersPage() {
     setPage((currentPage) => Math.min(currentPage, pageCount));
   }, [pageCount]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const mobileInstallments = (installments.data || []).filter((item) => item.deviceId);
   const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
   const scheduleFor = (deviceId: string) => (installments.data || []).filter((item) => item.deviceId === deviceId);
   const financialsFor = (customer: Customer) => {
@@ -683,8 +734,8 @@ function CustomersPage() {
     downloadJson(`instashop-customer-${customer.id}.json`, {
       customer,
       financePlans: accounts,
-      installments: (installments.data || []).filter((item) => deviceIds.includes(item.deviceId)),
-      payments: (payments.data || []).filter((payment) => deviceIds.includes(payment.deviceId)),
+      installments: (installments.data || []).filter((item) => item.deviceId && deviceIds.includes(item.deviceId)),
+      payments: (payments.data || []).filter((payment) => payment.deviceId && deviceIds.includes(payment.deviceId)),
     });
   };
   return <div className="enter">
@@ -693,8 +744,8 @@ function CustomersPage() {
     <div className="finance-summary-grid customer-summary-grid">
       <Panel className="finance-summary-card"><span>All customer profiles</span><strong>{customers.data?.length ?? '—'}</strong><small>Ordered with first-added customers at the top</small></Panel>
       <Panel className="finance-summary-card"><span>Finance accounts</span><strong>{devices.data?.length ?? '—'}</strong><small>Linked to saved customer profiles</small></Panel>
-      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money((installments.data || []).reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining scheduled customer payments</small></Panel>
-      <Panel className="finance-summary-card"><span>Overdue accounts</span><strong>{new Set((installments.data || []).filter((item) => item.status === 'Overdue').map((item) => item.deviceId)).size}</strong><small>Plans with unpaid past-due installments</small></Panel>
+      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(mobileInstallments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining phone finance balances</small></Panel>
+      <Panel className="finance-summary-card"><span>Overdue accounts</span><strong>{new Set(mobileInstallments.filter((item) => item.status === 'Overdue').map((item) => item.deviceId)).size}</strong><small>Phone plans with unpaid past-due installments</small></Panel>
     </div>
     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.accounts.length, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
       {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <>
@@ -729,7 +780,7 @@ function CustomersPage() {
     {profile && (() => {
       const summary = financialsFor(profile);
       const accountIds = summary.accounts.map((device) => device.id);
-      const customerPayments = (payments.data || []).filter((payment) => accountIds.includes(payment.deviceId));
+      const customerPayments = (payments.data || []).filter((payment) => payment.deviceId && accountIds.includes(payment.deviceId));
       return <Dialog title="Customer profile" description={`${profile.name} · ${profile.id}`} onClose={() => setProfile(null)} testId="dialog-customer-profile">
         <div className="customer-profile-grid">
           {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
@@ -780,6 +831,8 @@ function DevicesPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [open, setOpen] = useState(false);
   const [scheduleDevice, setScheduleDevice] = useState<Device | null>(null);
   const [scheduleValues, setScheduleValues] = useState({ nextDueDate: '', graceDays: '3' });
@@ -844,6 +897,11 @@ function DevicesPage() {
     devices.data,
   ]);
   const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.customerPhone} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
   const deviceCounts = useMemo(() => {
     const records = devices.data || [];
     return {
@@ -1039,14 +1097,14 @@ function DevicesPage() {
        { key: 'locked-queued', label: 'Locked / lock queued', value: deviceCounts.lockedQueued, icon: LockKeyhole },
        { key: 'released', label: 'Released', value: deviceCounts.released, icon: ArrowRight },
     ].map(({ key, label, value, icon: Icon }) => <Panel className="device-summary-card" key={key} testId={`device-summary-${key}`}><span className="device-summary-icon"><Icon size={16} /></span><span className="device-summary-label">{label}</span><strong>{devices.isLoading || devices.isError ? '—' : value}</strong></Panel>)}</div>
-     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, phone, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
-       {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{rows.map((d) => {
+     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer, phone, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
+       {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{pageRows.map((d) => {
          const graceUntil = addCalendarDays(d.nextDueDate.slice(0, 10), d.graceDays);
          const graceLeft = d.status === 'Grace Period' ? Math.max(0, calendarDaysBetween(todayForWorkspace(), graceUntil)) : null;
           const overdueInstallment = nextOverdueInstallment(d.id);
           const commandPending = ['Lock Queued', 'Unlock Queued', 'Release Queued'].includes(d.status);
           const releaseEligible = d.agentEnrolled && installmentsFullyPaid(d.id) && !commandPending && d.status !== 'Released';
-         return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span></td><td><div className="row-actions">
+         return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span></td><td><div className="row-actions device-row-actions">
           <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={!d.agentEnrolled || !['Active', 'Grace Period'].includes(d.status) || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : 'The command applies after the agent checks in.'} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button>
           <button className="text-action" onClick={() => overdueInstallment && setQuickPayment({ device: d, installment: overdueInstallment, method: 'Cash', reference: '' })} disabled={!overdueInstallment || installments.isLoading || installments.isError || recordQuickPayment.isPending || d.status === 'Released'} title={!overdueInstallment ? 'There is no overdue installment balance.' : 'Record the full remaining overdue installment.'} data-testid={`button-pay-unlock-${d.id}`}><CircleDollarSign size={14} /> Pay Installment &amp; Unlock</button>
           <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'grace_unlock', message: '', durationHours: '24' })} disabled={!d.agentEnrolled || d.status === 'Released' || commandPending || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : 'Temporary unlock; does not record a payment.'} data-testid={`button-grace-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock (Grace)</button>
@@ -1058,7 +1116,7 @@ function DevicesPage() {
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
-       })}</tbody></table></div> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
+       })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
     {open && <Dialog title="Finance a device" description="Add the device and establish its repayment schedule." onClose={() => setOpen(false)} testId="dialog-create-device"><form onSubmit={submit} className="form-stack form-grid">
       <Field label="Customer"><select required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} data-testid="select-device-customer"><option value="">Choose customer</option>{customers.data?.map((c: Customer) => <option value={c.id} key={c.id}>{c.name} · {c.phone}</option>)}</select></Field>
       <Field label="Phone model"><input required minLength={2} maxLength={100} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Android device model" data-testid="input-device-model" /></Field>
@@ -1191,6 +1249,7 @@ function DevicesPage() {
 
 function InstallmentsPage() {
   const devices = useListDevices();
+  const otherPlans = useListOtherItemPlans();
   const installments = useListInstallments(undefined);
   const payments = useListPayments();
   const customers = useListCustomers();
@@ -1223,6 +1282,15 @@ function InstallmentsPage() {
                 : 'Active';
     return { device, schedule, paid, outstanding, next, status };
   }), [devices.data, installments.data]);
+  const otherInstallmentRows = useMemo(() => {
+    const plans = new Map((otherPlans.data || []).map((plan) => [plan.id, plan]));
+    return (installments.data || [])
+      .filter((item) => item.category === 'Other Item' && item.otherItemPlanId)
+      .flatMap((installment) => {
+        const plan = plans.get(installment.otherItemPlanId!);
+        return plan ? [{ installment, plan }] : [];
+      });
+  }, [installments.data, otherPlans.data]);
   const rows = useMemo(() => {
     const matching = planRows.filter(({ device, status }) =>
       `${device.customerName} ${device.customerPhone} ${device.model} ${device.imei}`.toLowerCase().includes(search.toLowerCase()) &&
@@ -1255,7 +1323,7 @@ function InstallmentsPage() {
       onSuccess: async (result) => {
         await invalidateFinance();
         setSelectedInstallment(null); setForm({ amount: '', method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
-        setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued for device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request is queued for device-agent confirmation.' : result.fullyPaid ? 'Final payment recorded. This device is marked released because no agent is enrolled.' : 'Payment recorded.');
+        setNotice(result.releaseQueued ? 'Final payment recorded. A release request is queued for device-agent confirmation.' : result.unlockQueued ? 'Payment recorded. An unlock request is queued for device-agent confirmation.' : result.fullyPaid ? (selectedInstallment.category === 'Mobile Phone' ? 'Final payment recorded. This device is marked released because no agent is enrolled.' : 'Final installment recorded. The other-item plan is fully paid.') : 'Payment recorded.');
       },
       onError: () => setNotice('Payment could not be recorded. No payment was added.'),
     });
@@ -1319,9 +1387,11 @@ function InstallmentsPage() {
     setForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
   };
   const totalPlans = planRows.length;
-  const totalFinanced = planRows.reduce((sum, plan) => sum + plan.device.principal, 0);
-  const totalCollected = planRows.reduce((sum, plan) => sum + plan.paid, 0);
-  const totalOutstanding = planRows.reduce((sum, plan) => sum + plan.outstanding, 0);
+  const otherPlanPaid = otherInstallmentRows.reduce((sum, row) => sum + row.installment.paidAmount, 0);
+  const otherPlanOutstanding = otherInstallmentRows.reduce((sum, row) => sum + Math.max(0, row.installment.amount - row.installment.paidAmount), 0);
+  const totalFinanced = planRows.reduce((sum, plan) => sum + plan.device.principal, 0) + (otherPlans.data || []).reduce((sum, plan) => sum + plan.principal, 0);
+  const totalCollected = planRows.reduce((sum, plan) => sum + plan.paid, 0) + otherPlanPaid;
+  const totalOutstanding = planRows.reduce((sum, plan) => sum + plan.outstanding, 0) + otherPlanOutstanding;
   const dueSchedule = planRows.flatMap(({ device, schedule }) => schedule
     .filter((installment) => installment.paidAmount + 0.005 < installment.amount)
     .map((installment) => ({ device, installment })))
@@ -1331,7 +1401,7 @@ function InstallmentsPage() {
     <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installment portfolio" detail="Search financed plans, track payment progress, and manage each repayment schedule." action={<Button onClick={() => setPlanDialog(true)} disabled={!customers.data?.length} data-testid="button-add-installment-plan"><Plus size={16} /> Create plan</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-payment-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-payment-feedback"><X size={15} /></button></div>}
     <div className="finance-summary-grid">
-      <Panel className="finance-summary-card"><span>Total installment plans</span><strong>{devices.isLoading ? '—' : totalPlans}</strong><small>Saved financed devices</small></Panel>
+      <Panel className="finance-summary-card"><span>Total installment plans</span><strong>{devices.isLoading || otherPlans.isLoading ? '—' : totalPlans + (otherPlans.data?.length || 0)}</strong><small>Phones and other financed items</small></Panel>
       <Panel className="finance-summary-card"><span>Total financed</span><strong>{money(totalFinanced)}</strong><small>Across all portfolio plans</small></Panel>
       <Panel className="finance-summary-card"><span>Collected payments</span><strong>{money(totalCollected)}</strong><small>Recorded against schedules</small></Panel>
       <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(totalOutstanding)}</strong><small>Still due from customers</small></Panel>
@@ -1356,6 +1426,19 @@ function InstallmentsPage() {
         })}</tbody></table></div>
         <PageControls page={page} pageCount={pageCount} onChange={setPage} />
       </> : <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching installment plans</strong><p>Try another search or status filter, or create a finance plan.</p><Button variant="outline" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</Button></div>}
+    </Panel>
+    <Panel className="data-panel other-item-ledger-panel">
+      <div className="table-toolbar"><div className="table-heading"><h2>Other item installments</h2><span className="count-chip">{otherInstallmentRows.length}</span></div><span className="ledger-section-note">General merchandise plans · not shown in Devices</span></div>
+      {otherPlans.isLoading || installments.isLoading ? <LoadingPanel /> : otherPlans.isError ? <QueryMessage error retry={() => void otherPlans.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : otherInstallmentRows.length ? <div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Item</th><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>{otherInstallmentRows.map(({ installment, plan }, index) => {
+        const remaining = Math.max(0, installment.amount - installment.paidAmount);
+        return <tr key={installment.id} data-testid={`row-other-item-installment-${installment.id}`}>
+          <td>{index + 1}</td><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td>
+          <td><strong>{plan.itemDescription}</strong><span className="table-subline">{plan.serialNumber || 'No serial / reference'}</span></td>
+          <td>#{String(installment.installmentNumber).padStart(2, '0')} of {plan.installmentCount}</td><td>{dateLabel(installment.dueDate)}</td><td>{money(installment.amount)}</td><td>{money(installment.paidAmount)}</td><td><strong>{money(remaining)}</strong></td>
+          <td><span className={statusClass(installment.status)}>{installment.status}</span></td>
+          <td>{remaining > 0.005 && <button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-other-item-${installment.id}`}><CircleDollarSign size={14} /> Pay</button>}</td>
+        </tr>;
+      })}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No other-item plans yet</strong><p>Create an installment plan and choose Other Item to keep it in this ledger.</p></div>}
     </Panel>
     <Panel className="installment-schedule-panel" testId="panel-upcoming-installments">
       <div className="section-head"><div><div className="eyebrow">REPAYMENT CALENDAR</div><h2>Upcoming &amp; overdue schedule</h2></div><CalendarDays size={17} className="section-icon" /></div>
@@ -1412,7 +1495,6 @@ function InstallmentsPage() {
 function PaymentsPage() {
   const payments = useListPayments();
   const customers = useListCustomers();
-  const devices = useListDevices();
   const installments = useListInstallments(undefined);
   const record = useRecordPayment();
   const update = useUpdatePayment();
@@ -1429,18 +1511,18 @@ function PaymentsPage() {
   const [form, setForm] = useState({ amount: '', method: 'Cash', paidAt: '', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
   const paymentOptions = useMemo(() => {
-    const deviceMap = new Map((devices.data || []).map((device) => [device.id, device]));
     return (installments.data || []).flatMap((installment) => {
-      const device = deviceMap.get(installment.deviceId);
       const outstanding = Math.max(0, installment.amount - installment.paidAmount);
-      return device && outstanding > 0.005 ? [{ installment, device, outstanding }] : [];
+      return outstanding > 0.005
+        ? [{ installment, customerId: installment.customerId, model: installment.model, outstanding }]
+        : [];
     });
-  }, [devices.data, installments.data]);
+  }, [installments.data]);
   const customerOptions = useMemo(() => {
-    const eligible = new Set(paymentOptions.map(({ device }) => device.customerId));
+    const eligible = new Set(paymentOptions.map(({ customerId }) => customerId));
     return (customers.data || []).filter((customer) => eligible.has(customer.id));
   }, [customers.data, paymentOptions]);
-  const installmentsForCustomer = paymentOptions.filter(({ device }) => device.customerId === recordForm.customerId);
+  const installmentsForCustomer = paymentOptions.filter(({ customerId }) => customerId === recordForm.customerId);
   const selectedRecordInstallment = installmentsForCustomer.find(({ installment }) => installment.id === recordForm.installmentId);
   const recordedPayments = (payments.data || []).filter((payment) => !payment.voidedAt);
   const collectedTotal = recordedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
@@ -1457,6 +1539,7 @@ function PaymentsPage() {
   const changed = async () => {
     await qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() });
     await qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() });
+    await qc.invalidateQueries({ queryKey: getListOtherItemPlansQueryKey() });
     await qc.invalidateQueries({ queryKey: getListDevicesQueryKey() });
     await qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
     await qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() });
@@ -1492,7 +1575,9 @@ function PaymentsPage() {
           : result.unlockQueued
             ? 'Payment recorded. Device unlock is queued for agent confirmation.'
             : result.fullyPaid
-              ? 'Final payment recorded. The device is marked released.'
+              ? result.installment.category === 'Mobile Phone'
+                ? 'Final payment recorded. The device is marked released.'
+                : 'Final installment recorded. The other-item plan is paid in full.'
               : 'Payment recorded successfully.');
       },
       onError: (error) => setNotice(apiErrorMessage(error, 'Payment could not be recorded. Refresh the schedule and try again.')),
@@ -1514,7 +1599,7 @@ function PaymentsPage() {
     });
   };
   return <div className="enter">
-    <PageTitle eyebrow="COLLECTIONS & RECEIPTS" title="Payments" detail="Record collections, review every transaction, and issue customer receipts." action={<Button onClick={openRecordPayment} disabled={payments.isLoading || installments.isLoading || devices.isLoading || !paymentOptions.length} data-testid="button-record-payment"><Plus size={16} /> Record payment</Button>} />
+    <PageTitle eyebrow="COLLECTIONS & RECEIPTS" title="Payments" detail="Record collections, review every transaction, and issue customer receipts." action={<Button onClick={openRecordPayment} disabled={payments.isLoading || installments.isLoading || !paymentOptions.length} data-testid="button-record-payment"><Plus size={16} /> Record payment</Button>} />
     {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
     <div className="finance-summary-grid payment-summary-grid">
       <Panel className="finance-summary-card"><span>Total collected</span><strong>{payments.isLoading ? '—' : money(collectedTotal)}</strong><small>Recorded payments, excluding voided entries</small></Panel>
@@ -1528,14 +1613,14 @@ function PaymentsPage() {
     {recordOpen && <Dialog title="Record a payment" description="Choose a saved customer and unpaid installment. The payment will update the real schedule and device status." onClose={() => setRecordOpen(false)} testId="dialog-create-payment"><form onSubmit={submitRecordPayment} className="form-stack form-grid">
       <Field label="Customer"><select required value={recordForm.customerId} onChange={(event) => {
         const customerId = event.target.value;
-        const first = paymentOptions.find(({ device }) => device.customerId === customerId);
+        const first = paymentOptions.find((option) => option.customerId === customerId);
         setRecordForm({ ...recordForm, customerId, installmentId: first?.installment.id || '', amount: first ? String(first.outstanding) : '' });
       }} data-testid="select-payment-customer"><option value="">Choose customer</option>{customerOptions.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
       <Field label="Installment / product"><select required disabled={!recordForm.customerId} value={recordForm.installmentId} onChange={(event) => {
         const option = installmentsForCustomer.find(({ installment }) => installment.id === event.target.value);
         setRecordForm({ ...recordForm, installmentId: event.target.value, amount: option ? String(option.outstanding) : '' });
-      }} data-testid="select-payment-installment"><option value="">Choose unpaid installment</option>{installmentsForCustomer.map(({ installment, device, outstanding }) => <option key={installment.id} value={installment.id}>{device.model} · #{installment.installmentNumber} · {dateLabel(installment.dueDate)} · {money(outstanding)} due</option>)}</select></Field>
-      {selectedRecordInstallment && <p className="payment-installment-summary form-full">{selectedRecordInstallment.device.model} · installment #{selectedRecordInstallment.installment.installmentNumber}<span>Outstanding balance: <strong>{money(selectedRecordInstallment.outstanding)}</strong></span></p>}
+      }} data-testid="select-payment-installment"><option value="">Choose unpaid installment</option>{installmentsForCustomer.map(({ installment, model, outstanding }) => <option key={installment.id} value={installment.id}>{model} · #{installment.installmentNumber} · {dateLabel(installment.dueDate)} · {money(outstanding)} due</option>)}</select></Field>
+      {selectedRecordInstallment && <p className="payment-installment-summary form-full">{selectedRecordInstallment.model} · {selectedRecordInstallment.installment.category} · installment #{selectedRecordInstallment.installment.installmentNumber}<span>Outstanding balance: <strong>{money(selectedRecordInstallment.outstanding)}</strong></span></p>}
       <Field label="Amount received (Rs)"><input required type="number" min="0.01" max={selectedRecordInstallment?.outstanding || undefined} step="0.01" disabled={!selectedRecordInstallment} value={recordForm.amount} onChange={(event) => setRecordForm({ ...recordForm, amount: event.target.value })} data-testid="input-new-payment-amount" /></Field>
       <Field label="Payment date"><input required type="date" value={recordForm.paidAt} onChange={(event) => setRecordForm({ ...recordForm, paidAt: event.target.value })} data-testid="input-new-payment-date" /></Field>
       <Field label="Payment method"><select required value={recordForm.method} onChange={(event) => setRecordForm({ ...recordForm, method: event.target.value })} data-testid="select-new-payment-method">{paymentMethods.filter((method) => method !== 'Mobile Wallet').map((method) => <option key={method}>{method}</option>)}</select></Field>
@@ -1916,6 +2001,7 @@ function SettingsPage() {
         ['customers', '/api/customers'],
         ['devices', '/api/devices'],
         ['installments', '/api/installments'],
+        ['otherItemPlans', '/api/other-item-plans'],
         ['payments', '/api/payments'],
         ['reminders', '/api/reminders'],
         ['workspaceSettings', '/api/settings'],

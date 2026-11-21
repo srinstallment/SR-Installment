@@ -459,6 +459,8 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .customer-summary-grid { margin-bottom:16px; }
 .field:has(.field-wide) { grid-column:1/-1; }
 .row-actions { flex-wrap:wrap; justify-content:flex-start; min-width:200px; }
+.device-row-actions { align-content:flex-start; gap:2px; min-width:390px; max-width:480px; }
+.device-row-actions .text-action { padding:4px 5px; font-size:9px; white-space:nowrap; }
 .plan-actions { min-width:250px; }
 .progress-cell { min-width:90px; display:flex; align-items:center; gap:8px; }
 .progress-track { height:6px; flex:1; overflow:hidden; border-radius:9px; background:var(--ui-surface-raised); }

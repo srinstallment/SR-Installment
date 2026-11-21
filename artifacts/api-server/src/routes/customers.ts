@@ -15,6 +15,7 @@ import {
   customersTable,
   db,
   devicesTable,
+  otherItemPlansTable,
 } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -142,6 +143,17 @@ router.delete("/customers/:customerId", async (req, res): Promise<void> => {
   if (device) {
     res.status(409).json({
       error: "This customer has linked device and finance records. Keep the record to preserve its history.",
+    });
+    return;
+  }
+  const [otherItemPlan] = await db
+    .select({ id: otherItemPlansTable.id })
+    .from(otherItemPlansTable)
+    .where(eq(otherItemPlansTable.customerId, params.data.customerId))
+    .limit(1);
+  if (otherItemPlan) {
+    res.status(409).json({
+      error: "This customer has linked installment records. Keep the profile to preserve its payment history.",
     });
     return;
   }

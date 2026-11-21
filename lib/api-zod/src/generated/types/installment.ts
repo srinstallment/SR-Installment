@@ -5,13 +5,20 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { InstallmentCategory } from './installmentCategory';
 import type { InstallmentStatus } from './installmentStatus';
 
 export interface Installment {
   id: string;
-  deviceId: string;
+  /** @nullable */
+  deviceId: string | null;
+  /** @nullable */
+  otherItemPlanId: string | null;
+  category: InstallmentCategory;
+  customerId: string;
   installmentNumber: number;
   customerName: string;
+  customerPhone: string;
   model: string;
   dueDate: Date;
   amount: number;

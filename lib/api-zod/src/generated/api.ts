@@ -562,9 +562,13 @@ export const ListInstallmentsQueryParams = zod.object({
 
 export const ListInstallmentsResponseItem = zod.object({
   "id": zod.string().uuid(),
-  "deviceId": zod.string().uuid(),
+  "deviceId": zod.string().uuid().nullable(),
+  "otherItemPlanId": zod.string().uuid().nullable(),
+  "category": zod.enum(['Mobile Phone', 'Other Item']),
+  "customerId": zod.string().uuid(),
   "installmentNumber": zod.number().int(),
   "customerName": zod.string(),
+  "customerPhone": zod.string(),
   "model": zod.string(),
   "dueDate": zod.coerce.date(),
   "amount": zod.number(),
@@ -573,6 +577,84 @@ export const ListInstallmentsResponseItem = zod.object({
   "paidAt": zod.coerce.date().nullable()
 })
 export const ListInstallmentsResponse = zod.array(ListInstallmentsResponseItem)
+
+
+/**
+ * @summary List non-phone installment plans
+ */
+export const ListOtherItemPlansResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "itemDescription": zod.string(),
+  "serialNumber": zod.string().nullable(),
+  "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
+  "installmentCount": zod.number().int(),
+  "startDate": zod.coerce.date(),
+  "nextDueDate": zod.coerce.date().nullable(),
+  "graceDays": zod.number().int(),
+  "createdAt": zod.coerce.date()
+})
+export const ListOtherItemPlansResponse = zod.array(ListOtherItemPlansResponseItem)
+
+
+/**
+ * @summary Create a non-phone installment plan
+ */
+export const createOtherItemPlanBodyItemDescriptionMin = 2;
+export const createOtherItemPlanBodyItemDescriptionMax = 160;
+
+export const createOtherItemPlanBodySerialNumberMax = 120;
+
+export const createOtherItemPlanBodyPrincipalExclusiveMin = 0;
+
+export const createOtherItemPlanBodyMonthlyAmountExclusiveMin = 0;
+
+export const createOtherItemPlanBodyProfitPercentMin = 0;
+export const createOtherItemPlanBodyProfitPercentMax = 1000;
+
+export const createOtherItemPlanBodyPlanNotesMax = 2000;
+
+export const createOtherItemPlanBodyInstallmentCountMax = 60;
+
+export const createOtherItemPlanBodyGraceDaysMin = 0;
+export const createOtherItemPlanBodyGraceDaysMax = 30;
+
+
+
+export const CreateOtherItemPlanBody = zod.object({
+  "customerId": zod.string().uuid(),
+  "itemDescription": zod.string().min(createOtherItemPlanBodyItemDescriptionMin).max(createOtherItemPlanBodyItemDescriptionMax),
+  "serialNumber": zod.string().max(createOtherItemPlanBodySerialNumberMax).nullish(),
+  "principal": zod.number().gt(createOtherItemPlanBodyPrincipalExclusiveMin),
+  "monthlyAmount": zod.number().gt(createOtherItemPlanBodyMonthlyAmountExclusiveMin).optional(),
+  "profitPercent": zod.number().min(createOtherItemPlanBodyProfitPercentMin).max(createOtherItemPlanBodyProfitPercentMax).nullish(),
+  "planNotes": zod.string().max(createOtherItemPlanBodyPlanNotesMax).nullish(),
+  "installmentCount": zod.number().int().min(1).max(createOtherItemPlanBodyInstallmentCountMax),
+  "startDate": zod.coerce.date(),
+  "firstDueDate": zod.coerce.date(),
+  "graceDays": zod.number().int().min(createOtherItemPlanBodyGraceDaysMin).max(createOtherItemPlanBodyGraceDaysMax)
+})
+
+export const CreateOtherItemPlanResponse = zod.object({
+  "id": zod.string().uuid(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "itemDescription": zod.string(),
+  "serialNumber": zod.string().nullable(),
+  "principal": zod.number(),
+  "profitPercent": zod.number().nullable(),
+  "planNotes": zod.string().nullable(),
+  "installmentCount": zod.number().int(),
+  "startDate": zod.coerce.date(),
+  "nextDueDate": zod.coerce.date().nullable(),
+  "graceDays": zod.number().int(),
+  "createdAt": zod.coerce.date()
+})
 
 
 /**
@@ -601,9 +683,13 @@ export const RecordPaymentBody = zod.object({
 export const RecordPaymentResponse = zod.object({
   "installment": zod.object({
   "id": zod.string().uuid(),
-  "deviceId": zod.string().uuid(),
+  "deviceId": zod.string().uuid().nullable(),
+  "otherItemPlanId": zod.string().uuid().nullable(),
+  "category": zod.enum(['Mobile Phone', 'Other Item']),
+  "customerId": zod.string().uuid(),
   "installmentNumber": zod.number().int(),
   "customerName": zod.string(),
+  "customerPhone": zod.string(),
   "model": zod.string(),
   "dueDate": zod.coerce.date(),
   "amount": zod.number(),
@@ -641,7 +727,9 @@ export const ListPaymentsQueryParams = zod.object({
 export const ListPaymentsResponseItem = zod.object({
   "id": zod.string().uuid(),
   "installmentId": zod.string().uuid(),
-  "deviceId": zod.string().uuid(),
+  "deviceId": zod.string().uuid().nullable(),
+  "otherItemPlanId": zod.string().uuid().nullable(),
+  "category": zod.enum(['Mobile Phone', 'Other Item']),
   "installmentNumber": zod.number().int().min(1),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
@@ -688,7 +776,9 @@ export const UpdatePaymentBody = zod.object({
 export const UpdatePaymentResponse = zod.object({
   "id": zod.string().uuid(),
   "installmentId": zod.string().uuid(),
-  "deviceId": zod.string().uuid(),
+  "deviceId": zod.string().uuid().nullable(),
+  "otherItemPlanId": zod.string().uuid().nullable(),
+  "category": zod.enum(['Mobile Phone', 'Other Item']),
   "installmentNumber": zod.number().int().min(1),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
