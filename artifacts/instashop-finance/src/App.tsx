@@ -1258,8 +1258,12 @@ function InstallmentsPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('active');
   const [sort, setSort] = useState('due');
+  const [calendarPeriod, setCalendarPeriod] = useState<'next' | 'month' | 'overdue' | 'all'>('next');
+  const [calendarCustomerId, setCalendarCustomerId] = useState('all');
+  const [calendarPlanId, setCalendarPlanId] = useState('all');
+  const [calendarPage, setCalendarPage] = useState(1);
   const [selectedInstallment, setSelectedInstallment] = useState<Installment | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
   const [editingPlan, setEditingPlan] = useState<Device | null>(null);
@@ -1298,6 +1302,8 @@ function InstallmentsPage() {
     );
     return [...matching].sort((a, b) => sort === 'balance'
       ? b.outstanding - a.outstanding
+      : sort === 'newest'
+        ? String(b.device.createdAt).localeCompare(String(a.device.createdAt))
       : sort === 'customer'
         ? a.device.customerName.localeCompare(b.device.customerName)
         : String(a.next?.dueDate || '9999').localeCompare(String(b.next?.dueDate || '9999')));
@@ -1305,6 +1311,9 @@ function InstallmentsPage() {
   const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  useEffect(() => {
+    setPage((currentPage) => Math.min(currentPage, pageCount));
+  }, [pageCount]);
   const invalidateFinance = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
@@ -1392,11 +1401,68 @@ function InstallmentsPage() {
   const totalFinanced = planRows.reduce((sum, plan) => sum + plan.device.principal, 0) + (otherPlans.data || []).reduce((sum, plan) => sum + plan.principal, 0);
   const totalCollected = planRows.reduce((sum, plan) => sum + plan.paid, 0) + otherPlanPaid;
   const totalOutstanding = planRows.reduce((sum, plan) => sum + plan.outstanding, 0) + otherPlanOutstanding;
-  const dueSchedule = planRows.flatMap(({ device, schedule }) => schedule
-    .filter((installment) => installment.paidAmount + 0.005 < installment.amount)
-    .map((installment) => ({ device, installment })))
-    .sort((a, b) => String(a.installment.dueDate).localeCompare(String(b.installment.dueDate)))
-    .slice(0, 7);
+  const calendarRows = useMemo(() => {
+    const deviceRows = planRows.flatMap(({ device, schedule, status }) => {
+      if (status === 'Completed' || status === 'Released' || device.status === 'Released') return [];
+      return schedule
+        .filter((installment) => installment.paidAmount + 0.005 < installment.amount)
+        .map((installment) => ({
+          installment,
+          planId: device.id,
+          customerId: device.customerId,
+          customerName: device.customerName,
+          customerPhone: device.customerPhone,
+          planLabel: device.model,
+          category: 'Mobile Phone' as const,
+        }));
+    });
+    const otherRows = otherInstallmentRows.map(({ installment, plan }) => ({
+      installment,
+      planId: plan.id,
+      customerId: plan.customerId,
+      customerName: plan.customerName,
+      customerPhone: plan.customerPhone,
+      planLabel: plan.itemDescription,
+      category: 'Other Item' as const,
+    })).filter(({ installment }) => installment.paidAmount + 0.005 < installment.amount);
+    return [...deviceRows, ...otherRows].sort((a, b) =>
+      String(a.installment.dueDate).localeCompare(String(b.installment.dueDate)) ||
+      a.customerName.localeCompare(b.customerName) ||
+      a.installment.installmentNumber - b.installment.installmentNumber
+    );
+  }, [planRows, otherInstallmentRows]);
+  const calendarCustomers = useMemo(() => [...new Map(calendarRows.map((row) => [row.customerId, row.customerName])).entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name)), [calendarRows]);
+  const calendarPlans = useMemo(() => [...new Map(calendarRows.map((row) => [row.planId, row])).values()]
+    .sort((a, b) => a.customerName.localeCompare(b.customerName) || a.planLabel.localeCompare(b.planLabel)), [calendarRows]);
+  const calendarFilteredRows = useMemo(() => {
+    let matching = calendarRows;
+    if (calendarPeriod === 'next') {
+      const seenPlans = new Set<string>();
+      matching = matching.filter((row) => {
+        if (seenPlans.has(row.planId)) return false;
+        seenPlans.add(row.planId);
+        return true;
+      });
+    } else if (calendarPeriod === 'month') {
+      const currentMonth = todayForWorkspace().slice(0, 7);
+      matching = matching.filter((row) => row.installment.dueDate.slice(0, 7) === currentMonth);
+    } else if (calendarPeriod === 'overdue') {
+      const today = todayForWorkspace();
+      matching = matching.filter((row) => row.installment.dueDate < today);
+    }
+    return matching.filter((row) =>
+      (calendarCustomerId === 'all' || row.customerId === calendarCustomerId) &&
+      (calendarPlanId === 'all' || row.planId === calendarPlanId)
+    );
+  }, [calendarRows, calendarPeriod, calendarCustomerId, calendarPlanId]);
+  const calendarPageSize = 20;
+  const calendarPageCount = Math.max(1, Math.ceil(calendarFilteredRows.length / calendarPageSize));
+  const calendarPageRows = calendarFilteredRows.slice((calendarPage - 1) * calendarPageSize, calendarPage * calendarPageSize);
+  useEffect(() => {
+    setCalendarPage((currentPage) => Math.min(currentPage, calendarPageCount));
+  }, [calendarPageCount]);
   return <div className="enter">
     <PageTitle eyebrow="REPAYMENT MANAGEMENT" title="Installment portfolio" detail="Search financed plans, track payment progress, and manage each repayment schedule." action={<Button onClick={() => setPlanDialog(true)} disabled={!customers.data?.length} data-testid="button-add-installment-plan"><Plus size={16} /> Create plan</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-payment-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-payment-feedback"><X size={15} /></button></div>}
@@ -1408,8 +1474,8 @@ function InstallmentsPage() {
     </div>
     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Installment portfolio</h2><span className="count-chip">{rows.length} plans</span></div><div className="toolbar-controls portfolio-controls">
       <label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search customer, product or IMEI" aria-label="Search installment plans" data-testid="input-search-installments" /></label>
-      <label className="select-filter"><span className="sr-only">Filter plans by status</span><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="all">All statuses</option><option value="active">Active</option><option value="overdue">Overdue</option><option value="grace period">Grace period</option><option value="pending">Pending</option><option value="locked">Locked</option><option value="completed">Completed</option><option value="released">Released</option></select><ChevronDown size={14} /></label>
-      <label className="select-filter"><span className="sr-only">Sort plans</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="due">Sort: next due</option><option value="balance">Sort: highest balance</option><option value="customer">Sort: customer</option></select><ChevronDown size={14} /></label>
+      <label className="select-filter"><span className="sr-only">Filter plans by status</span><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }} data-testid="select-installment-filter"><option value="active">Active</option><option value="completed">Completed</option><option value="overdue">Overdue</option><option value="all">All statuses</option></select><ChevronDown size={14} /></label>
+      <label className="select-filter"><span className="sr-only">Sort plans</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }} data-testid="select-installment-sort"><option value="due">Sort: next due</option><option value="balance">Sort: highest balance</option><option value="newest">Sort: newest</option></select><ChevronDown size={14} /></label>
       <Button variant="outline" type="button" onClick={() => downloadCsv('instashop-installments.csv', ['No.', 'Customer', 'Phone', 'Product', 'IMEI', 'Plan total', 'Paid', 'Remaining', 'Installments', 'Next due', 'Markup', 'Status'], rows.map(({ device, schedule, paid, outstanding, next, status }, index) => [index + 1, device.customerName, device.customerPhone, device.model, device.imei, device.principal, paid, outstanding, schedule.length, next?.dueDate || '', device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`, status]))}><Download size={15} /> Export CSV</Button>
     </div></div>
       {devices.isLoading || installments.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : rows.length ? <>
@@ -1424,7 +1490,7 @@ function InstallmentsPage() {
             <td><div className="row-actions plan-actions"><button className="text-action" type="button" onClick={() => setSelectedDevice(device)}><Eye size={14} /> Details</button><button className="text-action" type="button" onClick={() => openEditPlan(device)}><Pencil size={14} /> Edit</button>{next && <button className="text-action" type="button" onClick={() => openPayment(next)}><CircleDollarSign size={14} /> Pay</button>}</div></td>
           </tr>;
         })}</tbody></table></div>
-        <PageControls page={page} pageCount={pageCount} onChange={setPage} />
+        <PageControls page={page} pageCount={pageCount} onChange={setPage} numbered />
       </> : <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching installment plans</strong><p>Try another search or status filter, or create a finance plan.</p><Button variant="outline" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</Button></div>}
     </Panel>
     <Panel className="data-panel other-item-ledger-panel">
@@ -1441,11 +1507,32 @@ function InstallmentsPage() {
       })}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No other-item plans yet</strong><p>Create an installment plan and choose Other Item to keep it in this ledger.</p></div>}
     </Panel>
     <Panel className="installment-schedule-panel" testId="panel-upcoming-installments">
-      <div className="section-head"><div><div className="eyebrow">REPAYMENT CALENDAR</div><h2>Upcoming &amp; overdue schedule</h2></div><CalendarDays size={17} className="section-icon" /></div>
-      {devices.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : dueSchedule.length ? <div className="installment-schedule-list">{dueSchedule.map(({ device, installment }) => <div className="installment-schedule-row" key={installment.id}>
-        <div><strong>{device.customerName} · {device.model}</strong><span>{device.customerPhone} · Installment #{installment.installmentNumber} · Due {dateLabel(installment.dueDate)}</span></div>
-        <div className="installment-schedule-actions"><strong>{money(installment.amount - installment.paidAmount)}</strong><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)}><CircleDollarSign size={14} /> Pay</button></div>
-      </div>)}</div> : <div className="empty-state compact-empty"><strong>No outstanding installments</strong><p>New due dates will appear here as repayment plans are added.</p></div>}
+      <div className="section-head"><div><div className="eyebrow">REPAYMENT CALENDAR</div><h2>Upcoming &amp; overdue schedule</h2></div><span className="count-chip">{calendarFilteredRows.length} installments</span></div>
+      <div className="repayment-calendar-toolbar">
+        <div className="calendar-period-tabs" role="group" aria-label="Repayment calendar period">
+          {([
+            ['next', 'Next Due per Plan (Default)'],
+            ['month', 'This Month'],
+            ['overdue', 'Overdue Only'],
+            ['all', 'All Scheduled'],
+          ] as const).map(([period, label]) => <button key={period} className={`calendar-period-tab ${calendarPeriod === period ? 'is-active' : ''}`} type="button" aria-pressed={calendarPeriod === period} onClick={() => { setCalendarPeriod(period); setCalendarPage(1); }} data-testid={`button-calendar-period-${period}`}>{label}</button>)}
+        </div>
+        <div className="calendar-filter-controls">
+          <label className="select-filter"><span className="sr-only">Filter repayment calendar by customer</span><select value={calendarCustomerId} onChange={(event) => { setCalendarCustomerId(event.target.value); setCalendarPage(1); }} data-testid="select-calendar-customer"><option value="all">By Customer · All</option>{calendarCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select><ChevronDown size={14} /></label>
+          <label className="select-filter"><span className="sr-only">Filter repayment calendar by plan</span><select value={calendarPlanId} onChange={(event) => { setCalendarPlanId(event.target.value); setCalendarPage(1); }} data-testid="select-calendar-plan"><option value="all">By Plan · All</option>{calendarPlans.map((plan) => <option key={plan.planId} value={plan.planId}>{plan.customerName} · {plan.planLabel}</option>)}</select><ChevronDown size={14} /></label>
+        </div>
+      </div>
+      {devices.isLoading || otherPlans.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div>
+        : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} />
+          : otherPlans.isError ? <QueryMessage error retry={() => void otherPlans.refetch()} />
+            : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} />
+              : calendarPageRows.length ? <>
+                <div className="installment-schedule-list">{calendarPageRows.map(({ customerName, customerPhone, planLabel, category, installment }) => <div className="installment-schedule-row" key={installment.id} data-testid={`row-calendar-installment-${installment.id}`}>
+                  <div><strong>{customerName} · {planLabel}</strong><span>{customerPhone} · {category} · Installment #{installment.installmentNumber} · Due {dateLabel(installment.dueDate)}</span></div>
+                  <div className="installment-schedule-actions"><strong>{money(Math.max(0, installment.amount - installment.paidAmount))}</strong><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-calendar-${installment.id}`}><CircleDollarSign size={14} /> Pay</button></div>
+                </div>)}</div>
+                <PageControls page={calendarPage} pageCount={calendarPageCount} onChange={setCalendarPage} numbered />
+              </> : <div className="empty-state compact-empty"><strong>{calendarPeriod === 'overdue' ? 'No overdue installments' : 'No installments match these filters'}</strong><p>{calendarPeriod === 'next' ? 'Each unpaid plan’s next scheduled installment appears here.' : 'Try a different period, customer, or plan filter.'}</p></div>}
     </Panel>
     {selectedDevice && (() => {
       const schedule = (installments.data || []).filter((item) => item.deviceId === selectedDevice.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));

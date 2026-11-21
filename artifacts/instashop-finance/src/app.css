@@ -497,6 +497,14 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .compact-empty { min-height:120px; }
 .installment-table table { min-width:1020px; }
 .installment-schedule-panel { margin-top:16px; padding:18px; }
+.repayment-calendar-toolbar { display:grid; gap:11px; margin-top:14px; }
+.calendar-period-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+.calendar-period-tab { min-height:32px; padding:7px 10px; border:1px solid var(--ui-border); border-radius:7px; color:var(--ui-text-soft); background:var(--ui-surface-raised); font:600 9px var(--app-font-sans); cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease; }
+.calendar-period-tab:hover { border-color:var(--ui-blue-border); color:var(--ui-text); }
+.calendar-period-tab.is-active { border-color:var(--ui-blue); color:var(--ui-text); background:var(--ui-blue); }
+.calendar-filter-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-width:720px; }
+.calendar-filter-controls .select-filter { min-width:0; }
+.calendar-filter-controls .select-filter select { width:100%; }
 .installment-schedule-list { display:grid; margin-top:12px; }
 .installment-schedule-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:16px; padding:12px 2px; border-top:1px solid var(--ui-border); }
 .installment-schedule-row > div:first-child { min-width:0; display:grid; gap:5px; }
@@ -561,6 +569,7 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .finance-summary-card > strong { margin-top:9px; font-size:19px; }
   .portfolio-controls, .report-actions { width:100%; }
   .portfolio-controls .button, .report-actions .button { width:100%; justify-content:center; }
+  .calendar-filter-controls { grid-template-columns:1fr; }
   .customer-profile-grid, .customer-detail-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .customer-plan-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .profile-section-head { align-items:flex-start; flex-direction:column; }
