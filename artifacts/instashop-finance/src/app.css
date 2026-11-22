@@ -430,6 +430,8 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
   .report-filter { align-items:stretch; flex-direction:column; }
   .report-date-controls { align-items:stretch; flex-direction:column; }
   .report-date-controls .field { min-width:0; }
+  .monthly-month-filter { margin-left:auto; }
+  .monthly-month-filter input { width:118px; }
   .report-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
   .report-stat { min-height:116px; padding:14px; }
   .reminder-form { grid-template-columns:1fr; }
@@ -531,6 +533,9 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .report-panel-heading > div { min-width:0; }
 .report-panel-heading p { margin:5px 0 0; color:var(--ui-text-muted); font-size:10px; line-height:1.5; }
 .report-panel-heading > svg { flex:0 0 auto; margin-top:2px; }
+.monthly-month-filter { min-height:34px; display:inline-flex; flex:0 0 auto; align-items:center; gap:7px; padding:0 9px; border:1px solid var(--ui-border); border-radius:7px; color:var(--ui-blue-soft); background:var(--ui-surface-raised); cursor:pointer; }
+.monthly-month-filter:focus-within { border-color:var(--ui-blue); box-shadow:0 0 0 3px var(--ui-blue-focus); }
+.monthly-month-filter input { width:132px; min-width:0; padding:0; border:0; outline:0; color:var(--ui-text-soft); background:transparent; font:10px var(--app-font-sans); color-scheme:dark; cursor:pointer; }
 .report-count { display:inline-flex; align-items:center; gap:6px; padding:6px 9px; border:1px solid var(--ui-border); border-radius:99px; color:var(--ui-text-soft); background:var(--ui-surface-raised); font-size:9px; white-space:nowrap; }
 .portfolio-report-stats { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:15px; }
 .report-finance-stat { min-height:106px; padding:13px; border-color:var(--ui-border); background:var(--ui-surface-raised); }
