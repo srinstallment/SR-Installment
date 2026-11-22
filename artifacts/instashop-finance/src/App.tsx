@@ -1853,6 +1853,7 @@ function ReportsPage() {
 
 function RemindersPage() {
   const reminders = useListReminders();
+  const installments = useListInstallments(undefined);
   const customers = useListCustomers();
   const deliveryStatus = useGetNotificationStatus();
   const create = useCreateReminder();
@@ -1869,12 +1870,50 @@ function RemindersPage() {
   const [form, setForm] = useState(blank);
   const today = todayForWorkspace();
   const allRows = reminders.data || [];
+  const automaticRows = useMemo(() => {
+    const horizon = addCalendarDays(today, 7);
+    const nextUnpaidByPlan = new Map<string, Installment>();
+    for (const installment of installments.data || []) {
+      if (Number(installment.amount) - Number(installment.paidAmount) <= 0.005) continue;
+      const planKey = installment.deviceId || installment.otherItemPlanId;
+      if (!planKey) continue;
+      const current = nextUnpaidByPlan.get(planKey);
+      const dueDate = String(installment.dueDate).slice(0, 10);
+      const currentDueDate = current ? String(current.dueDate).slice(0, 10) : '';
+      if (!current || dueDate < currentDueDate) {
+        nextUnpaidByPlan.set(planKey, installment);
+      }
+    }
+    return [...nextUnpaidByPlan.values()]
+      .map((installment) => {
+        const dueDate = String(installment.dueDate).slice(0, 10);
+        const daysUntilDue = calendarDaysBetween(today, dueDate);
+        return {
+          ...installment,
+          dueDate,
+          outstanding: Math.max(0, Number((Number(installment.amount) - Number(installment.paidAmount)).toFixed(2))),
+          status: dueDate < today ? 'Overdue' : dueDate === today ? 'Due today' : 'Upcoming',
+          daysUntilDue,
+        };
+      })
+      .filter((installment) => installment.dueDate <= horizon)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }, [installments.data, today]);
   const metrics = useMemo(() => ({
-    dueToday: allRows.filter((reminder) => reminder.status !== 'Completed' && reminder.dueDate.slice(0, 10) === today).length,
-    overdue: allRows.filter((reminder) => reminder.status === 'Overdue').length,
-    upcoming: allRows.filter((reminder) => reminder.status === 'Upcoming' && reminder.dueDate.slice(0, 10) > today).length,
+    dueToday: allRows.filter((reminder) => reminder.status !== 'Completed' && reminder.dueDate.slice(0, 10) === today).length + automaticRows.filter((installment) => installment.status === 'Due today').length,
+    overdue: allRows.filter((reminder) => reminder.status === 'Overdue').length + automaticRows.filter((installment) => installment.status === 'Overdue').length,
+    upcoming: allRows.filter((reminder) => reminder.status === 'Upcoming' && reminder.dueDate.slice(0, 10) > today).length + automaticRows.filter((installment) => installment.status === 'Upcoming').length,
     completed: allRows.filter((reminder) => reminder.status === 'Completed').length,
-  }), [allRows, today]);
+  }), [allRows, automaticRows, today]);
+  const visibleAutomaticRows = useMemo(() => automaticRows.filter((installment) => {
+    const matchesSearch = `${installment.customerName} ${installment.customerPhone} ${installment.model} ${installment.installmentNumber}`.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === 'all' ||
+      (statusFilter === 'Overdue' && installment.status === 'Overdue') ||
+      (statusFilter === 'Due today' && installment.status === 'Due today') ||
+      (statusFilter === 'Needs contact' && installment.dueDate <= today) ||
+      (statusFilter === 'Upcoming' && installment.status === 'Upcoming');
+    return matchesSearch && matchesStatus;
+  }), [automaticRows, search, statusFilter, today]);
   const rows = useMemo(() => (reminders.data || []).filter((r) => {
     const matchesSearch = `${r.customerName} ${r.phone} ${r.email || ''} ${r.subject} ${r.notes}`.toLowerCase().includes(search.toLowerCase());
     const due = r.dueDate.slice(0, 10);
@@ -1916,15 +1955,18 @@ function RemindersPage() {
     remove.mutate({ reminderId: r.id }, { onSuccess: () => void invalidate(), onError: () => setNotice('Reminder could not be deleted.') });
   };
   return <div className="enter">
-    <PageTitle eyebrow="CUSTOMER FOLLOW-UP" title="Reminders" detail="See who needs contact, manage follow-ups, and send consented reminders on their due date." action={<Button onClick={() => { setEditing(null); setForm(blank); setOpen(true); }}><Plus size={16} /> Add reminder</Button>} />
+    <PageTitle eyebrow="CUSTOMER FOLLOW-UP" title="Reminders" detail="Payment reminders appear automatically from installment schedules. Add custom follow-ups only when needed." action={<Button onClick={() => { setEditing(null); setForm(blank); setOpen(true); }}><Plus size={16} /> Add custom follow-up</Button>} />
     {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
     <div className="reminder-summary-grid">{[
       { label: 'Needs contact', value: metrics.dueToday + metrics.overdue, detail: 'Due today or overdue', tone: 'coral', icon: AlertTriangle },
       { label: 'Due today', value: metrics.dueToday, detail: 'Follow up today', tone: 'amber', icon: CalendarDays },
       { label: 'Upcoming', value: metrics.upcoming, detail: 'Future follow-ups', tone: 'blue', icon: Clock3 },
       { label: 'Completed', value: metrics.completed, detail: 'Closed follow-ups', tone: 'teal', icon: CheckCircle2 },
-    ].map(({ label, value, detail, tone, icon: Icon }) => <Panel key={label} className={`reminder-summary-card reminder-summary-${tone}`}><span className="reminder-summary-icon"><Icon size={17} /></span><div><span>{label}</span><strong>{reminders.isLoading ? '—' : value}</strong><small>{detail}</small></div></Panel>)}</div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer follow-up queue</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, contact or reminder" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Needs contact</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Email', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Email consent', 'SMS consent', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.email, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.emailOptIn ? 'Yes' : 'No', r.smsOptIn ? 'Yes' : 'No', r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
+    ].map(({ label, value, detail, tone, icon: Icon }) => <Panel key={label} className={`reminder-summary-card reminder-summary-${tone}`}><span className="reminder-summary-icon"><Icon size={17} /></span><div><span>{label}</span><strong>{reminders.isLoading || installments.isLoading ? '—' : value}</strong><small>{detail}</small></div></Panel>)}</div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Automatic payment reminders</h2><span className="count-chip">{installments.isLoading ? '—' : automaticRows.length}</span></div><div className="table-heading"><span className="table-subline">Next unpaid installment per plan · due within 7 days or overdue</span></div></div>
+      {installments.isLoading ? <LoadingPanel /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : visibleAutomaticRows.length ? <div className="table-scroll"><table className="reminder-table"><thead><tr><th>Customer / contact</th><th>Installment</th><th>Due date</th><th>Amount remaining</th><th>Action</th></tr></thead><tbody>{visibleAutomaticRows.map((installment) => <tr key={`automatic-${installment.id}`} data-testid={`row-automatic-reminder-${installment.id}`}><td><strong>{installment.customerName}</strong><span className="table-subline">{installment.customerPhone || 'No phone saved'}</span><div className="reminder-contact-actions">{installment.customerPhone && <><a className="text-action" href={`tel:${installment.customerPhone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${installment.customerName}`}><Phone size={13} />Call</a><a className="text-action" href={`https://wa.me/${installment.customerPhone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${installment.customerName}`}><MessageCircle size={13} />WhatsApp</a></>}</div></td><td><strong>{installment.model}</strong><span className="table-subline">Installment #{installment.installmentNumber}</span></td><td>{dateLabel(installment.dueDate)}<span className="table-subline"><span className={statusClass(installment.status)}>{installment.status === 'Overdue' ? 'Needs contact' : installment.status === 'Due today' ? 'Due today' : `Due in ${installment.daysUntilDue} days`}</span></span></td><td><strong>{money(installment.outstanding)}</strong></td><td><span className="badge">Automatic · schedule</span></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Bell size={20} /></span><strong>No payment reminders in this window</strong><p>Upcoming reminders appear automatically for the next unpaid installment due within seven days. Overdue installments remain listed until paid.</p></div>}
+    </Panel>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Custom follow-up queue</h2><span className="count-chip">{reminders.data?.length ?? '—'}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, contact or reminder" aria-label="Search reminders" /></label><label className="select-filter"><span className="sr-only">Filter reminders</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All reminders</option><option>Needs contact</option><option>Due today</option><option>Upcoming</option><option>Overdue</option><option>Completed</option></select></label><Button variant="outline" type="button" onClick={() => downloadCsv('instashop-reminders.csv', ['Customer', 'Phone', 'Email', 'Type', 'Subject', 'Due date', 'Priority', 'Status', 'Email consent', 'SMS consent', 'Notes'], rows.map((r) => [r.customerName, r.phone, r.email, r.reminderType, r.subject, r.dueDate, r.priority, r.status, r.emailOptIn ? 'Yes' : 'No', r.smsOptIn ? 'Yes' : 'No', r.notes]))}><Download size={15} /> Export CSV</Button></div></div>
       {reminders.isLoading ? <LoadingPanel /> : reminders.isError ? <QueryMessage error retry={() => void reminders.refetch()} /> : rows.length ? <div className="table-scroll"><table className="reminder-table"><thead><tr><th>Customer / contact</th><th>Follow-up</th><th>Due / priority</th><th>Delivery status</th><th>Actions</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id} data-testid={`row-reminder-${r.id}`}><td><strong>{r.customerName}</strong><span className="table-subline">{r.phone || 'No phone saved'}</span><span className="table-subline">{r.email || 'No email saved'}</span><div className="reminder-contact-actions">{r.phone && <><a className="text-action" href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${r.customerName}`}><Phone size={13} />Call</a><a className="text-action" href={`https://wa.me/${r.phone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${r.customerName}`}><MessageCircle size={13} />WhatsApp</a></>}</div></td><td><strong>{r.subject}</strong><span className="table-subline">{r.reminderType}</span><span className="table-subline reminder-notes">{r.notes || 'No internal notes'}</span></td><td>{dateLabel(r.dueDate)}<span className="table-subline"><span className={statusClass(r.status)}>{r.status === 'Overdue' ? 'Needs contact' : r.status}</span> · {r.priority} priority</span></td><td><div className="reminder-delivery-lines"><span className={r.emailDelivery?.status === 'sent' ? 'badge badge-green' : r.emailDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>Email · {deliveryLabel(r.emailOptIn, r.emailDelivery, Boolean(deliveryStatus.data?.configured))}</span><span className={r.smsDelivery?.status === 'sent' ? 'badge badge-green' : r.smsDelivery?.status === 'failed' ? 'badge badge-red' : 'badge'}>SMS · {deliveryLabel(r.smsOptIn, r.smsDelivery, Boolean(deliveryStatus.data?.smsConfigured))}</span>{(r.emailDelivery?.lastError || r.smsDelivery?.lastError) && <span className="reminder-delivery-error">{r.emailDelivery?.lastError || r.smsDelivery?.lastError}</span>}</div></td><td><div className="row-actions reminder-actions">{r.emailDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'email')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry email</button>}{r.smsDelivery?.status === 'failed' && <button className="text-action" onClick={() => retry(r, 'sms')} disabled={retryDelivery.isPending}><RefreshCw size={13} />Retry SMS</button>}<button className="text-action" onClick={() => toggleDone(r)}>{r.status === 'Completed' ? 'Reopen' : 'Complete'}</button><button className="text-action" onClick={() => startEdit(r)}>Edit</button><button className="text-action text-danger" onClick={() => deleteReminder(r)}>Delete</button></div></td></tr>)}</tbody></table></div> : <QueryMessage retry={() => void reminders.refetch()} />}</Panel>
     {open && <Dialog title={editing ? 'Edit reminder' : 'Add a reminder'} description="Choose customer contact channels. Enabled channels send once on the due date only after you confirm the customer’s consent." onClose={dismiss}><form className="form-stack form-grid reminder-form" onSubmit={submit}>
       <Field label="Link existing customer (optional)"><select value={form.customerId} onChange={(event) => { const customer = customers.data?.find((item) => item.id === event.target.value); setForm({ ...form, customerId: event.target.value, ...(customer ? { customerName: customer.name, phone: customer.phone, email: customer.email || '' } : {}) }); }}><option value="">Enter contact manually</option>{customers.data?.map((customer) => <option key={customer.id} value={customer.id}>{customer.name} · {customer.phone}</option>)}</select></Field>
