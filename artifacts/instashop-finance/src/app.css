@@ -533,6 +533,7 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .report-panel-heading > div { min-width:0; }
 .report-panel-heading p { margin:5px 0 0; color:var(--ui-text-muted); font-size:10px; line-height:1.5; }
 .report-panel-heading > svg { flex:0 0 auto; margin-top:2px; }
+.monthly-month-actions { display:flex; flex:0 0 auto; align-items:center; gap:5px; }
 .monthly-month-filter { min-height:34px; display:inline-flex; flex:0 0 auto; align-items:center; gap:7px; padding:0 9px; border:1px solid var(--ui-border); border-radius:7px; color:var(--ui-blue-soft); background:var(--ui-surface-raised); cursor:pointer; }
 .monthly-month-filter:focus-within { border-color:var(--ui-blue); box-shadow:0 0 0 3px var(--ui-blue-focus); }
 .monthly-month-filter input { width:132px; min-width:0; padding:0; border:0; outline:0; color:var(--ui-text-soft); background:transparent; font:10px var(--app-font-sans); color-scheme:dark; cursor:pointer; }

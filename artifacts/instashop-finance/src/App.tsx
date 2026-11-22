@@ -1742,9 +1742,20 @@ function PaymentsPage() {
 
 function ReportsPage() {
   const [range, setRange] = useState({ from: '', to: '' });
+  const [collectionMonth, setCollectionMonth] = useState('');
   const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
   const payments = useListPayments(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
+  const collectionMonthLastDay = collectionMonth
+    ? new Date(Date.UTC(Number(collectionMonth.slice(0, 4)), Number(collectionMonth.slice(5, 7)), 0)).getUTCDate()
+    : 0;
+  const monthlyPayments = useListPayments(
+    collectionMonth
+      ? { from: `${collectionMonth}-01`, to: `${collectionMonth}-${String(collectionMonthLastDay).padStart(2, '0')}` }
+      : undefined,
+    { query: { enabled: Boolean(collectionMonth) } },
+  );
   const paymentRows = payments.data || [];
+  const monthlyPaymentRows = collectionMonth ? monthlyPayments.data || [] : paymentRows;
   const recordedPayments = paymentRows.filter((payment) => !payment.voidedAt);
   const voidedPayments = paymentRows.filter((payment) => Boolean(payment.voidedAt));
   const methodTotals = useMemo(() => {
@@ -1759,29 +1770,14 @@ function ReportsPage() {
   const monthlyCollections = useMemo(() => {
     const grouped = new Map<string, number>();
     const timezone = document.documentElement.dataset.timezone || 'Asia/Karachi';
-    for (const payment of recordedPayments) {
+    for (const payment of monthlyPaymentRows) {
+      if (payment.voidedAt) continue;
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit' }).formatToParts(new Date(payment.paidAt)).map((part) => [part.type, part.value]));
       const key = `${parts.year}-${parts.month}`;
       grouped.set(key, (grouped.get(key) || 0) + Number(payment.amount || 0));
     }
     return [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
-  }, [payments.data]);
-  const selectedCollectionMonth = useMemo(() => {
-    if (!range.from || !range.to || range.from.slice(0, 7) !== range.to.slice(0, 7)) return '';
-    const month = range.from.slice(0, 7);
-    const [year, monthNumber] = month.split('-').map(Number);
-    const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-    return range.from === `${month}-01` && range.to === `${month}-${String(lastDay).padStart(2, '0')}` ? month : '';
-  }, [range.from, range.to]);
-  const filterMonthlyCollections = (month: string) => {
-    if (!month) {
-      setRange({ from: '', to: '' });
-      return;
-    }
-    const [year, monthNumber] = month.split('-').map(Number);
-    const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-    setRange({ from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` });
-  };
+  }, [monthlyPaymentRows]);
   const exportReport = () => {
     if (!report.data) return;
     const summaryRows: Array<Array<string | number | null | undefined>> = [
@@ -1835,8 +1831,8 @@ function ReportsPage() {
     {payments.isError && <div className="inline-notice report-error" role="alert">Payment details for the selected reporting period could not be loaded. Retry the page after checking the connection.</div>}
     {payments.isLoading ? <LoadingPanel /> : payments.isError ? null : <>
       <div className="report-detail-grid">
-        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>Recorded payment amounts grouped by month in the selected period.</p></div><label className="monthly-month-filter"><CalendarDays size={16} /><span className="sr-only">Filter collections by month</span><input type="month" aria-label="Filter collections by month" value={selectedCollectionMonth} onChange={(event) => filterMonthlyCollections(event.target.value)} /></label></div>
-          {monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => <div key={month}><span>{new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00Z`))}</span><strong>{money(amount)}</strong></div>)}</div> : <div className="report-empty">No successful payments in this period.</div>}
+        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>{collectionMonth ? 'Recorded payments for the selected month.' : 'Recorded payment amounts grouped by month in the selected period.'}</p></div><div className="monthly-month-actions"><label className="monthly-month-filter"><CalendarDays size={16} /><span className="sr-only">Filter collections by month</span><input type="month" aria-label="Filter collections by month" value={collectionMonth} onChange={(event) => setCollectionMonth(event.target.value)} /></label>{collectionMonth && <button className="text-action" type="button" onClick={() => setCollectionMonth('')}>All months</button>}</div></div>
+          {collectionMonth && monthlyPayments.isLoading ? <div className="report-empty">Loading collections…</div> : collectionMonth && monthlyPayments.isError ? <div className="report-empty" role="alert">Monthly collections could not be loaded. <button className="text-action" type="button" onClick={() => void monthlyPayments.refetch()}>Retry</button></div> : monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => <div key={month}><span>{new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00Z`))}</span><strong>{money(amount)}</strong></div>)}</div> : <div className="report-empty">{collectionMonth ? 'No successful payments in the selected month.' : 'No successful payments in this period.'}</div>}
         </Panel>
         <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">COLLECTION CHANNELS</div><h2>Collections by method</h2><p>Recorded payments only; voided entries are excluded.</p></div><CircleDollarSign size={18} /></div>
           {methodTotals.length ? <div className="report-breakdown-list">{methodTotals.map(([method, amount]) => {
