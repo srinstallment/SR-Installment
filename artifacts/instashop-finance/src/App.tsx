@@ -11,7 +11,7 @@ import {
   Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, QrCode, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
   CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
-  Phone, MessageCircle, CheckCircle2, AlertTriangle, Copy,
+  Phone, MessageCircle, CheckCircle2, AlertTriangle, Copy, LogIn,
 } from 'lucide-react';
 import {
   getGetDashboardQueryKey,
@@ -335,21 +335,26 @@ function SignInPage() {
   };
   if (session.data?.authenticated) return <Redirect to="/dashboard" />;
   return <div className="sign-in-page">
-    <div className="signin-aside"><Link className="brand brand-dark" href="/" data-testid="link-signin-brand"><img src={`${basePath}/logo.svg`} alt="" /><span>InstaShop<span>Business Suite</span></span></Link><div className="signin-aside-copy"><div className="eyebrow">SHOP ADMINISTRATION</div><h1>Good finance starts with a clear picture.</h1><p>Your customer records and device schedules, protected in one private workspace.</p><div className="signin-assurance"><ShieldCheck size={19} /><span>Authorized shop administrators only</span></div></div><span className="signin-aside-foot">INSTASHOP BUSINESS SUITE · PRIVATE ACCESS</span></div>
-    <div className="signin-form-wrap"><section className="admin-signin-card" aria-labelledby="admin-signin-title">
-      <div className="eyebrow">ADMINISTRATOR ACCESS</div><h2 id="admin-signin-title">Welcome back</h2><p>Sign in to your private InstaShop workspace.</p>
+    <div className="signin-form-wrap">
+      <Link className="signin-brand" href="/" data-testid="link-signin-brand" aria-label="InstaShop Business Suite home">
+        <span className="signin-logo-mark" aria-hidden="true">IS</span>
+        <span className="signin-brand-copy"><strong>InstaShop</strong><small>BUSINESS SUITE</small></span>
+      </Link>
+      <section className="admin-signin-card" aria-labelledby="admin-signin-title">
+      <h2 id="admin-signin-title">Welcome back</h2><p>Sign in to your business workspace to manage customers, installments, payments, reminders, and reports.</p>
       <form className="admin-signin-form" onSubmit={submit}>
-        <Field label="Email address"><input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Administrator email" disabled={otpStep} data-testid="input-admin-email" /></Field>
-        <Field label="Password"><div className="password-input-wrap"><input required type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password" disabled={otpStep} data-testid="input-admin-password" /><button type="button" className="password-visibility" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} data-testid="button-toggle-password">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></Field>
+        <Field label="Email address"><input required type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" disabled={otpStep} data-testid="input-admin-email" /></Field>
+        <Field label="Password"><div className="password-input-wrap"><input required type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter password" disabled={otpStep} data-testid="input-admin-password" /><button type="button" className="password-visibility" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} data-testid="button-toggle-password">{showPassword ? 'Hide' : 'Show'}</button></div></Field>
         {otpStep && <Field label="Email verification code" hint="The code expires after 10 minutes."><input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" data-testid="input-admin-otp" /></Field>}
         {signinMessage && <p className="admin-signin-message" role="status" data-testid="status-admin-signin-message">{signinMessage}</p>}
         {error && <p className="admin-signin-error" role="alert" data-testid="status-admin-signin-error">{error}</p>}
-        <Button type="submit" disabled={login.isPending || !email.trim() || !password || (otpStep && otpCode.length !== 6)} className="admin-signin-submit" data-testid="button-admin-signin">{login.isPending ? 'Signing in…' : otpStep ? 'Verify and sign in' : 'Sign in'}</Button>
+        {!otpStep && <div className="signin-recovery"><button type="button" className="signin-text-button" onClick={() => setRecoveryOpen(true)}>Forgot password?</button></div>}
+        <Button type="submit" disabled={login.isPending || !email.trim() || !password || (otpStep && otpCode.length !== 6)} className="admin-signin-submit" data-testid="button-admin-signin">{login.isPending ? 'Signing in…' : otpStep ? 'Verify and sign in' : <><LogIn size={16} />Sign in</>}</Button>
         {otpStep && <div className="signin-otp-actions"><button type="button" className="signin-text-button" onClick={resendOtp} disabled={login.isPending}>Send a new code</button><button type="button" className="signin-text-button" onClick={() => { setOtpStep(false); setOtpCode(''); setError(''); setSigninMessage(''); }}>Use different credentials</button></div>}
       </form>
-      {!otpStep && <div className="signin-recovery"><button type="button" className="signin-text-button" onClick={() => setRecoveryOpen(true)}>Forgot password?</button></div>}
-      <div className="admin-signin-note"><ShieldCheck size={15} />Private administrator access · no public registration</div>
-    </section></div>
+      </section>
+      <footer className="signin-footer">© 2026 InstaShop</footer>
+    </div>
     {recoveryOpen && <Dialog title="Reset administrator password" description="Your sign-in credentials are protected in Railway variables." onClose={() => setRecoveryOpen(false)} testId="dialog-password-recovery"><p className="profile-help">Update the ADMIN_LOGIN_PASSWORD variable for the InstaShop service in Railway, then sign in with the new value. Login credentials are not stored or changed in this page.</p><div className="dialog-actions"><Button type="button" onClick={() => setRecoveryOpen(false)} data-testid="button-close-password-recovery">Back to sign in</Button></div></Dialog>}
   </div>;
 }
