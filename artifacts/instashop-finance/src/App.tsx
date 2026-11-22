@@ -2140,7 +2140,7 @@ function SettingsPage() {
           <Field label="LockGuardAgent.apk download URL" hint="Use a direct HTTPS download link that new Android devices can reach.">
             <input type="url" maxLength={2048} value={workspaceForm.androidAgentApkUrl} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentApkUrl: event.target.value })} placeholder="https://your-site.example/LockGuardAgent.apk" data-testid="input-android-agent-apk-url" />
           </Field>
-          <Field label="Android package component name" hint="Default: com.fazalrabi.lockguard/.MyDeviceAdminReceiver">
+          <Field label="Android package component name" hint="Default: app.instashops.deviceguard/.MyDeviceAdminReceiver">
             <input required maxLength={255} value={workspaceForm.androidAgentComponentName} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentComponentName: event.target.value })} data-testid="input-android-agent-component-name" />
           </Field>
           <Field label="APK signing-certificate SHA-256 checksum" hint="Android uses a Base64URL certificate digest. A 64-character hexadecimal SHA-256 digest is converted when generating the QR.">

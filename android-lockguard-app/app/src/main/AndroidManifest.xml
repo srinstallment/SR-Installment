@@ -14,7 +14,7 @@
         android:usesCleartextTraffic="false">
 
         <activity
-            android:name=".LockScreenActivity"
+            android:name="app.instashops.deviceguard.LockScreenActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
@@ -24,7 +24,7 @@
             android:turnScreenOn="true" />
 
         <activity
-            android:name=".MainActivity"
+            android:name="app.instashops.deviceguard.MainActivity"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>
@@ -34,7 +34,7 @@
         </activity>
 
         <receiver
-            android:name=".MyDeviceAdminReceiver"
+            android:name="app.instashops.deviceguard.MyDeviceAdminReceiver"
             android:description="@string/device_admin_description"
             android:exported="true"
             android:label="LockGuard Device Management"
@@ -49,7 +49,7 @@
         </receiver>
 
         <receiver
-            android:name=".BootReceiver"
+            android:name="app.instashops.deviceguard.BootReceiver"
             android:directBootAware="false"
             android:enabled="true"
             android:exported="false">

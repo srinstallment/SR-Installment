@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.vertex.lockguard"
+    namespace = "app.instashops.deviceguard"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.vertex.lockguard"
+        applicationId = "app.instashops.deviceguard"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

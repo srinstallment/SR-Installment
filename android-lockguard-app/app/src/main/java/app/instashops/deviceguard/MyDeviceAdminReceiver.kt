@@ -1,4 +1,4 @@
-package com.vertex.lockguard
+package app.instashops.deviceguard
 
 import android.app.admin.DeviceAdminReceiver
 import android.content.Context

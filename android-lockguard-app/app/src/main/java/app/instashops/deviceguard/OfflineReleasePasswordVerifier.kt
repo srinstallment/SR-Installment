@@ -1,4 +1,4 @@
-package com.vertex.lockguard
+package app.instashops.deviceguard
 
 import java.security.MessageDigest
 import java.util.Locale

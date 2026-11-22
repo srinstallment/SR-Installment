@@ -1,4 +1,4 @@
-package com.vertex.lockguard
+package app.instashops.deviceguard
 
 import android.util.Base64
 import java.nio.ByteBuffer

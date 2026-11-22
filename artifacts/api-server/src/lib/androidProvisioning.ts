@@ -1,5 +1,5 @@
 export const DEFAULT_ANDROID_AGENT_COMPONENT_NAME =
-  "com.fazalrabi.lockguard/.MyDeviceAdminReceiver";
+  "app.instashops.deviceguard/.MyDeviceAdminReceiver";
 
 export type AndroidAgentQrSettings = {
   apkUrl: string;

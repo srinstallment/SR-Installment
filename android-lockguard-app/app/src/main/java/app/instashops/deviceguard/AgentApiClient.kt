@@ -1,4 +1,4 @@
-package com.vertex.lockguard
+package app.instashops.deviceguard
 
 import android.content.Context
 import org.json.JSONObject
