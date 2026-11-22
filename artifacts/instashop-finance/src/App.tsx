@@ -1282,6 +1282,13 @@ function InstallmentsPage() {
     const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
     const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
     const next = schedule.find((item) => item.paidAmount + 0.005 < item.amount) || null;
+    const hasUnpaidInstallments = schedule.some((item) => item.paidAmount + 0.005 < item.amount);
+    const hasOverdueInstallments = schedule.some((item) =>
+      item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount
+    );
+    const filterStatus = !hasUnpaidInstallments ? 'completed'
+      : hasOverdueInstallments ? 'overdue'
+        : 'active';
     const status = outstanding <= 0 ? (device.status === 'Released' ? 'Released' : 'Completed')
       : schedule.some((item) => item.status === 'Overdue') ? 'Overdue'
         : device.status === 'Pending' ? 'Pending'
@@ -1289,7 +1296,7 @@ function InstallmentsPage() {
             : /locked/i.test(device.status) ? 'Locked'
               : device.status === 'Released' ? 'Released'
                 : 'Active';
-    return { device, schedule, paid, outstanding, next, status };
+    return { device, schedule, paid, outstanding, next, status, filterStatus };
   }), [devices.data, installments.data]);
   const otherInstallmentRows = useMemo(() => {
     const plans = new Map((otherPlans.data || []).map((plan) => [plan.id, plan]));
@@ -1301,9 +1308,9 @@ function InstallmentsPage() {
       });
   }, [installments.data, otherPlans.data]);
   const rows = useMemo(() => {
-    const matching = planRows.filter(({ device, status }) =>
+    const matching = planRows.filter(({ device, filterStatus }) =>
       `${device.customerName} ${device.customerPhone} ${device.model} ${device.imei}`.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === 'all' || status.toLowerCase() === filter)
+      (filter === 'all' || filterStatus === filter)
     );
     return [...matching].sort((a, b) => sort === 'balance'
       ? b.outstanding - a.outstanding
