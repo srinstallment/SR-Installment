@@ -1093,7 +1093,6 @@ function DevicesPage() {
   };
   return <div className="enter">
     <PageTitle eyebrow="HARDWARE & ENROLLMENT" title="Devices" detail="Manage financed Android phones, schedules and agent-confirmed status." action={<Button onClick={() => { setNotice(''); setOpen(true); }} disabled={!customers.data?.length} data-testid="button-add-device"><Plus size={17} /> Finance a device</Button>} />
-    <div className="safety-callout"><ShieldCheck size={18} /><div><strong>Command status stays honest.</strong><span>A queued request is not an applied device change. The enrolled Android Device Owner agent must acknowledge it first.</span></div></div>
     {notice && <div className="inline-notice" role="status" data-testid="status-device-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-device-feedback"><X size={15} /></button></div>}
      <div className="device-summary-grid">{[
        { key: 'enrolled', label: 'Enrolled devices', value: deviceCounts.enrolled, icon: ShieldCheck },
