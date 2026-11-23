@@ -275,13 +275,12 @@ function scheduleAmounts(
 }
 
 function getSiteUrl(req: Request): string {
-  if (process.env.PUBLIC_APP_URL) {
-    return process.env.PUBLIC_APP_URL.replace(/\/$/, "");
-  }
-  const host = req.get("host");
-  const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0];
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || req.get("host");
+  const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const protocol = forwardedProtocol || req.protocol;
-  return `${protocol}://${host}`;
+  if (host) return `${protocol}://${host}`;
+  return process.env.PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "";
 }
 
 function getEndpoint(req: Request): string {

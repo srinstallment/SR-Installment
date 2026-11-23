@@ -1,4 +1,4 @@
-import { Router, type IRouter, type RequestHandler } from "express";
+import { Router, type IRouter, type Request, type RequestHandler } from "express";
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
 import {
   AgentCheckInBody,
@@ -37,6 +37,15 @@ import {
 import { shopPaymentSettingsTable } from "@workspace/db";
 
 const router: IRouter = Router();
+
+function getSiteUrl(req: Request): string {
+  const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || req.get("host");
+  const forwardedProtocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProtocol || req.protocol;
+  if (host) return `${protocol}://${host}`;
+  return process.env.PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "";
+}
 
 async function getConfiguredFrpAccountIds(): Promise<string[]> {
   const [workspace] = await db
@@ -242,10 +251,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       offlineReleasePassword: offlineReleaseCredential.password,
       offlineReleasePasswordHash: offlineReleaseCredential.hash,
       frpAccountIds,
-      serverEndpoint: `${
-        process.env.PUBLIC_APP_URL?.replace(/\/$/, "") ??
-        `${req.protocol}://${req.get("host")}`
-      }/api/agent/check-in`,
+      serverEndpoint: `${getSiteUrl(req)}/api/agent/check-in`,
     }),
   );
 });
