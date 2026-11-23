@@ -44,6 +44,10 @@ function useAdminSession() {
 }
 
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard };
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+};
 const navItems: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/customers', label: 'Customers', icon: Users },
@@ -231,6 +235,13 @@ function PaymentReceiptDialog({ payment, onClose }: { payment: PaymentRecord; on
 function Shell({ children }: { children: ReactNode }) {
   const [path, setLocation] = useLocation();
   const [mobileNav, setMobileNav] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const [appInstalled, setAppInstalled] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true),
+  );
   const session = useAdminSession();
   const settings = useGetWorkspaceSettings();
   const logout = useAdminLogout();
@@ -244,6 +255,51 @@ function Shell({ children }: { children: ReactNode }) {
     document.documentElement.dataset.timezone = settings.data.timezone;
     document.documentElement.dataset.rowsPerPage = String(settings.data.rowsPerPage);
   }, [settings.data]);
+  useEffect(() => {
+    const standaloneMode = window.matchMedia('(display-mode: standalone)');
+    const syncInstalledState = () => {
+      const standalone = standaloneMode.matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      setAppInstalled(standalone);
+      if (standalone) {
+        setInstallPrompt(null);
+        setInstallHelpOpen(false);
+      }
+    };
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const markInstalled = () => {
+      setAppInstalled(true);
+      setInstallPrompt(null);
+      setInstallHelpOpen(false);
+    };
+    syncInstalledState();
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
+    window.addEventListener('appinstalled', markInstalled);
+    standaloneMode.addEventListener('change', syncInstalledState);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
+      window.removeEventListener('appinstalled', markInstalled);
+      standaloneMode.removeEventListener('change', syncInstalledState);
+    };
+  }, []);
+  const installApp = async () => {
+    if (!installPrompt) {
+      setInstallHelpOpen(true);
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') setAppInstalled(true);
+    } catch {
+      setInstallHelpOpen(true);
+    } finally {
+      setInstallPrompt(null);
+    }
+  };
   const signOut = () => {
     setSignOutError(false);
     logout.mutate(undefined, {
@@ -267,7 +323,10 @@ function Shell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation" data-testid="button-open-navigation"><Menu size={20} /></button>
         <div className="breadcrumbs"><span>InstaShop Business Suite</span><span className="crumb-slash">/</span><strong>{current.label}</strong></div>
-        <div className="topbar-right"><span className="live-label"><span /> Live records</span></div>
+        <div className="topbar-right">
+          {!appInstalled && <Button type="button" variant="outline" className="install-app-button" onClick={installApp} aria-label="Install InstaShop Business Suite" data-testid="button-install-app"><Download size={15} /><span>Install app</span></Button>}
+          <span className="live-label"><span /> Live records</span>
+        </div>
       </header>
       <div className="content-wrap">{children}</div>
       <footer className="app-footer"><span>InstaShop Business Suite</span><span>Private shop workspace · no public sign-up</span></footer>
@@ -275,6 +334,14 @@ function Shell({ children }: { children: ReactNode }) {
     {signOutOpen && <Dialog title="Sign out of InstaShop?" description="Your current administrator session will end. Your customer, payment, and device records will remain unchanged." onClose={() => setSignOutOpen(false)} testId="dialog-sign-out">
       {signOutError && <p className="profile-form-message error" role="alert" data-testid="status-sign-out-error">Sign out could not be completed. Check your connection and try again.</p>}
       <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setSignOutOpen(false)} data-testid="button-cancel-sign-out">Stay signed in</Button><Button type="button" variant="danger" onClick={signOut} disabled={logout.isPending} data-testid="button-confirm-sign-out">{logout.isPending ? 'Signing out…' : 'Sign out'}</Button></div>
+    </Dialog>}
+    {installHelpOpen && <Dialog title="Install InstaShop" description="Add this private workspace to your device for quicker access." onClose={() => setInstallHelpOpen(false)} testId="dialog-install-app">
+      <div className="install-help">
+        <p><strong>Chrome</strong>: open the browser menu <span aria-label="three dots">⋮</span> and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+        <p><strong>Safari on iPhone/iPad</strong>: open Share, then choose <strong>Add to Home Screen</strong>.</p>
+        <p><strong>Desktop</strong>: use the install icon by the address bar or the browser menu’s <strong>Install InstaShop Business Suite</strong> option.</p>
+      </div>
+      <div className="dialog-actions"><Button type="button" onClick={() => setInstallHelpOpen(false)} data-testid="button-close-install-help">Got it</Button></div>
     </Dialog>}
   </div>;
 }
