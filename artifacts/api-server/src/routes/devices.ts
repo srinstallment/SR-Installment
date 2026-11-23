@@ -229,10 +229,23 @@ async function issueDeviceSetupQr(
           expiryCondition,
         ),
       )
-      .returning({ id: devicesTable.id });
+      .returning({
+        id: devicesTable.id,
+        enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+      });
     if (!updated) {
       res.status(409).json({
         error: "The device setup token changed. Refresh the Devices page and try again.",
+      });
+      return;
+    }
+    if (updated.enrollmentTokenHash !== hashToken(nextToken)) {
+      req.log.error(
+        { deviceId: device.id, tokenHashSaved: false },
+        "Device setup token hash could not be verified after save",
+      );
+      res.status(503).json({
+        error: "The new setup token was not saved correctly. Please regenerate it again.",
       });
       return;
     }

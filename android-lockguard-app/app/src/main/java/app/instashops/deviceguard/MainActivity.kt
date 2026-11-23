@@ -3,6 +3,7 @@ package app.instashops.deviceguard
 import android.app.Activity
 import android.app.AlertDialog
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -424,9 +425,14 @@ class MainActivity : Activity() {
         val enrollment = EditText(this).apply {
             hint = "One-time enrollment token from admin"
             setSingleLine(true)
+            setSelectAllOnFocus(true)
             setText(prefs.enrollmentToken.orEmpty())
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
+        }
+        val pasteCurrentToken = Button(this).apply {
+            text = "Paste current token from Admin"
+            isAllCaps = false
         }
         val imei = EditText(this).apply {
             hint = "Phone IMEI"
@@ -444,6 +450,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.GRAY)
         }
         fields.addView(enrollment)
+        fields.addView(pasteCurrentToken)
         fields.addView(imei)
         fields.addView(model)
         val feedback = text(
@@ -457,7 +464,7 @@ class MainActivity : Activity() {
         fields.addView(feedback)
         val dialog = AlertDialog.Builder(this)
             .setTitle("Enroll this device")
-            .setMessage("The setup QR token is filled automatically. Enrollment sends the phone IMEI and consent version to the configured HTTPS server.")
+            .setMessage("The token shown here is saved on this phone. Regenerating it in Admin does not update the phone automatically. Copy the current Device Token in the Setup QR modal, then tap “Paste current token from Admin” before retrying.")
             .setView(fields)
             .setNegativeButton("Cancel", null)
             .setPositiveButton(if (autoSubmit) "Enrolling…" else "Enroll", null)
@@ -472,6 +479,24 @@ class MainActivity : Activity() {
                 feedback.setTextColor(
                     if (success) Color.rgb(110, 231, 183) else Color.rgb(255, 153, 153),
                 )
+            }
+            pasteCurrentToken.setOnClickListener {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                val copiedToken = clipboard?.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(this)
+                    ?.toString()
+                    ?.trim()
+                if (copiedToken.isNullOrBlank()) {
+                    setFeedback("Copy the current Device Token from Admin first.")
+                } else if (copiedToken.length !in 16..256) {
+                    setFeedback("The clipboard text does not look like a valid setup token. Copy the Device Token, not the JSON.")
+                } else {
+                    enrollment.setText(copiedToken)
+                    enrollment.setSelection(enrollment.text.length)
+                    setFeedback("The current Admin token replaced the saved value. You can retry enrollment.", success = true)
+                }
             }
             fun submitEnrollment() {
                 if (completed) {
