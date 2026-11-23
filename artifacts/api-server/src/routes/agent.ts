@@ -132,7 +132,7 @@ const requireDeviceToken: RequestHandler = async (req, res, next) => {
   next();
 };
 
-router.post("/agent/enroll", async (req, res): Promise<void> => {
+router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void> => {
   const body = EnrollAgentBody.safeParse(normalizeEnrollmentBody(req.body));
   if (!body.success) {
     res.status(400).json({ error: body.error.message });
@@ -251,7 +251,7 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
 });
 
 router.post(
-  "/agent/check-in",
+  ["/agent/check-in", "/device/check-in"],
   requireDeviceToken,
   async (req, res): Promise<void> => {
     const body = AgentCheckInBody.safeParse(req.body);
