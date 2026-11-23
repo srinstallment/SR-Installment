@@ -84,6 +84,30 @@ function firstString(
   return undefined;
 }
 
+const enrollmentRequestFieldNames = new Set([
+  "enrollmentToken",
+  "enrollment_token",
+  "deviceToken",
+  "device_token",
+  "token",
+  "imei",
+  "IMEI",
+  "deviceImei",
+  "device_imei",
+  "model",
+  "deviceModel",
+  "device_model",
+  "appVersion",
+  "app_version",
+  "consentVersion",
+  "consent_version",
+]);
+
+function getEnrollmentRequestFieldNames(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  return Object.keys(value).filter((key) => enrollmentRequestFieldNames.has(key));
+}
+
 function normalizeEnrollmentBody(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const source = value as Record<string, unknown>;
@@ -142,8 +166,13 @@ const requireDeviceToken: RequestHandler = async (req, res, next) => {
 };
 
 router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void> => {
+  const requestFields = getEnrollmentRequestFieldNames(req.body);
   const body = EnrollAgentBody.safeParse(normalizeEnrollmentBody(req.body));
   if (!body.success) {
+    req.log.warn(
+      { requestFields },
+      "Agent enrollment request did not match the expected body fields",
+    );
     res.status(400).json({ error: body.error.message });
     return;
   }
@@ -152,17 +181,81 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     res.status(400).json({ error: "The submitted IMEI must contain 8–32 digits." });
     return;
   }
-  const [device] = await db
-    .select()
-    .from(devicesTable)
-    .where(
-      and(
-        eq(devicesTable.enrollmentTokenHash, hashToken(body.data.enrollmentToken)),
-        gt(devicesTable.enrollmentExpiresAt, new Date()),
-      ),
-    )
-    .limit(1);
+  const enrollmentTokenHash = hashToken(body.data.enrollmentToken);
+  const enrollmentTokenCondition = or(
+    eq(devicesTable.enrollmentTokenHash, enrollmentTokenHash),
+    // Compatibility for legacy records that may have saved the token directly
+    // in the hash column. New tokens are never stored in plaintext.
+    eq(devicesTable.enrollmentTokenHash, body.data.enrollmentToken),
+  );
+  let device:
+    | {
+        id: string;
+        customerId: string;
+        model: string;
+        imei: string;
+        enrollmentTokenHash: string | null;
+        enrollmentExpiresAt: Date | null;
+        agentEnrolled: boolean;
+        status: DeviceStatus;
+        offlinePinSeedEncrypted: string | null;
+      }
+    | undefined;
+  try {
+    [device] = await db
+      .select({
+        id: devicesTable.id,
+        customerId: devicesTable.customerId,
+        model: devicesTable.model,
+        imei: devicesTable.imei,
+        enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+        enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
+        agentEnrolled: devicesTable.agentEnrolled,
+        status: devicesTable.status,
+        offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
+      })
+      .from(devicesTable)
+      .where(enrollmentTokenCondition)
+      .limit(1);
+  } catch (error) {
+    const databaseErrorCode = (error as { code?: string }).code ?? "unknown";
+    req.log.error(
+      { databaseErrorCode },
+      "Agent enrollment token lookup failed",
+    );
+    res.status(503).json({
+      error: "Enrollment verification is temporarily unavailable.",
+    });
+    return;
+  }
   if (!device) {
+    req.log.warn(
+      { requestFields, tokenMatched: false },
+      "Agent enrollment token did not match a device record",
+    );
+    res.status(401).json({
+      error: "Enrollment token is invalid, expired, or already used.",
+    });
+    return;
+  }
+  if (
+    !device.enrollmentExpiresAt ||
+    device.enrollmentExpiresAt.getTime() <= Date.now()
+  ) {
+    req.log.warn(
+      { deviceId: device.id, requestFields, rejection: "expired" },
+      "Agent enrollment token was expired",
+    );
+    res.status(401).json({
+      error: "Enrollment token is invalid, expired, or already used.",
+    });
+    return;
+  }
+  if (device.agentEnrolled || device.status === "Released") {
+    req.log.warn(
+      { deviceId: device.id, requestFields, rejection: "already_used" },
+      "Agent enrollment token was already used",
+    );
     res.status(401).json({
       error: "Enrollment token is invalid, expired, or already used.",
     });
@@ -203,7 +296,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .where(
         and(
           eq(devicesTable.id, device.id),
-          eq(devicesTable.enrollmentTokenHash, hashToken(body.data.enrollmentToken)),
+          enrollmentTokenCondition,
           gt(devicesTable.enrollmentExpiresAt, new Date()),
           eq(devicesTable.agentEnrolled, false),
         ),
@@ -218,7 +311,14 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       });
       return;
     }
-    throw error;
+    req.log.error(
+      { deviceId: device.id, databaseErrorCode: databaseError.code ?? "unknown" },
+      "Agent enrollment update failed",
+    );
+    res.status(503).json({
+      error: "Enrollment could not be completed. Please retry shortly.",
+    });
+    return;
   }
   if (!enrolledDeviceId) {
     res.status(401).json({
