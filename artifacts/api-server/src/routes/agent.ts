@@ -234,7 +234,8 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       "Agent enrollment token did not match a device record",
     );
     res.status(401).json({
-      error: "Enrollment token is invalid, expired, or already used.",
+      error:
+        "This token is not active for a pending device. Open Setup QR for the same device in Admin, replace the token in this enrollment dialog with the current Device Token, then tap Retry.",
     });
     return;
   }
@@ -247,7 +248,8 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       "Agent enrollment token was expired",
     );
     res.status(401).json({
-      error: "Enrollment token is invalid, expired, or already used.",
+      error:
+        "This setup token has expired. Open Setup QR for this device in Admin, replace the token in this enrollment dialog with the current Device Token, then tap Retry.",
     });
     return;
   }
@@ -257,7 +259,10 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       "Agent enrollment token was already used",
     );
     res.status(401).json({
-      error: "Enrollment token is invalid, expired, or already used.",
+      error:
+        device.status === "Released"
+          ? "This device has already been released and cannot be enrolled."
+          : "This device is already enrolled. Use Check In instead of enrolling it again.",
     });
     return;
   }
