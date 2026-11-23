@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type RequestHandler } from "express";
-import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or } from "drizzle-orm";
 import {
   AgentCheckInBody,
   AgentCheckInResponse,
@@ -21,7 +21,10 @@ import {
   workspaceSettingsTable,
 } from "@workspace/db";
 import { applyDueState } from "../lib/deviceEnforcement";
-import { getTodayCalendarDate } from "../lib/security";
+import {
+  createEnrollmentToken,
+  getTodayCalendarDate,
+} from "../lib/security";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { createOpaqueToken, hashToken } from "../lib/security";
 import { getAdminNotificationEmail } from "../lib/adminSession";
@@ -201,6 +204,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         offlinePinSeedEncrypted: string | null;
       }
     | undefined;
+  let tokenMatchMode: "stored_hash" | "signed_pending_token" | undefined;
   try {
     [device] = await db
       .select({
@@ -217,6 +221,42 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .from(devicesTable)
       .where(enrollmentTokenCondition)
       .limit(1);
+    if (device) {
+      tokenMatchMode = "stored_hash";
+    } else {
+      // QR tokens are signed from the device ID and expiry. If a legacy or
+      // externally-created row has a mismatched stored hash, verify the same
+      // signed token against eligible rows without trusting the IMEI.
+      const candidates = await db
+        .select({
+          id: devicesTable.id,
+          customerId: devicesTable.customerId,
+          model: devicesTable.model,
+          imei: devicesTable.imei,
+          enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+          enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
+          agentEnrolled: devicesTable.agentEnrolled,
+          status: devicesTable.status,
+          offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
+        })
+        .from(devicesTable)
+        .where(
+          and(
+            eq(devicesTable.agentEnrolled, false),
+            ne(devicesTable.status, "Released"),
+            gt(devicesTable.enrollmentExpiresAt, new Date()),
+          ),
+        );
+      device = candidates.find(
+        (candidate) =>
+          candidate.enrollmentExpiresAt !== null &&
+          createEnrollmentToken(candidate.id, candidate.enrollmentExpiresAt) ===
+            body.data.enrollmentToken,
+      );
+      if (device) {
+        tokenMatchMode = "signed_pending_token";
+      }
+    }
   } catch (error) {
     const databaseErrorCode = (error as { code?: string }).code ?? "unknown";
     req.log.error(
@@ -301,9 +341,12 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .where(
         and(
           eq(devicesTable.id, device.id),
-          enrollmentTokenCondition,
+          device.enrollmentTokenHash
+            ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
+            : isNull(devicesTable.enrollmentTokenHash),
           gt(devicesTable.enrollmentExpiresAt, new Date()),
           eq(devicesTable.agentEnrolled, false),
+          ne(devicesTable.status, "Released"),
         ),
       )
       .returning({ id: devicesTable.id });
@@ -345,7 +388,10 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
   });
   await applyDueState(device.id);
   const frpAccountIds = await getConfiguredFrpAccountIds();
-  req.log.info({ deviceId: device.id, appVersion: body.data.appVersion }, "Device agent enrolled");
+  req.log.info(
+    { deviceId: device.id, appVersion: body.data.appVersion, tokenMatchMode },
+    "Device agent enrolled",
+  );
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
   res.json(
