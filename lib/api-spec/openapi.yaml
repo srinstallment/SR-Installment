@@ -295,8 +295,8 @@ paths:
     post:
       operationId: generateDeviceSetupQr
       tags: [devices]
-      summary: Rotate a pending device enrollment token and build its Android setup QR payload
-      description: Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
+      summary: Return an unused pending device enrollment token and build its Android setup QR payload
+      description: Reuses the current one-time token while it remains unused and unexpired. A new token is issued only when the prior token has expired or cannot be recovered from a legacy record.
       security: [{ adminSession: [] }]
       parameters:
         - in: path
@@ -1262,6 +1262,7 @@ components:
         smsSender: { type: ["string", "null"] }
     AgentEnrollmentInput:
       type: object
+      description: The server accepts enrollmentToken, enrollment_token, deviceToken, device_token, or token for the one-time enrollment credential; imei, IMEI, deviceImei, or device_imei for the phone identifier; and model, deviceModel, or device_model for the phone model. consentVersion may also be supplied as consent_version.
       required: [enrollmentToken, imei, model, appVersion, consentVersion]
       properties:
         enrollmentToken: { type: string, minLength: 16, maxLength: 256 }

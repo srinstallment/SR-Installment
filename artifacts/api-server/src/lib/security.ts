@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 export function createOpaqueToken(): string {
   return randomBytes(32).toString("base64url");
@@ -6,6 +6,21 @@ export function createOpaqueToken(): string {
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Derives the same expiring enrollment credential for a device without storing
+ * its plaintext in the database. SESSION_SECRET is already required for the
+ * device recovery credentials and must remain stable for the token lifetime.
+ */
+export function createEnrollmentToken(deviceId: string, expiresAt: Date): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    throw new Error("A 32-character SESSION_SECRET is required for device enrollment.");
+  }
+  return createHmac("sha256", secret)
+    .update(`instashop-device-enrollment-v1:${deviceId}:${expiresAt.toISOString()}`)
+    .digest("base64url");
 }
 
 export function getTodayCalendarDate(

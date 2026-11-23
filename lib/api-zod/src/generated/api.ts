@@ -410,8 +410,8 @@ export const GetOfflineReleasePasswordResponse = zod.object({
 
 
 /**
- * Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
- * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ * Reuses the current one-time token while it remains unused and unexpired. A new token is issued only when the prior token has expired or cannot be recovered from a legacy record.
+ * @summary Return an unused pending device enrollment token and build its Android setup QR payload
  */
 export const GenerateDeviceSetupQrParams = zod.object({
   "deviceId": zod.coerce.string().uuid()
@@ -1293,7 +1293,7 @@ export const EnrollAgentBody = zod.object({
   "model": zod.string().min(enrollAgentBodyModelMin).max(enrollAgentBodyModelMax),
   "appVersion": zod.string().max(enrollAgentBodyAppVersionMax),
   "consentVersion": zod.enum(['lockguard-device-management-v2'])
-})
+}).describe('The server accepts enrollmentToken, enrollment_token, deviceToken, device_token, or token for the one-time enrollment credential; imei, IMEI, deviceImei, or device_imei for the phone identifier; and model, deviceModel, or device_model for the phone model. consentVersion may also be supplied as consent_version.')
 
 export const enrollAgentResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
 export const enrollAgentResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');

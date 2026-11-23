@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter, type Request } from "express";
 import {
   and,
   asc,
   eq,
   ilike,
+  isNull,
   ne,
   or,
   sql,
@@ -32,7 +34,13 @@ import {
   paymentsTable,
   workspaceSettingsTable,
 } from "@workspace/db";
-import { addMonths, createOpaqueToken, hashToken, splitMoney } from "../lib/security";
+import {
+  addMonths,
+  createEnrollmentToken,
+  createOpaqueToken,
+  hashToken,
+  splitMoney,
+} from "../lib/security";
 import { toDeviceView } from "../lib/deviceViews";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
@@ -137,6 +145,8 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
       id: devicesTable.id,
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
+      enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+      enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
     })
     .from(devicesTable)
     .where(eq(devicesTable.id, params.data.deviceId))
@@ -167,32 +177,64 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
     return;
   }
 
-  const deviceToken = createOpaqueToken();
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const [updated] = await db
-    .update(devicesTable)
-    .set({
-      enrollmentTokenHash: hashToken(deviceToken),
-      enrollmentExpiresAt: expiresAt,
-    })
-    .where(
-      and(
-        eq(devicesTable.id, device.id),
-        eq(devicesTable.agentEnrolled, false),
-        ne(devicesTable.status, "Released"),
-      ),
-    )
-    .returning({ id: devicesTable.id });
-  if (!updated) {
-    res.status(409).json({
-      error: "The device state changed. Refresh the Devices page and try again.",
-    });
-    return;
+  let deviceToken: string | null = null;
+  let expiresAt: Date | null = null;
+  if (
+    device.enrollmentTokenHash &&
+    device.enrollmentExpiresAt &&
+    device.enrollmentExpiresAt.getTime() > Date.now()
+  ) {
+    const existingToken = createEnrollmentToken(
+      device.id,
+      device.enrollmentExpiresAt,
+    );
+    if (hashToken(existingToken) === device.enrollmentTokenHash) {
+      deviceToken = existingToken;
+      expiresAt = device.enrollmentExpiresAt;
+    }
+  }
+
+  // Records created before deterministic enrollment tokens were introduced
+  // contain only an unrecoverable hash. Rotate those once; later modal opens
+  // can recover the same token until it is used or expires.
+  if (!deviceToken || !expiresAt) {
+    const nextExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const nextToken = createEnrollmentToken(device.id, nextExpiry);
+    const tokenCondition = device.enrollmentTokenHash
+      ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
+      : isNull(devicesTable.enrollmentTokenHash);
+    const expiryCondition = device.enrollmentExpiresAt
+      ? eq(devicesTable.enrollmentExpiresAt, device.enrollmentExpiresAt)
+      : isNull(devicesTable.enrollmentExpiresAt);
+    const [updated] = await db
+      .update(devicesTable)
+      .set({
+        enrollmentTokenHash: hashToken(nextToken),
+        enrollmentExpiresAt: nextExpiry,
+      })
+      .where(
+        and(
+          eq(devicesTable.id, device.id),
+          eq(devicesTable.agentEnrolled, false),
+          ne(devicesTable.status, "Released"),
+          tokenCondition,
+          expiryCondition,
+        ),
+      )
+      .returning({ id: devicesTable.id });
+    if (!updated) {
+      res.status(409).json({
+        error: "The device setup token changed. Refresh the Devices page and try again.",
+      });
+      return;
+    }
+    deviceToken = nextToken;
+    expiresAt = nextExpiry;
   }
 
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
-  req.log.info({ deviceId: device.id }, "Device setup QR token rotated");
+  req.log.info({ deviceId: device.id }, "Device setup QR token issued");
   res.json(
     GenerateDeviceSetupQrResponse.parse({
       deviceToken,
@@ -362,18 +404,21 @@ router.post("/devices", async (req, res): Promise<void> => {
     });
     return;
   }
-  const token = createOpaqueToken();
   const enrollmentExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  let token = "";
 
   try {
     let device: typeof devicesTable.$inferSelect | undefined;
     for (let attempt = 0; attempt < 5 && !device; attempt += 1) {
       const offlineReleaseCredential = createOfflineReleaseCredential();
+      const deviceId = randomUUID();
+      token = createEnrollmentToken(deviceId, enrollmentExpiresAt);
       try {
         device = await db.transaction(async (tx) => {
           const [created] = await tx
             .insert(devicesTable)
             .values({
+              id: deviceId,
               customerId,
               model: body.data.model.trim(),
               imei,

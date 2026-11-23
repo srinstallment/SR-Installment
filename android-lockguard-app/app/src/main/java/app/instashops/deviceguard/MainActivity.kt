@@ -2,6 +2,7 @@ package app.instashops.deviceguard
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -18,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.telephony.TelephonyManager
+import android.os.Build
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -40,6 +43,8 @@ class MainActivity : Activity() {
     private lateinit var configureButton: Button
     private lateinit var releaseButton: Button
     private lateinit var content: LinearLayout
+    private var provisioningEnrollmentFlowStarted = false
+    private var enrollmentPermissionRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +63,9 @@ class MainActivity : Activity() {
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8001)
         }
-        if (prefs.serverBaseUrl == BuildConfig.DEFAULT_SERVER_URL) {
+        if (prefs.enrollmentToken != null) {
+            content.post { startProvisionedEnrollmentFlow() }
+        } else if (prefs.serverBaseUrl == BuildConfig.DEFAULT_SERVER_URL) {
             showConfigureServer()
         }
     }
@@ -237,6 +244,7 @@ class MainActivity : Activity() {
 
             If you accept and this device is enrolled as Device Owner, the app can:
             • check installment status with the shop server;
+            • request phone-state permission to read the IMEI for device matching, or let you enter it manually if Android does not provide it;
             • display the due date and grace period;
             • restrict factory reset, safe boot, and USB debugging while the installment plan is active;
             • block uninstall until the shop releases the device;
@@ -265,8 +273,94 @@ class MainActivity : Activity() {
                     Toast.LENGTH_LONG,
                 ).show()
                 SyncScheduler.enqueueNow(this)
+                if (!prefs.enrollmentToken.isNullOrBlank()) {
+                    provisioningEnrollmentFlowStarted = false
+                    startProvisionedEnrollmentFlow()
+                }
             }
             .show()
+    }
+
+    private fun startProvisionedEnrollmentFlow() {
+        val enrollmentToken = prefs.enrollmentToken ?: return
+        if (provisioningEnrollmentFlowStarted) return
+        provisioningEnrollmentFlowStarted = true
+
+        if (!policy.isDeviceOwner()) {
+            showEnrollmentDialog(
+                initialMessage = "This phone is not provisioned as Device Owner. The setup QR must complete Android device-owner setup before enrollment.",
+            )
+            return
+        }
+        if (!prefs.consentAccepted || prefs.consentVersion != AgentPrefs.CONSENT_VERSION) {
+            provisioningEnrollmentFlowStarted = false
+            showConsentNotice()
+            return
+        }
+        if (!policy.areConsentedPoliciesApplied()) {
+            showEnrollmentDialog(
+                initialMessage = "Enrollment is waiting because the consented device policies could not be applied. Review device setup, then try again.",
+            )
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            enrollmentPermissionRequested = true
+            requestPermissions(
+                arrayOf(Manifest.permission.READ_PHONE_STATE),
+                REQUEST_IMEI_PERMISSION,
+            )
+            return
+        }
+
+        val imei = readDeviceImei()
+        if (imei.isNullOrBlank()) {
+            showEnrollmentDialog(
+                initialMessage = "The phone did not provide an IMEI automatically. Enter the device IMEI below to finish enrollment.",
+            )
+        } else {
+            showEnrollmentDialog(
+                suggestedImei = imei,
+                initialMessage = "Device details are ready. Secure enrollment is starting.",
+                autoSubmit = true,
+            )
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun readDeviceImei(): String? {
+        val telephony = getSystemService(TELEPHONY_SERVICE) as? TelephonyManager
+            ?: return null
+        val candidates = runCatching {
+            buildList {
+                add(telephony.imei)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    add(telephony.getImei(1))
+                }
+            }
+        }.getOrDefault(emptyList())
+        return candidates
+            .filterNotNull()
+            .map { it.replace("\\s".toRegex(), "") }
+            .firstOrNull { it.matches(Regex("^[0-9]{8,32}$")) }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_IMEI_PERMISSION || !enrollmentPermissionRequested) return
+        enrollmentPermissionRequested = false
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            provisioningEnrollmentFlowStarted = false
+            startProvisionedEnrollmentFlow()
+        } else {
+            provisioningEnrollmentFlowStarted = true
+            showEnrollmentDialog(
+                initialMessage = "IMEI permission was not granted. Enter the phone's IMEI manually to continue; the enrollment token is already filled.",
+            )
+        }
     }
 
     private fun showConfigureServer() {
@@ -318,23 +412,11 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showEnrollmentDialog() {
-        if (!policy.isDeviceOwner() || !prefs.consentAccepted) {
-            Toast.makeText(
-                this,
-                "Provision as Device Owner and accept the management notice before enrollment.",
-                Toast.LENGTH_LONG,
-            ).show()
-            return
-        }
-        if (!policy.areConsentedPoliciesApplied()) {
-            Toast.makeText(
-                this,
-                "Required management policies are not active. Review the consent notice to retry before enrollment.",
-                Toast.LENGTH_LONG,
-            ).show()
-            return
-        }
+    private fun showEnrollmentDialog(
+        suggestedImei: String = prefs.deviceImei,
+        initialMessage: String = "",
+        autoSubmit: Boolean = false,
+    ) {
         val fields = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -342,13 +424,15 @@ class MainActivity : Activity() {
         val enrollment = EditText(this).apply {
             hint = "One-time enrollment token from admin"
             setSingleLine(true)
+            setText(prefs.enrollmentToken.orEmpty())
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
         val imei = EditText(this).apply {
-            hint = "IMEI assigned by the shop"
+            hint = "Phone IMEI"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setText(suggestedImei)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
@@ -362,48 +446,103 @@ class MainActivity : Activity() {
         fields.addView(enrollment)
         fields.addView(imei)
         fields.addView(model)
-        AlertDialog.Builder(this)
+        val feedback = text(
+            initialMessage,
+            13f,
+            if (initialMessage.isBlank()) Color.rgb(245, 184, 68) else Color.rgb(245, 184, 68),
+        ).apply {
+            setPadding(0, dp(12), 0, dp(4))
+            visibility = if (initialMessage.isBlank()) View.GONE else View.VISIBLE
+        }
+        fields.addView(feedback)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Enroll this device")
-            .setMessage("Enrollment sends the one-time token and IMEI to the HTTPS server. Use the enrollment token only for the assigned phone.")
+            .setMessage("The setup QR token is filled automatically. Enrollment sends the phone IMEI and consent version to the configured HTTPS server.")
             .setView(fields)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Enroll") { _, _ ->
+            .setPositiveButton(if (autoSubmit) "Enrolling…" else "Enroll", null)
+            .create()
+        var submitting = false
+        var completed = false
+        dialog.setOnShowListener {
+            val enrollButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            fun setFeedback(message: String, success: Boolean = false) {
+                feedback.text = message
+                feedback.visibility = View.VISIBLE
+                feedback.setTextColor(
+                    if (success) Color.rgb(110, 231, 183) else Color.rgb(255, 153, 153),
+                )
+            }
+            fun submitEnrollment() {
+                if (completed) {
+                    dialog.dismiss()
+                    return
+                }
+                if (submitting) return
                 val enrollmentToken = enrollment.text.toString().trim()
-                val imeiValue = imei.text.toString().trim()
+                val imeiValue = imei.text.toString().replace("\\s".toRegex(), "").trim()
                 if (enrollmentToken.isBlank() || imeiValue.length < 8) {
-                    Toast.makeText(this, "Enter the enrollment token and valid assigned IMEI.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+                    enrollButton.text = "Enroll"
+                    setFeedback("Enter the setup token and a valid phone IMEI.")
+                    return
+                }
+                if (!policy.isDeviceOwner() || !prefs.consentAccepted) {
+                    enrollButton.text = "Enroll"
+                    setFeedback("Device Owner setup and customer consent are required before enrollment.")
+                    return
+                }
+                if (!policy.areConsentedPoliciesApplied()) {
+                    enrollButton.text = "Enroll"
+                    setFeedback("Required consented device policies are not active. Review the setup and try again.")
+                    return
                 }
                 val modelValue = model.text.toString()
+                submitting = true
+                enrollButton.isEnabled = false
+                setFeedback("Contacting the enrollment server…", success = true)
                 Thread {
                     val result = runCatching {
                         AgentApiClient(this).enroll(enrollmentToken, imeiValue, modelValue)
                     }
                     runOnUiThread {
-                        result.onSuccess { response ->
-                            val token = response.optString("deviceToken")
-                            val returnedEndpoint = response.optString("serverEndpoint")
-                            if (token.isBlank()) {
-                                Toast.makeText(this, "Server returned no device credential.", Toast.LENGTH_LONG).show()
-                                return@onSuccess
+                        submitting = false
+                        enrollButton.isEnabled = true
+                        result.fold(
+                            onSuccess = { response ->
+                                val token = response.optString("deviceToken")
+                                val returnedEndpoint = response.optString("serverEndpoint")
+                                if (token.isBlank()) {
+                                    setFeedback("The server did not return a device credential. Check the server response and try again.")
+                                    return@fold
+                                }
+                                prefs.deviceToken = token
+                                prefs.enrollmentToken = null
+                                prefs.acceptServerExtras(response)
+                                prefs.deviceImei = imeiValue
+                                returnedEndpoint.substringBeforeLast("/api/agent/check-in")
+                                    .takeIf { it.startsWith("https://") }
+                                    ?.let { prefs.serverBaseUrl = it }
+                                SyncScheduler.schedule(this)
+                                SyncScheduler.enqueueNow(this)
+                                refreshDetails()
+                                completed = true
+                                enrollButton.text = "Done"
+                                setFeedback("Enrollment successful. The device credential was saved securely and server check-in has started.", success = true)
+                            },
+                            onFailure = { error ->
+                                enrollButton.text = "Retry"
+                                setFeedback("Enrollment failed: ${error.message ?: "The server could not complete enrollment."}")
                             }
-                            prefs.deviceToken = token
-                            prefs.acceptServerExtras(response)
-                            prefs.deviceImei = imeiValue.replace("\\s".toRegex(), "")
-                            returnedEndpoint.substringBeforeLast("/api/agent/check-in")
-                                .takeIf { it.startsWith("https://") }
-                                ?.let { prefs.serverBaseUrl = it }
-                            SyncScheduler.schedule(this)
-                            SyncScheduler.enqueueNow(this)
-                            refreshDetails()
-                            Toast.makeText(this, "Device enrolled. Check-in is starting.", Toast.LENGTH_LONG).show()
-                        }.onFailure {
-                            Toast.makeText(this, it.message ?: "Enrollment failed.", Toast.LENGTH_LONG).show()
-                        }
+                        )
                     }
                 }.start()
             }
-            .show()
+            enrollButton.setOnClickListener { submitEnrollment() }
+            if (autoSubmit) {
+                dialog.window?.decorView?.postDelayed({ submitEnrollment() }, 250)
+            }
+        }
+        dialog.show()
     }
 
     private fun doCheckIn() {
@@ -551,5 +690,9 @@ class MainActivity : Activity() {
             Instant.parse(value).atZone(java.time.ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
         }.getOrDefault(value)
+    }
+
+    private companion object {
+        const val REQUEST_IMEI_PERMISSION = 8002
     }
 }

@@ -37,6 +37,60 @@ import { shopPaymentSettingsTable } from "@workspace/db";
 
 const router: IRouter = Router();
 
+function firstString(
+  source: Record<string, unknown>,
+  keys: string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (
+      key.toLowerCase().includes("imei") &&
+      typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      value >= 0
+    ) {
+      return String(value);
+    }
+  }
+  return undefined;
+}
+
+function normalizeEnrollmentBody(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const source = value as Record<string, unknown>;
+  return {
+    ...source,
+    enrollmentToken: firstString(source, [
+      "enrollmentToken",
+      "enrollment_token",
+      "deviceToken",
+      "device_token",
+      "token",
+    ]),
+    imei: firstString(source, ["imei", "IMEI", "deviceImei", "device_imei"]),
+    model:
+      firstString(source, ["model", "deviceModel", "device_model"]) ??
+      "Android device",
+    appVersion:
+      firstString(source, ["appVersion", "app_version"]) ?? "unknown",
+    consentVersion: firstString(source, [
+      "consentVersion",
+      "consent_version",
+    ]),
+  };
+}
+
+function isPlaceholderImei(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length < 8 || /^(\d)\1+$/.test(digits)) return true;
+  return (
+    "01234567890123456789".startsWith(digits) ||
+    "12345678901234567890".startsWith(digits) ||
+    "98765432109876543210".startsWith(digits)
+  );
+}
+
 const requireDeviceToken: RequestHandler = async (req, res, next) => {
   const token = req
     .get("authorization")
@@ -60,12 +114,16 @@ const requireDeviceToken: RequestHandler = async (req, res, next) => {
 };
 
 router.post("/agent/enroll", async (req, res): Promise<void> => {
-  const body = EnrollAgentBody.safeParse(req.body);
+  const body = EnrollAgentBody.safeParse(normalizeEnrollmentBody(req.body));
   if (!body.success) {
     res.status(400).json({ error: body.error.message });
     return;
   }
-  const imei = body.data.imei.replace(/\s/g, "");
+  const imei = body.data.imei.replace(/[\s-]/g, "");
+  if (!/^[0-9]{8,32}$/.test(imei)) {
+    res.status(400).json({ error: "The submitted IMEI must contain 8–32 digits." });
+    return;
+  }
   const [device] = await db
     .select()
     .from(devicesTable)
@@ -76,9 +134,18 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
       ),
     )
     .limit(1);
-  if (!device || device.imei !== imei) {
+  if (!device) {
     res.status(401).json({
-      error: "Enrollment token is invalid, expired, or assigned to another IMEI.",
+      error: "Enrollment token is invalid, expired, or already used.",
+    });
+    return;
+  }
+  const normalizedAssignedImei = device.imei.replace(/[\s-]/g, "");
+  const replacePlaceholderImei =
+    normalizedAssignedImei !== imei && isPlaceholderImei(device.imei);
+  if (normalizedAssignedImei !== imei && !replacePlaceholderImei) {
+    res.status(401).json({
+      error: "This enrollment token is assigned to a different phone.",
     });
     return;
   }
@@ -91,18 +158,46 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
         encrypted: device.offlinePinSeedEncrypted,
       }
     : createOfflinePinSeed();
-  await db
-    .update(devicesTable)
-    .set({
-      agentEnrolled: true,
-      agentTokenHash: hashToken(deviceToken),
-      offlinePinSeedEncrypted: offlineSeed.encrypted,
-      enrollmentTokenHash: null,
-      enrollmentExpiresAt: null,
-      lastSeenAt: new Date(),
-      status: "Active",
-    })
-    .where(eq(devicesTable.id, device.id));
+  let enrolledDeviceId: string | undefined;
+  try {
+    const [updated] = await db
+      .update(devicesTable)
+      .set({
+        ...(replacePlaceholderImei ? { imei } : {}),
+        agentEnrolled: true,
+        agentTokenHash: hashToken(deviceToken),
+        offlinePinSeedEncrypted: offlineSeed.encrypted,
+        enrollmentTokenHash: null,
+        enrollmentExpiresAt: null,
+        lastSeenAt: new Date(),
+        status: "Active",
+      })
+      .where(
+        and(
+          eq(devicesTable.id, device.id),
+          eq(devicesTable.enrollmentTokenHash, hashToken(body.data.enrollmentToken)),
+          gt(devicesTable.enrollmentExpiresAt, new Date()),
+          eq(devicesTable.agentEnrolled, false),
+        ),
+      )
+      .returning({ id: devicesTable.id });
+    enrolledDeviceId = updated?.id;
+  } catch (error) {
+    const databaseError = error as { code?: string };
+    if (databaseError.code === "23505" && replacePlaceholderImei) {
+      res.status(409).json({
+        error: "This phone's IMEI is already assigned to another device record.",
+      });
+      return;
+    }
+    throw error;
+  }
+  if (!enrolledDeviceId) {
+    res.status(401).json({
+      error: "Enrollment token has expired or was already used. Generate a new setup QR.",
+    });
+    return;
+  }
   await db.insert(activityTable).values({
     eventType: "agent.enrolled",
     message: `Device Owner agent enrolled for ${device.model}.`,

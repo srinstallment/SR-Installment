@@ -117,6 +117,19 @@ class AgentPrefs(context: Context) {
             }
         }
 
+    var enrollmentToken: String?
+        get() = readSecret(KEY_ENROLLMENT_TOKEN)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                securePrefs.edit()
+                    .remove("${KEY_ENROLLMENT_TOKEN}_iv")
+                    .remove("${KEY_ENROLLMENT_TOKEN}_data")
+                    .apply()
+            } else {
+                writeSecret(KEY_ENROLLMENT_TOKEN, value)
+            }
+        }
+
     var offlinePinSeed: String?
         get() = readSecret(KEY_OFFLINE_PIN_SEED)
         set(value) {
@@ -267,6 +280,7 @@ class AgentPrefs(context: Context) {
 
     fun clearEnrollment() {
         deviceToken = null
+        enrollmentToken = null
         offlinePinSeed = null
         offlineReleasePassword = null
         offlineReleasePasswordHash = null
@@ -375,6 +389,7 @@ class AgentPrefs(context: Context) {
         private const val KEY_SERVER_TIME = "server_time_ms"
         private const val KEY_ELAPSED_TIME = "elapsed_time_ms"
         private const val KEY_DEVICE_TOKEN = "device_token"
+        private const val KEY_ENROLLMENT_TOKEN = "enrollment_token"
         private const val KEY_DEVICE_TOKEN_IV = "device_token_iv"
         private const val KEY_DEVICE_TOKEN_DATA = "device_token_data"
         private const val KEY_OFFLINE_PIN_SEED = "offline_pin_seed"

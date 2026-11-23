@@ -1170,7 +1170,7 @@ function DevicesPage() {
             ? <textarea className="device-qr-json" readOnly value={setupQrJson} aria-label="Android Enterprise provisioning JSON" data-testid="text-device-provisioning-json" />
             : <p className="device-qr-muted">Save the Android Agent URL and checksum in Settings to create the provisioning JSON.</p>}
         </div>
-        {setupQrDialog.expiresAt && <p className="device-qr-expiry">This enrollment token expires {dateTimeLabel(setupQrDialog.expiresAt)}. Generating another QR replaces any previous unused token.</p>}
+        {setupQrDialog.expiresAt && <p className="device-qr-expiry">This unused enrollment token stays the same when you reopen this QR. It expires {dateTimeLabel(setupQrDialog.expiresAt)}.</p>}
         <div className="dialog-actions device-qr-actions">
           <Button type="button" variant="outline" disabled={!setupQrDialog.deviceToken} onClick={() => copySetupValue(setupQrDialog.deviceToken, 'Device token')} data-testid="button-copy-device-setup-token">Copy device token</Button>
           <Button type="button" variant="outline" disabled={!setupQrJson} onClick={() => copySetupValue(setupQrJson, 'Provisioning JSON')} data-testid="button-copy-device-provisioning-json">Copy JSON</Button>

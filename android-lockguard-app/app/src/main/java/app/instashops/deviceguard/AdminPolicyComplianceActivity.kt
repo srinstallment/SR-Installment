@@ -23,7 +23,7 @@ class AdminPolicyComplianceActivity : Activity() {
 
         AgentPrefs(applicationContext).apply {
             serverBaseUrl = serverUrl
-            this.deviceToken = deviceToken
+            enrollmentToken = deviceToken
         }
     }
 

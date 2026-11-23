@@ -1427,8 +1427,8 @@ export const getGenerateDeviceSetupQrUrl = (deviceId: string,) => {
 }
 
 /**
- * Returns a fresh one-time token for a device that is not enrolled or released. Any previously issued unused setup QR for the device is invalidated.
- * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ * Reuses the current one-time token while it remains unused and unexpired. A new token is issued only when the prior token has expired or cannot be recovered from a legacy record.
+ * @summary Return an unused pending device enrollment token and build its Android setup QR payload
  */
 export const generateDeviceSetupQr = async (deviceId: string, options?: Parameters<typeof customFetch>[1]): Promise<DeviceSetupQr> => {
 
@@ -1480,7 +1480,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateDeviceSetupQrMutationVariables = {deviceId: string}
 
     /**
- * @summary Rotate a pending device enrollment token and build its Android setup QR payload
+ * @summary Return an unused pending device enrollment token and build its Android setup QR payload
  */
 export const useGenerateDeviceSetupQr = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateDeviceSetupQr>>, TError,GenerateDeviceSetupQrMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

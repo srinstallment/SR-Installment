@@ -941,6 +941,9 @@ export const AgentEnrollmentInputConsentVersion = {
   'lockguard-device-management-v2': 'lockguard-device-management-v2',
 } as const;
 
+/**
+ * The server accepts enrollmentToken, enrollment_token, deviceToken, device_token, or token for the one-time enrollment credential; imei, IMEI, deviceImei, or device_imei for the phone identifier; and model, deviceModel, or device_model for the phone model. consentVersion may also be supplied as consent_version.
+ */
 export interface AgentEnrollmentInput {
   /**
      * @minLength 16
