@@ -3,7 +3,7 @@ import { db, workspaceSettingsTable } from "@workspace/db";
 import { logger } from "./logger";
 
 export const CURRENT_ANDROID_AGENT_RELEASE = {
-  id: "7f2742e6abd4983b6fdbbb27af76b5a1afeecb5d30d8efa653113bf464d6797b",
+  id: "6651a2c6d12d7e1b8e63f8c8230cec77a2a46cef63edeb345410317f0595d0f9",
   apkUrl:
     "https://instashop-production-b72bfc65.up.railway.app/LockGuardAgent.apk",
   signatureChecksum: "mTeUs_o8CqxFZBfJIuFz2HRrDTw1BB2rwbL-ITlrlio",
