@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.os.SystemClock
 import org.json.JSONObject
+import org.json.JSONArray
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -208,6 +209,29 @@ class AgentPrefs(context: Context) {
         }
     }
 
+    var frpAccountIds: List<String>
+        get() = readSecret(KEY_FRP_ACCOUNT_IDS)
+            ?.let { raw ->
+                runCatching {
+                    val values = JSONArray(raw)
+                    (0 until values.length()).mapNotNull { index ->
+                        values.optString(index).takeIf { it.matches(Regex("^[0-9]{21}$")) }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            ?: emptyList()
+        set(value) {
+            val accountIds = value.distinct().filter { it.matches(Regex("^[0-9]{21}$")) }
+            if (accountIds.isEmpty()) {
+                securePrefs.edit()
+                    .remove("${KEY_FRP_ACCOUNT_IDS}_iv")
+                    .remove("${KEY_FRP_ACCOUNT_IDS}_data")
+                    .apply()
+            } else {
+                writeSecret(KEY_FRP_ACCOUNT_IDS, JSONArray(accountIds).toString())
+            }
+        }
+
     fun mayTryOfflinePin(): Boolean = trustedNowEpochMillis() >= offlinePinBlockedUntil
 
     fun recordOfflinePinFailure(): Int {
@@ -255,6 +279,10 @@ class AgentPrefs(context: Context) {
     }
 
     fun acceptServerExtras(response: JSONObject) {
+        response.optJSONArray("frpAccountIds")?.let { values ->
+            frpAccountIds = (0 until values.length())
+                .mapNotNull { index -> values.optString(index).takeIf(String::isNotBlank) }
+        }
         graceUnlockUntil = response.optString("graceUnlockUntil", "")
             .takeUnless { it.isBlank() || it == "null" }
             .orEmpty()
@@ -284,6 +312,7 @@ class AgentPrefs(context: Context) {
         offlinePinSeed = null
         offlineReleasePassword = null
         offlineReleasePasswordHash = null
+        frpAccountIds = emptyList()
         deviceImei = ""
         consentAccepted = false
         consentVersion = ""
@@ -395,6 +424,7 @@ class AgentPrefs(context: Context) {
         private const val KEY_OFFLINE_PIN_SEED = "offline_pin_seed"
         private const val KEY_OFFLINE_RELEASE_PASSWORD = "offline_release_password"
         private const val KEY_OFFLINE_RELEASE_PASSWORD_HASH = "offline_release_password_hash"
+        private const val KEY_FRP_ACCOUNT_IDS = "frp_account_ids"
         private const val KEY_PENDING_OFFLINE_RELEASE = "pending_offline_release"
         private const val KEY_RELEASE_BLOCKED_UNTIL = "offline_release_blocked_until"
         private const val KEY_RELEASE_FAILURE_COUNT = "offline_release_failure_count"

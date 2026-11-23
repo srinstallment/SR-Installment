@@ -237,6 +237,9 @@ class LockScreenActivity : Activity() {
                         prefs.graceDays = device.optInt("graceDays", prefs.graceDays)
                         prefs.lockMessage = device.optString("lockMessage", prefs.lockMessage)
                     }
+                    if (DevicePolicyController(this).isDeviceOwner()) {
+                        DevicePolicyController(this).applyConsentedPolicies()
+                    }
                     val status = prefs.cachedStatus
                     if (status == "Active" || status == "Released") {
                         prefs.cachedStatus = status

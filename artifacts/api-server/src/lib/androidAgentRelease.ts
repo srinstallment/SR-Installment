@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, workspaceSettingsTable } from "@workspace/db";
 import { logger } from "./logger";
 
-const CURRENT_ANDROID_AGENT_RELEASE = {
+export const CURRENT_ANDROID_AGENT_RELEASE = {
   id: "5f35e99bc4eeb53f8f36d5df76de3f95e27c871eba335098e60f5e9c22e1003c",
   apkUrl:
     "https://instashop-production-b72bfc65.up.railway.app/LockGuardAgent.apk",

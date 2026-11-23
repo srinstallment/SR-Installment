@@ -10,10 +10,10 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-debug-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -43,12 +43,87 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Prepare permanent release keystore
+        working-directory: android-lockguard-app
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_RELEASE_KEYSTORE_BASE64" || { echo "Missing ANDROID_RELEASE_KEYSTORE_BASE64 repository secret." >&2; exit 1; }
+          test -n "$ANDROID_RELEASE_STORE_PASSWORD" || { echo "Missing ANDROID_RELEASE_STORE_PASSWORD repository secret." >&2; exit 1; }
+          test -n "$ANDROID_RELEASE_KEY_ALIAS" || { echo "Missing ANDROID_RELEASE_KEY_ALIAS repository secret." >&2; exit 1; }
+          test -n "$ANDROID_RELEASE_KEY_PASSWORD" || { echo "Missing ANDROID_RELEASE_KEY_PASSWORD repository secret." >&2; exit 1; }
+          keystore="$RUNNER_TEMP/instashop-deviceguard-release.jks"
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          keytool -list -keystore "$keystore" -storetype JKS \
+            -storepass "$ANDROID_RELEASE_STORE_PASSWORD" \
+            -alias "$ANDROID_RELEASE_KEY_ALIAS" >/dev/null
+          echo "ANDROID_RELEASE_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+          unset ANDROID_RELEASE_KEYSTORE_BASE64
+
+      - name: Build signed release APK
+        env:
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
         working-directory: android-lockguard-app
 
-      - name: Upload debug APK
+      - name: Calculate APK and signing-certificate checksums
+        id: release
+        run: |
+          set -euo pipefail
+          apk="android-lockguard-app/app/build/outputs/apk/release/app-release.apk"
+          signer_sha="$( "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2); exit }' )"
+          test "${#signer_sha}" -eq 64 || { echo "Could not read the release signing certificate digest." >&2; exit 1; }
+          signer_checksum="$(printf '%s' "$signer_sha" | xxd -r -p | base64 -w0 | tr '/+' '_-' | tr -d '=')"
+          apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
+          echo "signer_checksum=$signer_checksum" >> "$GITHUB_OUTPUT"
+          echo "apk_sha=$apk_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed APK to Railway web assets
+        run: |
+          cp android-lockguard-app/app/build/outputs/apk/release/app-release.apk \
+            artifacts/instashop-finance/public/LockGuardAgent.apk
+
+      - name: Update production APK route and saved QR checksum
+        env:
+          APK_SHA: ${{ steps.release.outputs.apk_sha }}
+          SIGNER_CHECKSUM: ${{ steps.release.outputs.signer_checksum }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile, writeFile } from "node:fs/promises";
+          const target = "artifacts/api-server/src/lib/androidAgentRelease.ts";
+          let source = await readFile(target, "utf8");
+          const replacements = [
+            [/id: "[a-f0-9]{64}",/, `id: "${process.env.APK_SHA}",`],
+            [/signatureChecksum:\s*"[^"]*",/, `signatureChecksum: "${process.env.SIGNER_CHECKSUM}",`],
+          ];
+          for (const [pattern, replacement] of replacements) {
+            if (!pattern.test(source)) throw new Error(`Could not update release metadata: ${pattern}`);
+            source = source.replace(pattern, replacement);
+          }
+          await writeFile(target, source);
+          NODE
+
+      - name: Commit signed APK and production checksum
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add artifacts/api-server/src/lib/androidAgentRelease.ts \
+            artifacts/instashop-finance/public/LockGuardAgent.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish signed LockGuard APK and QR checksum"
+            git push origin HEAD:main
+          fi
+
+      - name: Upload signed release APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lockguard-agent-debug-apk
-          path: android-lockguard-app/app/build/outputs/apk/debug/app-debug.apk
+          name: lockguard-agent-release-apk
+          path: android-lockguard-app/app/build/outputs/apk/release/app-release.apk

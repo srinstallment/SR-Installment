@@ -15,4 +15,9 @@ export interface AgentEnrollmentResult {
   offlineReleasePassword: string;
   /** @pattern ^[a-fA-F0-9]{64}$ */
   offlineReleasePasswordHash: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }

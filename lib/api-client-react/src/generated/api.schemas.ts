@@ -440,6 +440,11 @@ export interface AndroidAgentSettings {
   androidAgentApkUrl: string;
   androidAgentComponentName: string;
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }
 
 export interface AndroidAgentSettingsInput {
@@ -452,6 +457,11 @@ export interface AndroidAgentSettingsInput {
   androidAgentComponentName: string;
   /** @maxLength 128 */
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }
 
 export type WorkspaceSettingsCurrency = typeof WorkspaceSettingsCurrency[keyof typeof WorkspaceSettingsCurrency];
@@ -528,6 +538,11 @@ export interface WorkspaceSettings {
   androidAgentApkUrl: string;
   androidAgentComponentName: string;
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }
 
 export type WorkspaceSettingsInputCurrency = typeof WorkspaceSettingsInputCurrency[keyof typeof WorkspaceSettingsInputCurrency];
@@ -620,6 +635,11 @@ export interface WorkspaceSettingsInput {
   androidAgentComponentName: string;
   /** @maxLength 128 */
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }
 
 export interface Device {
@@ -974,6 +994,11 @@ export interface AgentEnrollmentResult {
   offlineReleasePassword: string;
   /** @pattern ^[a-fA-F0-9]{64}$ */
   offlineReleasePasswordHash: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }
 
 /**
@@ -1037,6 +1062,11 @@ export interface AgentCheckInResult {
   offlineReleasePassword: string;
   /** @pattern ^[a-fA-F0-9]{64}$ */
   offlineReleasePasswordHash: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
   /** @nullable */
   graceUnlockUntil: string | null;
   pendingCommands: AgentCommand[];

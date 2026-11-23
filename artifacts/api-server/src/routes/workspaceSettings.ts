@@ -48,6 +48,7 @@ const defaultSettings = {
   androidAgentApkUrl: "",
   androidAgentComponentName: DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
   androidAgentSignatureChecksum: "",
+  frpAccountIds: [] as string[],
 };
 
 router.get("/settings", async (_req, res): Promise<void> => {
@@ -74,6 +75,7 @@ router.patch("/settings/android-agent", async (req, res): Promise<void> => {
     androidAgentComponentName: body.data.androidAgentComponentName.trim(),
     androidAgentSignatureChecksum:
       body.data.androidAgentSignatureChecksum.trim(),
+    frpAccountIds: [...new Set(body.data.frpAccountIds)],
   };
   const validationError = validateAndroidAgentQrSettings({
     apkUrl: androidAgentSettings.androidAgentApkUrl,
@@ -147,6 +149,7 @@ router.patch("/settings", async (req, res): Promise<void> => {
     androidAgentComponentName: body.data.androidAgentComponentName.trim(),
     androidAgentSignatureChecksum:
       body.data.androidAgentSignatureChecksum.trim(),
+    frpAccountIds: [...new Set(body.data.frpAccountIds)],
   };
   const androidSettingsError = validateAndroidAgentQrSettings({
     apkUrl: normalized.androidAgentApkUrl,

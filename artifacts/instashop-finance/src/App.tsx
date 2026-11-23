@@ -2133,6 +2133,7 @@ function SettingsPage() {
       androidAgentApkUrl: workspaceForm.androidAgentApkUrl,
       androidAgentComponentName: workspaceForm.androidAgentComponentName,
       androidAgentSignatureChecksum: workspaceForm.androidAgentSignatureChecksum,
+      frpAccountIds: workspaceForm.frpAccountIds,
     } }, {
       onSuccess: (values) => {
         setWorkspaceForm((current) => current ? { ...current, ...values } : current);
@@ -2210,6 +2211,20 @@ function SettingsPage() {
           </Field>
           <Field label="APK signing-certificate SHA-256 checksum" hint="Android uses a Base64URL certificate digest. A 64-character hexadecimal SHA-256 digest is converted when generating the QR.">
             <input maxLength={128} autoComplete="off" value={workspaceForm.androidAgentSignatureChecksum} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentSignatureChecksum: event.target.value })} placeholder="Base64URL digest or 64-character SHA-256 hex" data-testid="input-android-agent-signature-checksum" />
+          </Field>
+          <Field label="Shop Master FRP Google Account ID(s)" hint="Enter one or more 21-digit numeric Google Account IDs, separated by commas. These are sent only to enrolled device agents for factory-reset protection.">
+            <input
+              inputMode="numeric"
+              maxLength={460}
+              autoComplete="off"
+              value={workspaceForm.frpAccountIds.join(', ')}
+              onChange={(event) => setWorkspaceForm({
+                ...workspaceForm,
+                frpAccountIds: [...new Set(event.target.value.split(',').map((value) => value.trim()).filter(Boolean))],
+              })}
+              placeholder="123456789012345678901, 109876543210987654321"
+              data-testid="input-android-agent-frp-account-ids"
+            />
           </Field>
           <div className="form-full android-qr-readiness" data-testid="status-android-agent-qr-readiness">
             <span className={workspaceForm.androidAgentApkUrl && workspaceForm.androidAgentSignatureChecksum ? 'settings-ready-dot is-ready' : 'settings-ready-dot'} />

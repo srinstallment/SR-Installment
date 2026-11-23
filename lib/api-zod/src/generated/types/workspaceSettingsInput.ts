@@ -51,4 +51,9 @@ export interface WorkspaceSettingsInput {
   androidAgentComponentName: string;
   /** @maxLength 128 */
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }

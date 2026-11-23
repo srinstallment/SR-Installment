@@ -10,4 +10,9 @@ export interface AndroidAgentSettings {
   androidAgentApkUrl: string;
   androidAgentComponentName: string;
   androidAgentSignatureChecksum: string;
+  /**
+     * @maxItems 20
+     * @items.pattern ^[0-9]{21}$
+     */
+  frpAccountIds: string[];
 }

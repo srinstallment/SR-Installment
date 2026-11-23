@@ -62,6 +62,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         prefs.graceDays = device.optInt("graceDays", 0)
         prefs.lockMessage = device.optString("lockMessage", "")
         prefs.lastSyncedAt = serverTime?.toString() ?: Instant.now().toString()
+        policy.applyConsentedPolicies()
 
         if ((status == "Locked" || status == "Lock Queued") && !prefs.isOfflineUnlockActive()) {
             LockNotifications.show(applicationContext)

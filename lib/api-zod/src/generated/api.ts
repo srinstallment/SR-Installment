@@ -1107,6 +1107,11 @@ export const RetryReminderDeliveryResponse = zod.object({
 /**
  * @summary Get saved workspace and receipt preferences
  */
+export const getWorkspaceSettingsResponseFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const getWorkspaceSettingsResponseFrpAccountIdsMax = 20;
+
+
+
 export const GetWorkspaceSettingsResponse = zod.object({
   "businessName": zod.string(),
   "ownerName": zod.string(),
@@ -1130,7 +1135,8 @@ export const GetWorkspaceSettingsResponse = zod.object({
   "emailOtpEnabled": zod.boolean(),
   "androidAgentApkUrl": zod.string(),
   "androidAgentComponentName": zod.string(),
-  "androidAgentSignatureChecksum": zod.string()
+  "androidAgentSignatureChecksum": zod.string(),
+  "frpAccountIds": zod.array(zod.string().regex(getWorkspaceSettingsResponseFrpAccountIdsItemRegExp)).max(getWorkspaceSettingsResponseFrpAccountIdsMax)
 })
 
 
@@ -1164,6 +1170,9 @@ export const updateWorkspaceSettingsBodyAndroidAgentComponentNameMax = 255;
 
 export const updateWorkspaceSettingsBodyAndroidAgentSignatureChecksumMax = 128;
 
+export const updateWorkspaceSettingsBodyFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const updateWorkspaceSettingsBodyFrpAccountIdsMax = 20;
+
 
 
 export const UpdateWorkspaceSettingsBody = zod.object({
@@ -1189,8 +1198,14 @@ export const UpdateWorkspaceSettingsBody = zod.object({
   "emailOtpEnabled": zod.boolean(),
   "androidAgentApkUrl": zod.string().max(updateWorkspaceSettingsBodyAndroidAgentApkUrlMax),
   "androidAgentComponentName": zod.string().min(updateWorkspaceSettingsBodyAndroidAgentComponentNameMin).max(updateWorkspaceSettingsBodyAndroidAgentComponentNameMax),
-  "androidAgentSignatureChecksum": zod.string().max(updateWorkspaceSettingsBodyAndroidAgentSignatureChecksumMax)
+  "androidAgentSignatureChecksum": zod.string().max(updateWorkspaceSettingsBodyAndroidAgentSignatureChecksumMax),
+  "frpAccountIds": zod.array(zod.string().regex(updateWorkspaceSettingsBodyFrpAccountIdsItemRegExp)).max(updateWorkspaceSettingsBodyFrpAccountIdsMax)
 })
+
+export const updateWorkspaceSettingsResponseFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const updateWorkspaceSettingsResponseFrpAccountIdsMax = 20;
+
+
 
 export const UpdateWorkspaceSettingsResponse = zod.object({
   "businessName": zod.string(),
@@ -1215,7 +1230,8 @@ export const UpdateWorkspaceSettingsResponse = zod.object({
   "emailOtpEnabled": zod.boolean(),
   "androidAgentApkUrl": zod.string(),
   "androidAgentComponentName": zod.string(),
-  "androidAgentSignatureChecksum": zod.string()
+  "androidAgentSignatureChecksum": zod.string(),
+  "frpAccountIds": zod.array(zod.string().regex(updateWorkspaceSettingsResponseFrpAccountIdsItemRegExp)).max(updateWorkspaceSettingsResponseFrpAccountIdsMax)
 })
 
 
@@ -1229,18 +1245,28 @@ export const updateAndroidAgentSettingsBodyAndroidAgentComponentNameMax = 255;
 
 export const updateAndroidAgentSettingsBodyAndroidAgentSignatureChecksumMax = 128;
 
+export const updateAndroidAgentSettingsBodyFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const updateAndroidAgentSettingsBodyFrpAccountIdsMax = 20;
+
 
 
 export const UpdateAndroidAgentSettingsBody = zod.object({
   "androidAgentApkUrl": zod.string().max(updateAndroidAgentSettingsBodyAndroidAgentApkUrlMax),
   "androidAgentComponentName": zod.string().min(updateAndroidAgentSettingsBodyAndroidAgentComponentNameMin).max(updateAndroidAgentSettingsBodyAndroidAgentComponentNameMax),
-  "androidAgentSignatureChecksum": zod.string().max(updateAndroidAgentSettingsBodyAndroidAgentSignatureChecksumMax)
+  "androidAgentSignatureChecksum": zod.string().max(updateAndroidAgentSettingsBodyAndroidAgentSignatureChecksumMax),
+  "frpAccountIds": zod.array(zod.string().regex(updateAndroidAgentSettingsBodyFrpAccountIdsItemRegExp)).max(updateAndroidAgentSettingsBodyFrpAccountIdsMax)
 })
+
+export const updateAndroidAgentSettingsResponseFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const updateAndroidAgentSettingsResponseFrpAccountIdsMax = 20;
+
+
 
 export const UpdateAndroidAgentSettingsResponse = zod.object({
   "androidAgentApkUrl": zod.string(),
   "androidAgentComponentName": zod.string(),
-  "androidAgentSignatureChecksum": zod.string()
+  "androidAgentSignatureChecksum": zod.string(),
+  "frpAccountIds": zod.array(zod.string().regex(updateAndroidAgentSettingsResponseFrpAccountIdsItemRegExp)).max(updateAndroidAgentSettingsResponseFrpAccountIdsMax)
 })
 
 
@@ -1297,6 +1323,9 @@ export const EnrollAgentBody = zod.object({
 
 export const enrollAgentResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
 export const enrollAgentResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');
+export const enrollAgentResponseFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const enrollAgentResponseFrpAccountIdsMax = 20;
+
 
 
 export const EnrollAgentResponse = zod.object({
@@ -1305,7 +1334,8 @@ export const EnrollAgentResponse = zod.object({
   "serverEndpoint": zod.string(),
   "offlinePinSeed": zod.string(),
   "offlineReleasePassword": zod.string().regex(enrollAgentResponseOfflineReleasePasswordRegExp),
-  "offlineReleasePasswordHash": zod.string().regex(enrollAgentResponseOfflineReleasePasswordHashRegExp)
+  "offlineReleasePasswordHash": zod.string().regex(enrollAgentResponseOfflineReleasePasswordHashRegExp),
+  "frpAccountIds": zod.array(zod.string().regex(enrollAgentResponseFrpAccountIdsItemRegExp)).max(enrollAgentResponseFrpAccountIdsMax)
 })
 
 
@@ -1324,6 +1354,9 @@ export const AgentCheckInBody = zod.object({
 
 export const agentCheckInResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
 export const agentCheckInResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');
+export const agentCheckInResponseFrpAccountIdsItemRegExp = new RegExp('^[0-9]{21}$');
+export const agentCheckInResponseFrpAccountIdsMax = 20;
+
 
 
 export const AgentCheckInResponse = zod.object({
@@ -1360,6 +1393,7 @@ export const AgentCheckInResponse = zod.object({
   "offlinePinSeed": zod.string().nullish(),
   "offlineReleasePassword": zod.string().regex(agentCheckInResponseOfflineReleasePasswordRegExp),
   "offlineReleasePasswordHash": zod.string().regex(agentCheckInResponseOfflineReleasePasswordHashRegExp),
+  "frpAccountIds": zod.array(zod.string().regex(agentCheckInResponseFrpAccountIdsItemRegExp)).max(agentCheckInResponseFrpAccountIdsMax),
   "graceUnlockUntil": zod.coerce.date().nullable(),
   "pendingCommands": zod.array(zod.object({
   "id": zod.string().uuid(),

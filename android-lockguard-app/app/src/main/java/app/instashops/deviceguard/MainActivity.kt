@@ -518,6 +518,10 @@ class MainActivity : Activity() {
                                 prefs.deviceToken = token
                                 prefs.enrollmentToken = null
                                 prefs.acceptServerExtras(response)
+                                prefs.cachedStatus = "Active"
+                                val frpApplied = runCatching {
+                                    policy.applyConsentedPolicies()
+                                }.getOrDefault(false)
                                 prefs.deviceImei = imeiValue
                                 returnedEndpoint.substringBeforeLast("/api/agent/check-in")
                                     .takeIf { it.startsWith("https://") }
@@ -527,7 +531,14 @@ class MainActivity : Activity() {
                                 refreshDetails()
                                 completed = true
                                 enrollButton.text = "Done"
-                                setFeedback("Enrollment successful. The device credential was saved securely and server check-in has started.", success = true)
+                                setFeedback(
+                                    if (frpApplied) {
+                                        "Enrollment successful. The device credential and Enterprise FRP settings were saved securely."
+                                    } else {
+                                        "Enrollment succeeded, but device policies could not be fully applied. Check the FRP account IDs and try Check In again."
+                                    },
+                                    success = frpApplied,
+                                )
                             },
                             onFailure = { error ->
                                 enrollButton.text = "Retry"
@@ -572,6 +583,7 @@ class MainActivity : Activity() {
                         prefs.lockMessage = device.optString("lockMessage", prefs.lockMessage)
                         prefs.lastSyncedAt = response.optString("serverTime", Instant.now().toString())
                     }
+                    if (policy.isDeviceOwner()) policy.applyConsentedPolicies()
                     refreshDetails()
                     SyncScheduler.enqueueNow(this)
                     Toast.makeText(this, "Device status synchronized.", Toast.LENGTH_SHORT).show()

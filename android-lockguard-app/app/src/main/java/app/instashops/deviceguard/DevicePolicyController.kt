@@ -1,6 +1,9 @@
 package app.instashops.deviceguard
 
 import android.app.admin.DevicePolicyManager
+import android.app.admin.FactoryResetProtectionPolicy
+import android.os.Build
+import android.os.Bundle
 import android.content.ComponentName
 import android.content.Context
 import android.os.UserManager
@@ -30,6 +33,13 @@ class DevicePolicyController(private val context: Context) {
             policy.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
             policy.setUninstallBlocked(admin, packageName, true)
             policy.setLockTaskPackages(admin, arrayOf(packageName))
+            val status = prefs.cachedStatus
+            if (
+                prefs.deviceToken != null &&
+                status in setOf("Active", "Grace Period", "Locked", "Lock Queued")
+            ) {
+                applyFactoryResetProtection(prefs.frpAccountIds)
+            }
             true
         }.getOrDefault(false)
         if (!applied) {
@@ -40,6 +50,7 @@ class DevicePolicyController(private val context: Context) {
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT) }
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
             runCatching { policy.setLockTaskPackages(admin, emptyArray()) }
+            runCatching { clearFactoryResetProtection() }
         }
         return applied
     }
@@ -83,6 +94,8 @@ class DevicePolicyController(private val context: Context) {
     fun releaseRestrictions(): Boolean {
         if (!isDeviceOwner()) return false
         return runCatching {
+            // Remove the configured anti-reset lock before Device Owner is cleared.
+            clearFactoryResetProtection()
             policy.setUninstallBlocked(admin, packageName, false)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
@@ -104,5 +117,39 @@ class DevicePolicyController(private val context: Context) {
             policy.clearDeviceOwnerApp(packageName)
             !isDeviceOwner()
         }.getOrDefault(false)
+    }
+
+    private fun applyFactoryResetProtection(accountIds: List<String>) {
+        val validIds = accountIds.distinct().filter { it.matches(Regex("^[0-9]{21}$")) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val frpPolicy = FactoryResetProtectionPolicy.Builder()
+                .setFactoryResetProtectionAccounts(validIds)
+                .setFactoryResetProtectionEnabled(validIds.isNotEmpty())
+                .build()
+            policy.setFactoryResetProtectionPolicy(admin, frpPolicy)
+        } else {
+            val restrictions = Bundle().apply {
+                if (validIds.isNotEmpty()) {
+                    putStringArray(FRP_ACCOUNT_IDS_RESTRICTION, validIds.toTypedArray())
+                }
+            }
+            policy.setApplicationRestrictions(admin, GOOGLE_PLAY_SERVICES_PACKAGE, restrictions)
+        }
+    }
+
+    private fun clearFactoryResetProtection() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val disabledPolicy = FactoryResetProtectionPolicy.Builder()
+                .setFactoryResetProtectionAccounts(emptyList<String>())
+                .setFactoryResetProtectionEnabled(false)
+                .build()
+            policy.setFactoryResetProtectionPolicy(admin, disabledPolicy)
+        }
+        policy.setApplicationRestrictions(admin, GOOGLE_PLAY_SERVICES_PACKAGE, Bundle())
+    }
+
+    private companion object {
+        const val GOOGLE_PLAY_SERVICES_PACKAGE = "com.google.android.gms"
+        const val FRP_ACCOUNT_IDS_RESTRICTION = "factoryResetProtectionAdmin"
     }
 }

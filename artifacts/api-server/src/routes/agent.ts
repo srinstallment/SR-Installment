@@ -18,6 +18,7 @@ import {
   deviceCommandsTable,
   devicesTable,
   type DeviceStatus,
+  workspaceSettingsTable,
 } from "@workspace/db";
 import { applyDueState } from "../lib/deviceEnforcement";
 import { getTodayCalendarDate } from "../lib/security";
@@ -36,6 +37,24 @@ import {
 import { shopPaymentSettingsTable } from "@workspace/db";
 
 const router: IRouter = Router();
+
+async function getConfiguredFrpAccountIds(): Promise<string[]> {
+  const [workspace] = await db
+    .select({ settings: workspaceSettingsTable.settings })
+    .from(workspaceSettingsTable)
+    .where(eq(workspaceSettingsTable.id, 1))
+    .limit(1);
+  const configured = workspace?.settings.frpAccountIds;
+  if (!Array.isArray(configured)) return [];
+  return [
+    ...new Set(
+      configured.filter(
+        (accountId): accountId is string =>
+          typeof accountId === "string" && /^[0-9]{21}$/.test(accountId),
+      ),
+    ),
+  ];
+}
 
 function firstString(
   source: Record<string, unknown>,
@@ -211,6 +230,7 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
     deviceId: device.id,
   });
   await applyDueState(device.id);
+  const frpAccountIds = await getConfiguredFrpAccountIds();
   req.log.info({ deviceId: device.id, appVersion: body.data.appVersion }, "Device agent enrolled");
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
@@ -221,6 +241,7 @@ router.post("/agent/enroll", async (req, res): Promise<void> => {
       offlinePinSeed: offlineSeed.seed.toString("base64url"),
       offlineReleasePassword: offlineReleaseCredential.password,
       offlineReleasePasswordHash: offlineReleaseCredential.hash,
+      frpAccountIds,
       serverEndpoint: `${
         process.env.PUBLIC_APP_URL?.replace(/\/$/, "") ??
         `${req.protocol}://${req.get("host")}`
@@ -316,6 +337,7 @@ router.post(
       .from(shopPaymentSettingsTable)
       .where(eq(shopPaymentSettingsTable.id, 1))
       .limit(1);
+    const frpAccountIds = await getConfiguredFrpAccountIds();
     const shopPaymentDetails = {
       shopName: paymentSettings?.shopName ?? "",
       supportPhone: paymentSettings?.supportPhone ?? "",
@@ -373,6 +395,7 @@ router.post(
         shopPaymentDetails,
         offlineReleasePassword: offlineReleaseCredential.password,
         offlineReleasePasswordHash: offlineReleaseCredential.hash,
+        frpAccountIds,
         graceUnlockUntil,
         offlinePinSeed: body.data.offlinePinSeedReady
           ? null

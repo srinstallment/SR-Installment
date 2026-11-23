@@ -48,10 +48,7 @@ if (process.env.NODE_ENV === "production") {
     const lockGuardApkPath = path.join(publicDir, "LockGuardAgent.apk");
     app.get("/LockGuardAgent.apk", (_req, res, next) => {
       if (!existsSync(lockGuardApkPath)) {
-        res
-          .status(404)
-          .type("text/plain")
-          .send("LockGuardAgent.apk is not available yet.");
+        res.status(404).type("text/plain").send("LockGuardAgent.apk is not available yet.");
         return;
       }
 
