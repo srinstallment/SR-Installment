@@ -730,13 +730,11 @@ export interface DeviceCreated {
   device: Device;
   enrollmentToken: string;
   enrollmentEndpoint: string;
-  enrollmentExpiresAt: string;
   provisioningPayload: DeviceProvisioningPayload | null;
 }
 
 export interface DeviceSetupQr {
   deviceToken: string;
-  expiresAt: string;
   provisioningPayload: DeviceProvisioningPayload;
 }
 

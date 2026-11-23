@@ -312,7 +312,6 @@ export const CreateDeviceResponse = zod.object({
 }),
   "enrollmentToken": zod.string(),
   "enrollmentEndpoint": zod.string(),
-  "enrollmentExpiresAt": zod.coerce.date(),
   "provisioningPayload": zod.union([zod.object({
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
@@ -410,8 +409,8 @@ export const GetOfflineReleasePasswordResponse = zod.object({
 
 
 /**
- * Reuses the current one-time token while it remains unused and unexpired. A new token is issued only when the prior token has expired or cannot be recovered from a legacy record.
- * @summary Return an unused pending device enrollment token and build its Android setup QR payload
+ * Reuses the permanent single-use token for an unenrolled device. The token remains valid until the device enrolls.
+ * @summary Return the assigned unused device enrollment token and Android setup QR payload
  */
 export const GenerateDeviceSetupQrParams = zod.object({
   "deviceId": zod.coerce.string().uuid()
@@ -419,31 +418,6 @@ export const GenerateDeviceSetupQrParams = zod.object({
 
 export const GenerateDeviceSetupQrResponse = zod.object({
   "deviceToken": zod.string(),
-  "expiresAt": zod.coerce.date(),
-  "provisioningPayload": zod.object({
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": zod.string().url(),
-  "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": zod.boolean(),
-  "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": zod.object({
-  "server_url": zod.string().url(),
-  "device_token": zod.string()
-})
-})
-})
-
-
-/**
- * Immediately rotates the one-time token for an unenrolled, unreleased device and stores only its hash.
- * @summary Replace an unused pending device enrollment token and rebuild its Android setup QR payload
- */
-export const RegenerateDeviceSetupQrParams = zod.object({
-  "deviceId": zod.coerce.string().uuid()
-})
-
-export const RegenerateDeviceSetupQrResponse = zod.object({
-  "deviceToken": zod.string(),
-  "expiresAt": zod.coerce.date(),
   "provisioningPayload": zod.object({
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),

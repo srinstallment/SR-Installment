@@ -136,7 +136,6 @@ router.get(
 async function issueDeviceSetupQr(
   req: Request,
   res: Response,
-  forceRegenerate: boolean,
 ): Promise<void> {
   const params = GenerateDeviceSetupQrParams.safeParse(req.params);
   if (!params.success) {
@@ -159,10 +158,14 @@ async function issueDeviceSetupQr(
     res.status(404).json({ error: "Device not found." });
     return;
   }
-  if (device.agentEnrolled || device.status === "Released") {
+  if (
+    device.agentEnrolled ||
+    device.status === "Active" ||
+    device.status === "Released"
+  ) {
     res.status(409).json({
       error:
-        "A setup QR is only available for an unenrolled device. The active agent credential was left unchanged.",
+        "A setup QR is only available before a device is enrolled. Its active agent credential was left unchanged.",
     });
     return;
   }
@@ -182,32 +185,43 @@ async function issueDeviceSetupQr(
   }
 
   let deviceToken: string | null = null;
-  let expiresAt: Date | null = null;
-  if (!forceRegenerate &&
-    device.enrollmentTokenHash &&
-    device.enrollmentExpiresAt &&
-    device.enrollmentExpiresAt.getTime() > Date.now()
-  ) {
-    const existingToken = createEnrollmentToken(
-      device.id,
-      device.enrollmentExpiresAt,
-    );
-    if (hashToken(existingToken) === device.enrollmentTokenHash) {
-      deviceToken = existingToken;
-      expiresAt = device.enrollmentExpiresAt;
+  if (device.enrollmentTokenHash) {
+    const permanentToken = createEnrollmentToken(device.id);
+    const legacyToken = device.enrollmentExpiresAt
+      ? createEnrollmentToken(device.id, device.enrollmentExpiresAt)
+      : null;
+    if (
+      device.enrollmentTokenHash === hashToken(permanentToken) ||
+      device.enrollmentTokenHash === permanentToken
+    ) {
+      deviceToken = permanentToken;
+    } else if (
+      legacyToken &&
+      (device.enrollmentTokenHash === hashToken(legacyToken) ||
+        device.enrollmentTokenHash === legacyToken)
+    ) {
+      // Preserve already-issued credentials from the old expiring format.
+      // Expiry is no longer enforced; the token is consumed only on enrollment.
+      deviceToken = legacyToken;
     }
   }
 
-  // Records created before deterministic enrollment tokens were introduced
-  // contain only an unrecoverable hash. Rotate those once; later modal opens
-  // can recover the same token until it is used or expires. Explicit
-  // regeneration uses the same atomic write and invalidates the old token.
-  if (!deviceToken || !expiresAt) {
-    const nextExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    if (device.enrollmentExpiresAt?.getTime() === nextExpiry.getTime()) {
-      nextExpiry.setTime(nextExpiry.getTime() + 1);
-    }
-    const nextToken = createEnrollmentToken(device.id, nextExpiry);
+  if (device.enrollmentTokenHash && !deviceToken) {
+    req.log.error(
+      { deviceId: device.id },
+      "Stored setup token cannot be recovered without rotating it",
+    );
+    res.status(409).json({
+      error:
+        "This device already has an assigned setup token that cannot be recovered. Its token was not changed.",
+    });
+    return;
+  }
+
+  // Pending records without an assigned credential receive their one
+  // permanent token atomically; existing credentials are never rotated.
+  if (!deviceToken) {
+    const nextToken = createEnrollmentToken(device.id);
     const tokenCondition = device.enrollmentTokenHash
       ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
       : isNull(devicesTable.enrollmentTokenHash);
@@ -218,7 +232,7 @@ async function issueDeviceSetupQr(
       .update(devicesTable)
       .set({
         enrollmentTokenHash: hashToken(nextToken),
-        enrollmentExpiresAt: nextExpiry,
+        enrollmentExpiresAt: null,
       })
       .where(
         and(
@@ -245,26 +259,19 @@ async function issueDeviceSetupQr(
         "Device setup token hash could not be verified after save",
       );
       res.status(503).json({
-        error: "The new setup token was not saved correctly. Please regenerate it again.",
+        error: "The assigned setup token was not saved correctly. Refresh and retry.",
       });
       return;
     }
     deviceToken = nextToken;
-    expiresAt = nextExpiry;
   }
 
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
-  req.log.info(
-    { deviceId: device.id, regenerated: forceRegenerate },
-    forceRegenerate
-      ? "Device setup QR token regenerated"
-      : "Device setup QR token issued",
-  );
+  req.log.info({ deviceId: device.id }, "Device setup QR token issued");
   res.json(
     GenerateDeviceSetupQrResponse.parse({
       deviceToken,
-      expiresAt,
       provisioningPayload: createAndroidProvisioningPayload(
         qrSettings,
         getSiteUrl(req),
@@ -275,15 +282,8 @@ async function issueDeviceSetupQr(
 }
 
 router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
-  await issueDeviceSetupQr(req, res, false);
+  await issueDeviceSetupQr(req, res);
 });
-
-router.post(
-  "/devices/:deviceId/setup-qr/regenerate",
-  async (req, res): Promise<void> => {
-    await issueDeviceSetupQr(req, res, true);
-  },
-);
 
 function toCalendarDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
@@ -440,7 +440,6 @@ router.post("/devices", async (req, res): Promise<void> => {
     });
     return;
   }
-  const enrollmentExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   let token = "";
 
   try {
@@ -448,7 +447,7 @@ router.post("/devices", async (req, res): Promise<void> => {
     for (let attempt = 0; attempt < 5 && !device; attempt += 1) {
       const offlineReleaseCredential = createOfflineReleaseCredential();
       const deviceId = randomUUID();
-      token = createEnrollmentToken(deviceId, enrollmentExpiresAt);
+      token = createEnrollmentToken(deviceId);
       try {
         device = await db.transaction(async (tx) => {
           const [created] = await tx
@@ -468,7 +467,6 @@ router.post("/devices", async (req, res): Promise<void> => {
               graceDays: body.data.graceDays,
               status: "Pending",
               enrollmentTokenHash: hashToken(token),
-              enrollmentExpiresAt,
               offlineReleasePasswordHash: offlineReleaseCredential.hash,
               offlineReleasePasswordEncrypted: offlineReleaseCredential.encrypted,
             })
@@ -545,7 +543,6 @@ router.post("/devices", async (req, res): Promise<void> => {
         device: view,
         enrollmentToken: token,
         enrollmentEndpoint: getEndpoint(req),
-        enrollmentExpiresAt,
         provisioningPayload,
       }),
     );

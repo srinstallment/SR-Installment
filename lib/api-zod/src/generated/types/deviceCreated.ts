@@ -12,6 +12,5 @@ export interface DeviceCreated {
   device: Device;
   enrollmentToken: string;
   enrollmentEndpoint: string;
-  enrollmentExpiresAt: Date;
   provisioningPayload: DeviceProvisioningPayload | null;
 }

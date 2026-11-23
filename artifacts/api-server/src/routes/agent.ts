@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type RequestHandler } from "express";
-import { and, asc, desc, eq, gt, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
 import {
   AgentCheckInBody,
   AgentCheckInResponse,
@@ -21,10 +21,7 @@ import {
   workspaceSettingsTable,
 } from "@workspace/db";
 import { applyDueState } from "../lib/deviceEnforcement";
-import {
-  createEnrollmentToken,
-  getTodayCalendarDate,
-} from "../lib/security";
+import { getTodayCalendarDate } from "../lib/security";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { createOpaqueToken, hashToken } from "../lib/security";
 import { getAdminNotificationEmail } from "../lib/adminSession";
@@ -198,13 +195,11 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: string;
         imei: string;
         enrollmentTokenHash: string | null;
-        enrollmentExpiresAt: Date | null;
         agentEnrolled: boolean;
         status: DeviceStatus;
         offlinePinSeedEncrypted: string | null;
       }
     | undefined;
-  let tokenMatchMode: "stored_hash" | "signed_pending_token" | undefined;
   try {
     [device] = await db
       .select({
@@ -213,7 +208,6 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: devicesTable.model,
         imei: devicesTable.imei,
         enrollmentTokenHash: devicesTable.enrollmentTokenHash,
-        enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
         agentEnrolled: devicesTable.agentEnrolled,
         status: devicesTable.status,
         offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
@@ -221,42 +215,6 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .from(devicesTable)
       .where(enrollmentTokenCondition)
       .limit(1);
-    if (device) {
-      tokenMatchMode = "stored_hash";
-    } else {
-      // QR tokens are signed from the device ID and expiry. If a legacy or
-      // externally-created row has a mismatched stored hash, verify the same
-      // signed token against eligible rows without trusting the IMEI.
-      const candidates = await db
-        .select({
-          id: devicesTable.id,
-          customerId: devicesTable.customerId,
-          model: devicesTable.model,
-          imei: devicesTable.imei,
-          enrollmentTokenHash: devicesTable.enrollmentTokenHash,
-          enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
-          agentEnrolled: devicesTable.agentEnrolled,
-          status: devicesTable.status,
-          offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
-        })
-        .from(devicesTable)
-        .where(
-          and(
-            eq(devicesTable.agentEnrolled, false),
-            ne(devicesTable.status, "Released"),
-            gt(devicesTable.enrollmentExpiresAt, new Date()),
-          ),
-        );
-      device = candidates.find(
-        (candidate) =>
-          candidate.enrollmentExpiresAt !== null &&
-          createEnrollmentToken(candidate.id, candidate.enrollmentExpiresAt) ===
-            body.data.enrollmentToken,
-      );
-      if (device) {
-        tokenMatchMode = "signed_pending_token";
-      }
-    }
   } catch (error) {
     const databaseErrorCode = (error as { code?: string }).code ?? "unknown";
     req.log.error(
@@ -275,25 +233,15 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     );
     res.status(401).json({
       error:
-        "This token is not active for a pending device. Open Setup QR for the same device in Admin, replace the token in this enrollment dialog with the current Device Token, then tap Retry.",
+        "This device token is invalid, already used, or not assigned to an unenrolled device.",
     });
     return;
   }
   if (
-    !device.enrollmentExpiresAt ||
-    device.enrollmentExpiresAt.getTime() <= Date.now()
+    device.agentEnrolled ||
+    device.status === "Active" ||
+    device.status === "Released"
   ) {
-    req.log.warn(
-      { deviceId: device.id, requestFields, rejection: "expired" },
-      "Agent enrollment token was expired",
-    );
-    res.status(401).json({
-      error:
-        "This setup token has expired. Open Setup QR for this device in Admin, replace the token in this enrollment dialog with the current Device Token, then tap Retry.",
-    });
-    return;
-  }
-  if (device.agentEnrolled || device.status === "Released") {
     req.log.warn(
       { deviceId: device.id, requestFields, rejection: "already_used" },
       "Agent enrollment token was already used",
@@ -344,8 +292,8 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
           device.enrollmentTokenHash
             ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
             : isNull(devicesTable.enrollmentTokenHash),
-          gt(devicesTable.enrollmentExpiresAt, new Date()),
           eq(devicesTable.agentEnrolled, false),
+          ne(devicesTable.status, "Active"),
           ne(devicesTable.status, "Released"),
         ),
       )
@@ -370,7 +318,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
   }
   if (!enrolledDeviceId) {
     res.status(401).json({
-      error: "Enrollment token has expired or was already used. Generate a new setup QR.",
+      error: "This device token has already been used or the device is no longer eligible for enrollment.",
     });
     return;
   }
@@ -389,7 +337,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
   await applyDueState(device.id);
   const frpAccountIds = await getConfiguredFrpAccountIds();
   req.log.info(
-    { deviceId: device.id, appVersion: body.data.appVersion, tokenMatchMode },
+    { deviceId: device.id, appVersion: body.data.appVersion },
     "Device agent enrolled",
   );
   res.set("Cache-Control", "no-store, private");

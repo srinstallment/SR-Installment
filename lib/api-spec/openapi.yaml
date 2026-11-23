@@ -295,8 +295,8 @@ paths:
     post:
       operationId: generateDeviceSetupQr
       tags: [devices]
-      summary: Return an unused pending device enrollment token and build its Android setup QR payload
-      description: Reuses the current one-time token while it remains unused and unexpired. A new token is issued only when the prior token has expired or cannot be recovered from a legacy record.
+      summary: Return the assigned unused device enrollment token and Android setup QR payload
+      description: Reuses the permanent single-use token for an unenrolled device. The token remains valid until the device enrolls.
       security: [{ adminSession: [] }]
       parameters:
         - in: path
@@ -306,28 +306,6 @@ paths:
       responses:
         "200":
           description: Fresh enrollment token and Android Enterprise provisioning payload
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/DeviceSetupQr" }
-        "404":
-          description: Device not found
-        "409":
-          description: Device is already enrolled, released, or Android QR settings are incomplete
-  /devices/{deviceId}/setup-qr/regenerate:
-    post:
-      operationId: regenerateDeviceSetupQr
-      tags: [devices]
-      summary: Replace an unused pending device enrollment token and rebuild its Android setup QR payload
-      description: Immediately rotates the one-time token for an unenrolled, unreleased device and stores only its hash.
-      security: [{ adminSession: [] }]
-      parameters:
-        - in: path
-          name: deviceId
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        "200":
-          description: New enrollment token and Android Enterprise provisioning payload
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DeviceSetupQr" }
@@ -1157,12 +1135,11 @@ components:
         graceDays: { type: integer, minimum: 0, maximum: 30 }
     DeviceCreated:
       type: object
-      required: [device, enrollmentToken, enrollmentEndpoint, enrollmentExpiresAt, provisioningPayload]
+      required: [device, enrollmentToken, enrollmentEndpoint, provisioningPayload]
       properties:
         device: { $ref: "#/components/schemas/Device" }
         enrollmentToken: { type: string }
         enrollmentEndpoint: { type: string }
-        enrollmentExpiresAt: { type: string, format: date-time }
         provisioningPayload:
           anyOf:
             - $ref: "#/components/schemas/DeviceProvisioningPayload"
@@ -1188,10 +1165,9 @@ components:
             device_token: { type: string }
     DeviceSetupQr:
       type: object
-      required: [deviceToken, expiresAt, provisioningPayload]
+      required: [deviceToken, provisioningPayload]
       properties:
         deviceToken: { type: string }
-        expiresAt: { type: string, format: date-time }
         provisioningPayload: { $ref: "#/components/schemas/DeviceProvisioningPayload" }
     DeviceActionInput:
       type: object

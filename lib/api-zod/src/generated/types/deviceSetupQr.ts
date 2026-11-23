@@ -9,6 +9,5 @@ import type { DeviceProvisioningPayload } from './deviceProvisioningPayload';
 
 export interface DeviceSetupQr {
   deviceToken: string;
-  expiresAt: Date;
   provisioningPayload: DeviceProvisioningPayload;
 }

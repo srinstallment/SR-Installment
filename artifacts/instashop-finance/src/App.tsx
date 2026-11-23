@@ -23,7 +23,7 @@ import {
   getListActivityQueryKey, getListCustomersQueryKey, getListDevicesQueryKey,
   getListInstallmentsQueryKey, getListOtherItemPlansQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
   useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
-  useCreateDevice, useCreateOtherItemPlan, useGenerateDeviceSetupQr, useRegenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
+  useCreateDevice, useCreateOtherItemPlan, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
   useGenerateOfflineUnlockPin, useGetOfflineReleasePassword, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
   useListActivity, useListCustomers, useListDevices, useListOtherItemPlans, useListPayments, useListReminders,
   useListInstallments, useQueueDeviceAction, useRecordPayment, useRetryReminderDelivery,
@@ -830,7 +830,6 @@ function DevicesPage() {
   const workspace = useGetWorkspaceSettings();
   const create = useCreateDevice();
   const generateSetupQr = useGenerateDeviceSetupQr();
-  const regenerateSetupQr = useRegenerateDeviceSetupQr();
   const queue = useQueueDeviceAction();
   const recordQuickPayment = useRecordPayment();
   const update = useUpdateDeviceSchedule();
@@ -845,7 +844,6 @@ function DevicesPage() {
   const [setupQrDialog, setSetupQrDialog] = useState<{
     device: Device;
     deviceToken: string;
-    expiresAt: string | null;
     payload: DeviceProvisioningPayload | null;
     enrollmentEndpoint: string;
     loading: boolean;
@@ -943,71 +941,36 @@ function DevicesPage() {
   const openSetupQr = (device: Device) => {
     if (device.agentEnrolled || device.status === 'Released') {
       setSetupQrDialog({
-        device, deviceToken: '', expiresAt: null, payload: null,
+        device, deviceToken: '', payload: null,
         enrollmentEndpoint: '', loading: false,
-        error: device.agentEnrolled
-          ? 'This phone is already enrolled. A new setup token is not issued so its active agent credential stays unchanged.'
+        error: device.agentEnrolled || device.status === 'Active'
+          ? 'This phone is already enrolled. Its single-use setup token has been consumed.'
           : 'Released devices cannot be enrolled again.',
       });
       return;
     }
     if (workspace.isError || workspace.isLoading || !workspace.data) {
-      setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false, error: 'Android Agent settings could not be loaded. Refresh and try again.' });
+      setSetupQrDialog({ device, deviceToken: '', payload: null, enrollmentEndpoint: '', loading: false, error: 'Android Agent settings could not be loaded. Refresh and try again.' });
       return;
     }
     if (!workspace.data.androidAgentApkUrl || !workspace.data.androidAgentSignatureChecksum) {
-      setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false, error: 'Save the APK download URL and signing-certificate checksum in Settings before generating a QR.' });
+      setSetupQrDialog({ device, deviceToken: '', payload: null, enrollmentEndpoint: '', loading: false, error: 'Save the APK download URL and signing-certificate checksum in Settings before generating a QR.' });
       return;
     }
-    setSetupQrDialog({ device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: true, error: '' });
+    setSetupQrDialog({ device, deviceToken: '', payload: null, enrollmentEndpoint: '', loading: true, error: '' });
     generateSetupQr.mutate({ deviceId: device.id }, {
       onSuccess: (result) => setSetupQrDialog({
         device,
         deviceToken: result.deviceToken,
-        expiresAt: result.expiresAt,
         payload: result.provisioningPayload,
         enrollmentEndpoint: `${result.provisioningPayload['android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE'].server_url}/api/agent/enroll`,
         loading: false,
         error: '',
       }),
       onError: (error) => setSetupQrDialog({
-        device, deviceToken: '', expiresAt: null, payload: null, enrollmentEndpoint: '', loading: false,
+        device, deviceToken: '', payload: null, enrollmentEndpoint: '', loading: false,
         error: setupQrErrorMessage(error),
       }),
-    });
-  };
-  const regenerateSetupQrToken = () => {
-    const current = setupQrDialog;
-    if (
-      !current ||
-      current.device.agentEnrolled ||
-      current.device.status === 'Released' ||
-      regenerateSetupQr.isPending
-    ) return;
-    setSetupQrDialog({
-      ...current,
-      deviceToken: '',
-      expiresAt: null,
-      payload: null,
-      enrollmentEndpoint: '',
-      loading: true,
-      error: '',
-    });
-    regenerateSetupQr.mutate({ deviceId: current.device.id }, {
-      onSuccess: (result) => setSetupQrDialog((latest) => latest?.device.id === current.device.id
-        ? {
-            ...latest,
-            deviceToken: result.deviceToken,
-            expiresAt: result.expiresAt,
-            payload: result.provisioningPayload,
-            enrollmentEndpoint: `${result.provisioningPayload['android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE'].server_url}/api/agent/enroll`,
-            loading: false,
-            error: '',
-          }
-        : latest),
-      onError: (error) => setSetupQrDialog((latest) => latest?.device.id === current.device.id
-        ? { ...latest, loading: false, error: setupQrErrorMessage(error) }
-        : latest),
     });
   };
   const submit = (event: FormEvent) => {
@@ -1017,7 +980,6 @@ function DevicesPage() {
         setSetupQrDialog({
           device: created.device,
           deviceToken: created.enrollmentToken,
-          expiresAt: created.enrollmentExpiresAt,
           payload: created.provisioningPayload,
           enrollmentEndpoint: created.enrollmentEndpoint,
           loading: false,
@@ -1151,7 +1113,7 @@ function DevicesPage() {
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
          <button className="text-action" onClick={() => revealOfflineReleasePassword(d)} disabled={Boolean(releasePasswordLoadingDeviceId)} data-testid={`button-offline-release-password-${d.id}`}><KeyRound size={14} /> {releasePasswordLoadingDeviceId === d.id ? 'Loading…' : 'Release password'}</button>
          {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
-        <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>
+         {!d.agentEnrolled && d.status !== 'Active' && d.status !== 'Released' && <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>}
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
@@ -1195,7 +1157,7 @@ function DevicesPage() {
           {!setupQrDialog.device.agentEnrolled && setupQrDialog.device.status !== 'Released' && (!workspace.data?.androidAgentApkUrl || !workspace.data?.androidAgentSignatureChecksum) && <div><Link className="device-qr-settings-link" href="/settings" onClick={() => setSetupQrDialog(null)}>Open Android Agent &amp; QR Settings</Link></div>}
         </div>}
         <div className="token-panel device-qr-token-panel">
-          <span>ONE-TIME DEVICE TOKEN</span>
+          <span>SINGLE-USE DEVICE TOKEN</span>
           {setupQrDialog.deviceToken
             ? <code data-testid="text-device-setup-token">{setupQrDialog.deviceToken}</code>
             : <p className="device-qr-muted">A token will appear here when a setup QR is ready.</p>}
@@ -1205,10 +1167,8 @@ function DevicesPage() {
             ? <textarea className="device-qr-json" readOnly value={setupQrJson} aria-label="Android Enterprise provisioning JSON" data-testid="text-device-provisioning-json" />
             : <p className="device-qr-muted">Save the Android Agent URL and checksum in Settings to create the provisioning JSON.</p>}
         </div>
-        {setupQrDialog.expiresAt && <p className="device-qr-expiry">This unused enrollment token stays the same when you reopen this QR. It expires {dateTimeLabel(setupQrDialog.expiresAt)}.</p>}
-        {!setupQrDialog.device.agentEnrolled && setupQrDialog.device.status !== 'Released' && setupQrDialog.deviceToken && <p className="device-qr-expiry">Regenerating replaces this token immediately. Update the phone with the new token before retrying enrollment.</p>}
+        {setupQrDialog.deviceToken && <p className="device-qr-expiry">This assigned token does not expire. It can enroll only one phone and is consumed after successful enrollment.</p>}
         <div className="dialog-actions device-qr-actions">
-          {!setupQrDialog.device.agentEnrolled && setupQrDialog.device.status !== 'Released' && <Button type="button" variant="outline" disabled={!setupQrDialog.deviceToken || setupQrDialog.loading || regenerateSetupQr.isPending} onClick={regenerateSetupQrToken} data-testid="button-regenerate-device-setup-token">{regenerateSetupQr.isPending ? 'Regenerating…' : 'Regenerate Token'}</Button>}
           <Button type="button" variant="outline" disabled={!setupQrDialog.deviceToken} onClick={() => copySetupValue(setupQrDialog.deviceToken, 'Device token')} data-testid="button-copy-device-setup-token">Copy device token</Button>
           <Button type="button" variant="outline" disabled={!setupQrJson} onClick={() => copySetupValue(setupQrJson, 'Provisioning JSON')} data-testid="button-copy-device-provisioning-json">Copy JSON</Button>
           <Button type="button" onClick={() => setSetupQrDialog(null)} data-testid="button-close-device-setup-qr">Done</Button>
