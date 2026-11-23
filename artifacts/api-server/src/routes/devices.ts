@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import {
   and,
   asc,
@@ -133,7 +133,11 @@ router.get(
   },
 );
 
-router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
+async function issueDeviceSetupQr(
+  req: Request,
+  res: Response,
+  forceRegenerate: boolean,
+): Promise<void> {
   const params = GenerateDeviceSetupQrParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -179,7 +183,7 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
 
   let deviceToken: string | null = null;
   let expiresAt: Date | null = null;
-  if (
+  if (!forceRegenerate &&
     device.enrollmentTokenHash &&
     device.enrollmentExpiresAt &&
     device.enrollmentExpiresAt.getTime() > Date.now()
@@ -196,9 +200,13 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
 
   // Records created before deterministic enrollment tokens were introduced
   // contain only an unrecoverable hash. Rotate those once; later modal opens
-  // can recover the same token until it is used or expires.
+  // can recover the same token until it is used or expires. Explicit
+  // regeneration uses the same atomic write and invalidates the old token.
   if (!deviceToken || !expiresAt) {
     const nextExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    if (device.enrollmentExpiresAt?.getTime() === nextExpiry.getTime()) {
+      nextExpiry.setTime(nextExpiry.getTime() + 1);
+    }
     const nextToken = createEnrollmentToken(device.id, nextExpiry);
     const tokenCondition = device.enrollmentTokenHash
       ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
@@ -234,7 +242,12 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
 
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
-  req.log.info({ deviceId: device.id }, "Device setup QR token issued");
+  req.log.info(
+    { deviceId: device.id, regenerated: forceRegenerate },
+    forceRegenerate
+      ? "Device setup QR token regenerated"
+      : "Device setup QR token issued",
+  );
   res.json(
     GenerateDeviceSetupQrResponse.parse({
       deviceToken,
@@ -246,7 +259,18 @@ router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
       ),
     }),
   );
+}
+
+router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
+  await issueDeviceSetupQr(req, res, false);
 });
+
+router.post(
+  "/devices/:deviceId/setup-qr/regenerate",
+  async (req, res): Promise<void> => {
+    await issueDeviceSetupQr(req, res, true);
+  },
+);
 
 function toCalendarDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);

@@ -434,6 +434,30 @@ export const GenerateDeviceSetupQrResponse = zod.object({
 
 
 /**
+ * Immediately rotates the one-time token for an unenrolled, unreleased device and stores only its hash.
+ * @summary Replace an unused pending device enrollment token and rebuild its Android setup QR payload
+ */
+export const RegenerateDeviceSetupQrParams = zod.object({
+  "deviceId": zod.coerce.string().uuid()
+})
+
+export const RegenerateDeviceSetupQrResponse = zod.object({
+  "deviceToken": zod.string(),
+  "expiresAt": zod.coerce.date(),
+  "provisioningPayload": zod.object({
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": zod.string().url(),
+  "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": zod.boolean(),
+  "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": zod.object({
+  "server_url": zod.string().url(),
+  "device_token": zod.string()
+})
+})
+})
+
+
+/**
  * @summary Get the shop payment details displayed on enrolled phones
  */
 export const GetShopPaymentDetailsResponse = zod.object({

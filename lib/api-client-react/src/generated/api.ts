@@ -1493,6 +1493,81 @@ export const useGenerateDeviceSetupQr = <TError = ErrorType<void>,
       return useMutation(getGenerateDeviceSetupQrMutationOptions(options), queryClient);
     }
 
+export const getRegenerateDeviceSetupQrUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${deviceId}/setup-qr/regenerate`
+}
+
+/**
+ * Immediately rotates the one-time token for an unenrolled, unreleased device and stores only its hash.
+ * @summary Replace an unused pending device enrollment token and rebuild its Android setup QR payload
+ */
+export const regenerateDeviceSetupQr = async (deviceId: string, options?: Parameters<typeof customFetch>[1]): Promise<DeviceSetupQr> => {
+
+  return customFetch<DeviceSetupQr>(getRegenerateDeviceSetupQrUrl(deviceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRegenerateDeviceSetupQrMutationKey = () => ['regenerateDeviceSetupQr'] as const;
+
+export const getRegenerateDeviceSetupQrMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerateDeviceSetupQr>>, TError,RegenerateDeviceSetupQrMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof regenerateDeviceSetupQr>>, TError,RegenerateDeviceSetupQrMutationVariables, TContext> => {
+
+const mutationKey = getRegenerateDeviceSetupQrMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof regenerateDeviceSetupQr>>, RegenerateDeviceSetupQrMutationVariables> = (props) => {
+          const {deviceId} = props ?? {};
+
+          return  regenerateDeviceSetupQr(deviceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegenerateDeviceSetupQrMutationResult = NonNullable<Awaited<ReturnType<typeof regenerateDeviceSetupQr>>>
+
+    export type RegenerateDeviceSetupQrMutationError = ErrorType<void>
+    export type RegenerateDeviceSetupQrMutationVariables = {deviceId: string}
+
+    /**
+ * @summary Replace an unused pending device enrollment token and rebuild its Android setup QR payload
+ */
+export const useRegenerateDeviceSetupQr = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regenerateDeviceSetupQr>>, TError,RegenerateDeviceSetupQrMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof regenerateDeviceSetupQr>>,
+        TError,
+        RegenerateDeviceSetupQrMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegenerateDeviceSetupQrMutationOptions(options), queryClient);
+    }
+
 export const getGetShopPaymentDetailsUrl = () => {
 
 

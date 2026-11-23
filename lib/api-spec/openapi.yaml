@@ -313,6 +313,28 @@ paths:
           description: Device not found
         "409":
           description: Device is already enrolled, released, or Android QR settings are incomplete
+  /devices/{deviceId}/setup-qr/regenerate:
+    post:
+      operationId: regenerateDeviceSetupQr
+      tags: [devices]
+      summary: Replace an unused pending device enrollment token and rebuild its Android setup QR payload
+      description: Immediately rotates the one-time token for an unenrolled, unreleased device and stores only its hash.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: New enrollment token and Android Enterprise provisioning payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSetupQr" }
+        "404":
+          description: Device not found
+        "409":
+          description: Device is already enrolled, released, or Android QR settings are incomplete
   /shop-payment-details:
     get:
       operationId: getShopPaymentDetails
