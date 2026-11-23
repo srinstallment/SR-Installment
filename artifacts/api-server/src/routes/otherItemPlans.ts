@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import {
   CreateOtherItemPlanBody,
   CreateOtherItemPlanResponse,
@@ -9,6 +9,7 @@ import {
   activityTable,
   customersTable,
   db,
+  devicesTable,
   installmentsTable,
   otherItemPlansTable,
 } from "@workspace/db";
@@ -97,7 +98,35 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
     return;
   }
 
-  const created = await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select id from customers where id = ${body.data.customerId} for update`,
+    );
+    const [activeInstallment] = await tx
+      .select({ id: installmentsTable.id })
+      .from(installmentsTable)
+      .leftJoin(devicesTable, eq(installmentsTable.deviceId, devicesTable.id))
+      .leftJoin(
+        otherItemPlansTable,
+        eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id),
+      )
+      .where(
+        and(
+          sql`${installmentsTable.paidAmount} + 0.005 < ${installmentsTable.amount}`,
+          or(
+            eq(devicesTable.customerId, body.data.customerId),
+            eq(otherItemPlansTable.customerId, body.data.customerId),
+          ),
+        ),
+      )
+      .limit(1);
+    if (activeInstallment) {
+      return {
+        error:
+          "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
+      } as const;
+    }
+
     const [plan] = await tx
       .insert(otherItemPlansTable)
       .values({
@@ -127,8 +156,13 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
       message: `${plan.itemDescription} installment plan created for the customer.`,
       customerId: plan.customerId,
     });
-    return plan;
+    return { plan } as const;
   });
+  if ("error" in outcome) {
+    res.status(409).json({ error: outcome.error });
+    return;
+  }
+  const { plan: created } = outcome;
 
   const [view] = await db
     .select({

@@ -31,6 +31,7 @@ import {
   deviceCommandsTable,
   devicesTable,
   installmentsTable,
+  otherItemPlansTable,
   paymentsTable,
   workspaceSettingsTable,
 } from "@workspace/db";
@@ -444,12 +445,44 @@ router.post("/devices", async (req, res): Promise<void> => {
 
   try {
     let device: typeof devicesTable.$inferSelect | undefined;
+    let activePlanConflict = false;
     for (let attempt = 0; attempt < 5 && !device; attempt += 1) {
       const offlineReleaseCredential = createOfflineReleaseCredential();
       const deviceId = randomUUID();
       token = createEnrollmentToken(deviceId);
       try {
-        device = await db.transaction(async (tx) => {
+        const outcome = await db.transaction(async (tx) => {
+          await tx.execute(
+            sql`select id from customers where id = ${customerId} for update`,
+          );
+          const [activeInstallment] = await tx
+            .select({ id: installmentsTable.id })
+            .from(installmentsTable)
+            .leftJoin(
+              devicesTable,
+              eq(installmentsTable.deviceId, devicesTable.id),
+            )
+            .leftJoin(
+              otherItemPlansTable,
+              eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id),
+            )
+            .where(
+              and(
+                sql`${installmentsTable.paidAmount} + 0.005 < ${installmentsTable.amount}`,
+                or(
+                  eq(devicesTable.customerId, customerId),
+                  eq(otherItemPlansTable.customerId, customerId),
+                ),
+              ),
+            )
+            .limit(1);
+          if (activeInstallment) {
+            return {
+              error:
+                "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
+            } as const;
+          }
+
           const [created] = await tx
             .insert(devicesTable)
             .values({
@@ -488,8 +521,13 @@ router.post("/devices", async (req, res): Promise<void> => {
             deviceId: created.id,
           });
 
-          return created;
+          return { device: created } as const;
         });
+        if ("error" in outcome) {
+          activePlanConflict = true;
+          break;
+        }
+        device = outcome.device;
       } catch (error) {
         const databaseError = error as { code?: string; constraint?: string };
         if (
@@ -501,6 +539,13 @@ router.post("/devices", async (req, res): Promise<void> => {
         }
         throw error;
       }
+    }
+    if (activePlanConflict) {
+      res.status(409).json({
+        error:
+          "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
+      });
+      return;
     }
     if (!device) {
       res.status(500).json({ error: "A unique offline release password could not be generated." });

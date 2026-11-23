@@ -1,14 +1,19 @@
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import {
   activityTable,
   customersTable,
   db,
   deviceCommandsTable,
   devicesTable,
+  installmentsTable,
 } from "@workspace/db";
 import { logger } from "./logger";
 import { sendIfConfigured } from "./emailDelivery";
-import { getTodayCalendarDate } from "./security";
+import {
+  getTodayCalendarDate,
+  isInInstallmentGracePeriod,
+  isPastInstallmentGracePeriod,
+} from "./security";
 import { getAdminNotificationEmail } from "./adminSession";
 
 const schedulerLockId = 736201614;
@@ -51,12 +56,37 @@ export async function applyDueState(deviceId: string): Promise<void> {
     if (Number.isFinite(graceUnlockUntil) && graceUnlockUntil > Date.now()) return;
 
     const today = getTodayCalendarDate();
-    const pastDue = device.nextDueDate < today;
-    const dueBeyondGrace =
-      await tx.execute(sql`select (${device.nextDueDate}::date + ${device.graceDays}) < ${today}::date as overdue`);
-    const isOverdue = Boolean(
-      (dueBeyondGrace as unknown as { rows?: { overdue?: boolean }[] }).rows?.[0]
-        ?.overdue,
+    const [nextInstallment] = await tx
+      .select({ dueDate: installmentsTable.dueDate })
+      .from(installmentsTable)
+      .where(
+        and(
+          eq(installmentsTable.deviceId, device.id),
+          sql`${installmentsTable.paidAmount} + 0.005 < ${installmentsTable.amount}`,
+        ),
+      )
+      .orderBy(
+        asc(installmentsTable.dueDate),
+        asc(installmentsTable.installmentNumber),
+      )
+      .limit(1);
+    if (!nextInstallment) return;
+    if (device.nextDueDate !== nextInstallment.dueDate) {
+      await tx
+        .update(devicesTable)
+        .set({ nextDueDate: nextInstallment.dueDate })
+        .where(eq(devicesTable.id, device.id));
+    }
+
+    const isOverdue = isPastInstallmentGracePeriod(
+      nextInstallment.dueDate,
+      device.graceDays,
+      today,
+    );
+    const isInGrace = isInInstallmentGracePeriod(
+      nextInstallment.dueDate,
+      device.graceDays,
+      today,
     );
 
     if (isOverdue && device.status !== "Lock Queued" && device.status !== "Locked") {
@@ -77,7 +107,7 @@ export async function applyDueState(deviceId: string): Promise<void> {
         customerId: device.customerId,
         deviceId: device.id,
       });
-    } else if (pastDue && !isOverdue && device.status === "Active") {
+    } else if (isInGrace && device.status === "Active") {
       await tx
         .update(devicesTable)
         .set({ status: "Grace Period" })
@@ -85,6 +115,17 @@ export async function applyDueState(deviceId: string): Promise<void> {
       await tx.insert(activityTable).values({
         eventType: "device.grace_period",
         message: `${device.model} entered its configured payment grace period.`,
+        customerId: device.customerId,
+        deviceId: device.id,
+      });
+    } else if (!isInGrace && device.status === "Grace Period") {
+      await tx
+        .update(devicesTable)
+        .set({ status: "Active" })
+        .where(eq(devicesTable.id, device.id));
+      await tx.insert(activityTable).values({
+        eventType: "device.grace_period_ended",
+        message: `${device.model} returned to active status because its next unpaid installment is not in a grace period.`,
         customerId: device.customerId,
         deviceId: device.id,
       });
@@ -127,13 +168,15 @@ export async function runOverdueSweep(): Promise<void> {
         })
         .map((command) => command.deviceId),
     );
-    const overdue = await tx
+    const eligibleDevices = await tx
       .select({
         id: devicesTable.id,
         customerId: devicesTable.customerId,
         model: devicesTable.model,
         status: devicesTable.status,
         imei: devicesTable.imei,
+        storedNextDueDate: devicesTable.nextDueDate,
+        graceDays: devicesTable.graceDays,
         customerName: customersTable.name,
         customerPhone: customersTable.phone,
       })
@@ -146,65 +189,109 @@ export async function runOverdueSweep(): Promise<void> {
             eq(devicesTable.status, "Active"),
             eq(devicesTable.status, "Grace Period"),
           ),
-          sql`${devicesTable.nextDueDate}::date + ${devicesTable.graceDays} < ${today}::date`,
         ),
       );
-
-    for (const device of overdue) {
-      if (graceUnlockedDeviceIds.has(device.id)) continue;
-      await tx.insert(deviceCommandsTable).values({
-        deviceId: device.id,
-        action: "lock",
-        message: "An installment is overdue after the agreed grace period.",
-        previousDeviceStatus: device.status,
-        requestedBy: "system",
-      });
-      await tx
-        .update(devicesTable)
-        .set({ status: "Lock Queued" })
-        .where(eq(devicesTable.id, device.id));
-      await tx.insert(activityTable).values({
-        eventType: "device.overdue_lock_queued",
-        message: `A lock request was queued for ${device.model} after its grace period. The agent must confirm the action.`,
-        customerId: device.customerId,
-        deviceId: device.id,
-      });
-      emailTargets.push({
-        email: "",
-        customerName: device.customerName,
-        phone: device.customerPhone,
-        model: device.model,
-        imei: device.imei,
-      });
+    const eligibleDeviceIds = eligibleDevices.map((device) => device.id);
+    const unpaidInstallments = eligibleDeviceIds.length
+      ? await tx
+          .select({
+            deviceId: installmentsTable.deviceId,
+            dueDate: installmentsTable.dueDate,
+          })
+          .from(installmentsTable)
+          .where(
+            and(
+              isNotNull(installmentsTable.deviceId),
+              inArray(installmentsTable.deviceId, eligibleDeviceIds),
+              sql`${installmentsTable.paidAmount} + 0.005 < ${installmentsTable.amount}`,
+            ),
+          )
+          .orderBy(
+            asc(installmentsTable.dueDate),
+            asc(installmentsTable.installmentNumber),
+          )
+      : [];
+    const nextUnpaidDueDateByDevice = new Map<string, string>();
+    for (const installment of unpaidInstallments) {
+      if (
+        installment.deviceId &&
+        !nextUnpaidDueDateByDevice.has(installment.deviceId)
+      ) {
+        nextUnpaidDueDateByDevice.set(
+          installment.deviceId,
+          installment.dueDate,
+        );
+      }
     }
 
-    const inGrace = await tx
-      .select({
-        id: devicesTable.id,
-        customerId: devicesTable.customerId,
-        model: devicesTable.model,
-      })
-      .from(devicesTable)
-      .where(
-        and(
-          eq(devicesTable.agentEnrolled, true),
-          eq(devicesTable.status, "Active"),
-          sql`${devicesTable.nextDueDate}::date < ${today}::date`,
-          sql`${devicesTable.nextDueDate}::date + ${devicesTable.graceDays} >= ${today}::date`,
-        ),
-      );
-    for (const device of inGrace) {
+    for (const device of eligibleDevices) {
+      const nextDueDate = nextUnpaidDueDateByDevice.get(device.id);
+      if (!nextDueDate) continue;
+      if (device.storedNextDueDate !== nextDueDate) {
+        await tx
+          .update(devicesTable)
+          .set({ nextDueDate })
+          .where(eq(devicesTable.id, device.id));
+      }
       if (graceUnlockedDeviceIds.has(device.id)) continue;
-      await tx
-        .update(devicesTable)
-        .set({ status: "Grace Period" })
-        .where(eq(devicesTable.id, device.id));
-      await tx.insert(activityTable).values({
-        eventType: "device.grace_period",
-        message: `${device.model} entered its configured payment grace period.`,
-        customerId: device.customerId,
-        deviceId: device.id,
-      });
+      const overdue = isPastInstallmentGracePeriod(
+        nextDueDate,
+        device.graceDays,
+        today,
+      );
+      const inGrace = isInInstallmentGracePeriod(
+        nextDueDate,
+        device.graceDays,
+        today,
+      );
+      if (overdue) {
+        await tx.insert(deviceCommandsTable).values({
+          deviceId: device.id,
+          action: "lock",
+          message: "An installment is overdue after the agreed grace period.",
+          previousDeviceStatus: device.status,
+          requestedBy: "system",
+        });
+        await tx
+          .update(devicesTable)
+          .set({ status: "Lock Queued" })
+          .where(eq(devicesTable.id, device.id));
+        await tx.insert(activityTable).values({
+          eventType: "device.overdue_lock_queued",
+          message: `A lock request was queued for ${device.model} after its installment-specific grace period. The agent must confirm the action.`,
+          customerId: device.customerId,
+          deviceId: device.id,
+        });
+        emailTargets.push({
+          email: "",
+          customerName: device.customerName,
+          phone: device.customerPhone,
+          model: device.model,
+          imei: device.imei,
+        });
+      } else if (inGrace && device.status === "Active") {
+        await tx
+          .update(devicesTable)
+          .set({ status: "Grace Period" })
+          .where(eq(devicesTable.id, device.id));
+        await tx.insert(activityTable).values({
+          eventType: "device.grace_period",
+          message: `${device.model} entered its configured payment grace period for the next unpaid installment.`,
+          customerId: device.customerId,
+          deviceId: device.id,
+        });
+      } else if (!inGrace && device.status === "Grace Period") {
+        await tx
+          .update(devicesTable)
+          .set({ status: "Active" })
+          .where(eq(devicesTable.id, device.id));
+        await tx.insert(activityTable).values({
+          eventType: "device.grace_period_ended",
+          message: `${device.model} returned to active status because its next unpaid installment is not in a grace period.`,
+          customerId: device.customerId,
+          deviceId: device.id,
+        });
+      }
     }
   });
 

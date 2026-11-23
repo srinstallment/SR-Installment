@@ -19,7 +19,11 @@ import {
 } from "@workspace/db";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
-import { getTodayCalendarDate } from "../lib/security";
+import {
+  getTodayCalendarDate,
+  isInInstallmentGracePeriod,
+  isPastInstallmentGracePeriod,
+} from "../lib/security";
 
 const router: IRouter = Router();
 
@@ -212,10 +216,14 @@ router.post(
       const fullyPaid = updatedList.every(
         (row) => row.paidAmount + 0.005 >= row.amount,
       );
-      const hasOverdueBalance = updatedList.some(
+      const hasPastGraceBalance = updatedList.some(
         (row) =>
-        row.dueDate < today &&
-          row.paidAmount + 0.005 < row.amount,
+          row.paidAmount + 0.005 < row.amount &&
+          isPastInstallmentGracePeriod(
+            row.dueDate,
+            device?.graceDays ?? 0,
+            today,
+          ),
       );
       const nextUnpaid = updatedList.find(
         (row) => row.paidAmount + 0.005 < row.amount,
@@ -266,7 +274,7 @@ router.post(
         });
       } else if (
         device &&
-        !hasOverdueBalance &&
+        !hasPastGraceBalance &&
         device.agentEnrolled &&
         (device.status === "Locked" || device.status === "Lock Queued")
       ) {
@@ -281,6 +289,26 @@ router.post(
           .set({ status: "Unlock Queued" })
           .where(eq(devicesTable.id, device.id));
         unlockQueued = true;
+      } else if (
+        device &&
+        !hasPastGraceBalance &&
+        device.agentEnrolled &&
+        (device.status === "Active" || device.status === "Grace Period") &&
+        nextUnpaid
+      ) {
+        const nextStatus = isInInstallmentGracePeriod(
+          nextUnpaid.dueDate,
+          device.graceDays,
+          today,
+        )
+          ? "Grace Period"
+          : "Active";
+        if (device.status !== nextStatus) {
+          await tx
+            .update(devicesTable)
+            .set({ status: nextStatus })
+            .where(eq(devicesTable.id, device.id));
+        }
       }
 
       await tx.insert(activityTable).values({

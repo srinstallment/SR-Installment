@@ -44,6 +44,33 @@ export function getTodayCalendarDate(
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+export function addCalendarDays(dateText: string, offset: number): string {
+  const [year, month, day] = dateText.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + offset))
+    .toISOString()
+    .slice(0, 10);
+}
+
+export function isPastInstallmentGracePeriod(
+  dueDate: string,
+  graceDays: number,
+  today: string,
+): boolean {
+  return addCalendarDays(dueDate, graceDays) < today;
+}
+
+export function isInInstallmentGracePeriod(
+  dueDate: string,
+  graceDays: number,
+  today: string,
+): boolean {
+  return (
+    graceDays > 0 &&
+    dueDate <= today &&
+    !isPastInstallmentGracePeriod(dueDate, graceDays, today)
+  );
+}
+
 export function addMonths(dateText: string, offset: number): string {
   const [year, month, day] = dateText.split("-").map(Number);
   const targetMonth = month - 1 + offset;
