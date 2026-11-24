@@ -2332,7 +2332,7 @@ function SettingsPage() {
           <div className="form-full"><Button type="submit" disabled={saveAndroidAgent.isPending} data-testid="button-save-android-agent-settings">{saveAndroidAgent.isPending ? 'Saving…' : 'Save Android Agent Settings'}</Button></div>
         </form>}
       </Panel>
-      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><CreditCard size={18} /></span><div><div className="eyebrow">CUSTOMER PAYMENT SUPPORT</div><h2>Shop payment details</h2></div></div><p className="settings-intro">These details are sent to enrolled phones at their next server check-in and shown on the payment-status screen.</p>
+      <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><CreditCard size={18} /></span><div><div className="eyebrow">CUSTOMER PAYMENT SUPPORT</div><h2>Shop payment details</h2></div></div><p className="settings-intro">Enter the Support phone customers should call, plus your payment accounts and instructions. Enrolled phones receive saved details at their next successful check-in. If Support phone is blank, the Business phone above is used.</p>
         {paymentSettings.isError && <p className="form-error" role="alert">Payment details could not be loaded. Try refreshing before editing.</p>}
         {paymentNotice && <div className="inline-notice" role="status" data-testid="status-payment-settings">{paymentNotice}<button onClick={() => setPaymentNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
         {paymentSettings.isLoading ? <div className="skeleton wide" /> : <form className="form-stack form-grid payment-details-form" onSubmit={savePaymentForm}>

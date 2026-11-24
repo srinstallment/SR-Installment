@@ -176,9 +176,17 @@ class LockScreenActivity : Activity() {
         ))
         payment.addView(actionButton("Call Shop", Color.rgb(115, 55, 70)) {
             if (prefs.shopPhone.isNotBlank()) {
-                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(prefs.shopPhone)}")))
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", prefs.shopPhone.trim(), null)))
+                }.onFailure {
+                    Toast.makeText(this, "No phone dialer is available on this device.", Toast.LENGTH_LONG).show()
+                }
             } else {
-                Toast.makeText(this, "Shop phone is not configured.", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    "Shop phone is missing. Save it in Admin Settings > Shop payment details, then check in again.",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         })
         root.addView(payment)

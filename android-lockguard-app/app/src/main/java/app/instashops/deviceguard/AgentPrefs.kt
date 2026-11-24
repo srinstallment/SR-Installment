@@ -296,14 +296,16 @@ class AgentPrefs(context: Context) {
             .takeIf { it.isNotBlank() && it != "null" }
             ?.let { offlineReleasePasswordHash = it }
         val payment = response.optJSONObject("shopPaymentDetails") ?: return
-        shopName = payment.optString("shopName", shopName)
-        shopPhone = payment.optString("supportPhone", shopPhone)
+        shopName = payment.optString("shopName").trim().ifBlank { shopName }
+        shopPhone = payment.optString("supportPhone").trim().ifBlank { shopPhone }
         easypaisaAccountName = payment.optString("easypaisaAccountName", "")
         easypaisaNumber = payment.optString("easypaisaNumber", "")
         jazzcashAccountName = payment.optString("jazzcashAccountName", "")
         jazzcashNumber = payment.optString("jazzcashNumber", "")
         bankDetails = payment.optString("bankDetails", "")
-        paymentInstructions = payment.optString("paymentInstructions", paymentInstructions)
+        paymentInstructions = payment.optString("paymentInstructions")
+            .trim()
+            .ifBlank { paymentInstructions }
     }
 
     fun clearEnrollment() {

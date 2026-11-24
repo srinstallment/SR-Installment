@@ -496,10 +496,23 @@ router.post(
       .from(shopPaymentSettingsTable)
       .where(eq(shopPaymentSettingsTable.id, 1))
       .limit(1);
+    const [workspaceSettings] = await db
+      .select({ settings: workspaceSettingsTable.settings })
+      .from(workspaceSettingsTable)
+      .where(eq(workspaceSettingsTable.id, 1))
+      .limit(1);
+    const workspacePhone =
+      typeof workspaceSettings?.settings.phone === "string"
+        ? workspaceSettings.settings.phone.trim()
+        : "";
+    const workspaceBusinessName =
+      typeof workspaceSettings?.settings.businessName === "string"
+        ? workspaceSettings.settings.businessName.trim()
+        : "";
     const frpAccountIds = await getConfiguredFrpAccountIds();
     const shopPaymentDetails = {
-      shopName: paymentSettings?.shopName ?? "",
-      supportPhone: paymentSettings?.supportPhone ?? "",
+      shopName: paymentSettings?.shopName.trim() || workspaceBusinessName,
+      supportPhone: paymentSettings?.supportPhone.trim() || workspacePhone,
       easypaisaAccountName: paymentSettings?.easypaisaAccountName ?? "",
       easypaisaNumber: paymentSettings?.easypaisaNumber ?? "",
       jazzcashAccountName: paymentSettings?.jazzcashAccountName ?? "",
