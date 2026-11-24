@@ -1303,7 +1303,7 @@ components:
       required: [appVersion]
       properties:
         appVersion: { type: string, maxLength: 50 }
-        reportedDeviceStatus: { type: ["string", "null"], enum: [Pending, Active, Grace Period, Locked, Released, null] }
+        reportedDeviceStatus: { type: ["string", "null"], enum: [Pending, Active, Grace Period, Lock Queued, Locked, Unlock Queued, Release Queued, Released, null] }
         offlinePinSeedReady: { type: boolean }
     AgentCommand:
       type: object

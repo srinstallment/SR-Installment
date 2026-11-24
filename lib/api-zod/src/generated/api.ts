@@ -1346,7 +1346,7 @@ export const agentCheckInBodyAppVersionMax = 50;
 
 export const AgentCheckInBody = zod.object({
   "appVersion": zod.string().max(agentCheckInBodyAppVersionMax),
-  "reportedDeviceStatus": zod.union([zod.literal('Pending'),zod.literal('Active'),zod.literal('Grace Period'),zod.literal('Locked'),zod.literal('Released'),zod.literal(null)]).nullish(),
+  "reportedDeviceStatus": zod.union([zod.literal('Pending'),zod.literal('Active'),zod.literal('Grace Period'),zod.literal('Lock Queued'),zod.literal('Locked'),zod.literal('Unlock Queued'),zod.literal('Release Queued'),zod.literal('Released'),zod.literal(null)]).nullish(),
   "offlinePinSeedReady": zod.boolean().optional()
 })
 

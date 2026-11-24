@@ -742,13 +742,15 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
         eq(deviceCommandsTable.status, "queued"),
       ),
     );
-  const supersededLock =
-    body.data.action === "unlock" &&
+  const supersededCommand =
     pending.length === 1 &&
-    pending[0].action === "lock"
+    ((body.data.action === "unlock" && pending[0].action === "lock") ||
+      (body.data.action === "lock" &&
+        (pending[0].action === "unlock" ||
+          pending[0].action === "grace_unlock")))
       ? pending[0]
       : null;
-  if (pending.length && !supersededLock) {
+  if (pending.length && !supersededCommand) {
     res.status(409).json({ error: "Another action is already waiting for the agent." });
     return;
   }
@@ -769,16 +771,16 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
     siren: device.status,
   } as const;
   const [command] = await db.transaction(async (tx) => {
-    if (supersededLock) {
+    if (supersededCommand) {
       await tx
         .update(deviceCommandsTable)
         .set({
           status: "failed",
-          resultDetails: "Superseded by an administrator unlock request.",
+          resultDetails: `Superseded by an administrator ${body.data.action.replaceAll("_", " ")} request.`,
         })
         .where(
           and(
-            eq(deviceCommandsTable.id, supersededLock.id),
+            eq(deviceCommandsTable.id, supersededCommand.id),
             eq(deviceCommandsTable.status, "queued"),
           ),
         );
@@ -790,7 +792,7 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
         action: body.data.action,
         message: commandMessage,
         previousDeviceStatus:
-          supersededLock?.previousDeviceStatus ?? device.status,
+          supersededCommand?.previousDeviceStatus ?? device.status,
         requestedBy: req.adminUserId ?? "admin",
       })
       .returning();
@@ -808,8 +810,8 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
       message:
         body.data.action === "grace_unlock"
           ? `A temporary grace unlock was queued for ${device.model} until ${graceUnlockUntil}; it does not record a payment.`
-          : supersededLock
-            ? `A pending lock request for ${device.model} was replaced with an unlock request; the enrolled agent must confirm it.`
+          : supersededCommand
+            ? `A pending ${supersededCommand.action.replaceAll("_", " ")} request for ${device.model} was replaced with a ${body.data.action.replaceAll("_", " ")} request; the enrolled agent must confirm it.`
             : `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,
       customerId: device.customerId,
       deviceId: device.id,

@@ -1009,7 +1009,10 @@ export const AgentCheckInInputReportedDeviceStatus = {
   Pending: 'Pending',
   Active: 'Active',
   Grace_Period: 'Grace Period',
+  Lock_Queued: 'Lock Queued',
   Locked: 'Locked',
+  Unlock_Queued: 'Unlock Queued',
+  Release_Queued: 'Release Queued',
   Released: 'Released',
 } as const;
 
