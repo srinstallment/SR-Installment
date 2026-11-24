@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +48,13 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private var provisioningEnrollmentFlowStarted = false
     private var enrollmentPermissionRequested = false
+    private val foregroundSyncHandler = Handler(Looper.getMainLooper())
+    private val foregroundSyncPoll = object : Runnable {
+        override fun run() {
+            SyncScheduler.enqueueNow(this@MainActivity)
+            foregroundSyncHandler.postDelayed(this, FOREGROUND_SYNC_INTERVAL_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,10 +90,21 @@ class MainActivity : Activity() {
             policy.applyConsentedPolicies()
         }
         SyncScheduler.schedule(this)
+        SyncScheduler.enqueueNow(this)
+        foregroundSyncHandler.removeCallbacks(foregroundSyncPoll)
+        foregroundSyncHandler.postDelayed(foregroundSyncPoll, FOREGROUND_SYNC_INTERVAL_MS)
         refreshDetails()
-        if (prefs.cachedStatus == "Locked" && !prefs.isOfflineUnlockActive()) {
+        if (
+            prefs.cachedStatus in setOf("Locked", "Lock Queued") &&
+            !prefs.isOfflineUnlockActive()
+        ) {
             openLockScreen()
         }
+    }
+
+    override fun onPause() {
+        foregroundSyncHandler.removeCallbacks(foregroundSyncPoll)
+        super.onPause()
     }
 
     private fun buildScreen() {
@@ -731,5 +751,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_IMEI_PERMISSION = 8002
+        const val FOREGROUND_SYNC_INTERVAL_MS = 60_000L
     }
 }

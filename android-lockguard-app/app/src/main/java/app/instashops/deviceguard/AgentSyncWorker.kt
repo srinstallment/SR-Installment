@@ -56,6 +56,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
             prefs.trustedServerEpochMillis = serverTime.toEpochMilli()
             prefs.trustedElapsedRealtime = SystemClock.elapsedRealtime()
         }
+        val previousStatus = prefs.cachedStatus
         val status = device.optString("status", "Pending")
         prefs.cachedStatus = status
         prefs.nextDueDate = device.optString("nextDueDate", "").take(10)
@@ -64,9 +65,9 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         prefs.lastSyncedAt = serverTime?.toString() ?: Instant.now().toString()
         policy.applyConsentedPolicies()
 
-        if ((status == "Locked" || status == "Lock Queued") && !prefs.isOfflineUnlockActive()) {
+        if (status == "Locked" && !prefs.isOfflineUnlockActive()) {
             LockNotifications.show(applicationContext)
-            policy.lockNow()
+            if (previousStatus != "Locked") policy.lockNow()
         } else if (status == "Active" || status == "Grace Period" || status == "Released") {
             LockNotifications.dismiss(applicationContext)
         } else if (prefs.isOfflineUnlockActive()) {
@@ -203,7 +204,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (currentStatus == "Locked") {
             if (!prefs.isOfflineUnlockActive()) {
                 LockNotifications.show(applicationContext)
-                policy.lockNow()
             }
             return
         }

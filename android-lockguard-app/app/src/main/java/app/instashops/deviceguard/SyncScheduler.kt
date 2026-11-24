@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 
 object SyncScheduler {
     private const val PERIODIC_WORK = "lockguard-periodic-sync"
+    private const val IMMEDIATE_WORK = "lockguard-immediate-sync"
     private const val OFFLINE_UNLOCK_EXPIRY_WORK = "lockguard-offline-unlock-expiry"
     private const val GRACE_UNLOCK_EXPIRY_WORK = "lockguard-grace-unlock-expiry"
     private const val OFFLINE_RELEASE_REPORT_WORK = "lockguard-offline-release-report"
@@ -35,8 +36,11 @@ object SyncScheduler {
     }
 
     fun enqueueNow(context: Context) {
-        WorkManager.getInstance(context)
-            .enqueue(OneTimeWorkRequestBuilder<AgentSyncWorker>().build())
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            IMMEDIATE_WORK,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<AgentSyncWorker>().build(),
+        )
     }
 
     fun enqueueOfflineReleaseReport(context: Context) {

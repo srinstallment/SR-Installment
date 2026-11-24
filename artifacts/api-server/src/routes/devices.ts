@@ -741,9 +741,14 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
         eq(deviceCommandsTable.deviceId, device.id),
         eq(deviceCommandsTable.status, "queued"),
       ),
-    )
-    .limit(1);
-  if (pending.length) {
+    );
+  const supersededLock =
+    body.data.action === "unlock" &&
+    pending.length === 1 &&
+    pending[0].action === "lock"
+      ? pending[0]
+      : null;
+  if (pending.length && !supersededLock) {
     res.status(409).json({ error: "Another action is already waiting for the agent." });
     return;
   }
@@ -764,13 +769,28 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
     siren: device.status,
   } as const;
   const [command] = await db.transaction(async (tx) => {
+    if (supersededLock) {
+      await tx
+        .update(deviceCommandsTable)
+        .set({
+          status: "failed",
+          resultDetails: "Superseded by an administrator unlock request.",
+        })
+        .where(
+          and(
+            eq(deviceCommandsTable.id, supersededLock.id),
+            eq(deviceCommandsTable.status, "queued"),
+          ),
+        );
+    }
     const [createdCommand] = await tx
       .insert(deviceCommandsTable)
       .values({
         deviceId: device.id,
         action: body.data.action,
         message: commandMessage,
-        previousDeviceStatus: device.status,
+        previousDeviceStatus:
+          supersededLock?.previousDeviceStatus ?? device.status,
         requestedBy: req.adminUserId ?? "admin",
       })
       .returning();
@@ -788,7 +808,9 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
       message:
         body.data.action === "grace_unlock"
           ? `A temporary grace unlock was queued for ${device.model} until ${graceUnlockUntil}; it does not record a payment.`
-          : `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,
+          : supersededLock
+            ? `A pending lock request for ${device.model} was replaced with an unlock request; the enrolled agent must confirm it.`
+            : `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,
       customerId: device.customerId,
       deviceId: device.id,
     });

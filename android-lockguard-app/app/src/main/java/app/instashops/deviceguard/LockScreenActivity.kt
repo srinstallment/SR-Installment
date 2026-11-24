@@ -10,6 +10,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +28,13 @@ import java.time.format.DateTimeFormatter
 class LockScreenActivity : Activity() {
     private lateinit var prefs: AgentPrefs
     private lateinit var policy: DevicePolicyController
+    private val syncPollHandler = Handler(Looper.getMainLooper())
+    private val syncPoll = object : Runnable {
+        override fun run() {
+            SyncScheduler.enqueueNow(this@LockScreenActivity)
+            syncPollHandler.postDelayed(this, FOREGROUND_SYNC_INTERVAL_MS)
+        }
+    }
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             runCatching { stopLockTask() }
@@ -82,9 +91,18 @@ class LockScreenActivity : Activity() {
             policy.enterKioskIfManaged()
             runCatching { startLockTask() }
         }
+        SyncScheduler.enqueueNow(this)
+        syncPollHandler.removeCallbacks(syncPoll)
+        syncPollHandler.postDelayed(syncPoll, FOREGROUND_SYNC_INTERVAL_MS)
+    }
+
+    override fun onPause() {
+        syncPollHandler.removeCallbacks(syncPoll)
+        super.onPause()
     }
 
     override fun onDestroy() {
+        syncPollHandler.removeCallbacks(syncPoll)
         if (receiverRegistered) {
             runCatching { unregisterReceiver(unlockReceiver) }
             receiverRegistered = false
@@ -332,4 +350,8 @@ class LockScreenActivity : Activity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val FOREGROUND_SYNC_INTERVAL_MS = 60_000L
+    }
 }

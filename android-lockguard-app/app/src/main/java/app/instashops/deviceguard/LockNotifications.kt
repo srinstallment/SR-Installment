@@ -23,11 +23,16 @@ object LockNotifications {
                 ).apply { description = "Visible notices for LockGuard device status." },
             )
         }
+        val lockScreenIntent = Intent(context, LockScreenActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
         val openLockScreen = PendingIntent.getActivity(
             context,
             1,
-            Intent(context, LockScreenActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            lockScreenIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -46,6 +51,10 @@ object LockNotifications {
             .setOngoing(true)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
+        // A notification alone can leave the launcher usable, particularly
+        // when full-screen notification access is unavailable. The enrolled
+        // Device Owner agent also brings its approved Lock Task screen forward.
+        runCatching { context.startActivity(lockScreenIntent) }
     }
 
     fun dismiss(context: Context) {

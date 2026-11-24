@@ -27,7 +27,8 @@ with informed customer consent. It is separate from the admin website.
   until a connection is available. It does not change the payment ledger.
 - Shop name, Easypaisa/JazzCash accounts, bank details, support phone, and
   payment instructions managed in Admin > Settings and refreshed at check-in.
-- WorkManager check-in on reboot/app update and every 30 minutes.
+- WorkManager check-in on reboot/app update and every 30 minutes, with an
+  additional best-effort check every minute while the agent screen is open.
 - Cached due-date/grace-period evaluation while offline, using last server time
   plus monotonic elapsed time when available.
 - Visible status notification and lock screen for a server lock command.
@@ -100,10 +101,12 @@ that acceptance.
   reboots. Treat it as a fallback, not authoritative payment accounting.
 
 The server does not provide Firebase push in this contract. Admin lock and
-unlock actions are queued and take effect after the agent checks in; checks
-occur on app launch, manually, on reboot, and on a 30-minute periodic schedule.
-WorkManager timing is best-effort and can be delayed by Android battery
-management, so this is not an instant remote-lock guarantee.
+unlock actions are queued and take effect after the agent checks in. A visible
+agent screen checks about once a minute; background checks occur on app launch,
+manually, on reboot, and on a 30-minute periodic schedule. Android battery
+management can delay background work, so this is not an instant remote-lock
+guarantee. When a lock arrives, the agent opens its visible Lock Task screen
+and also locks the Android display; the shop can queue an unlock from Devices.
 
 ## Security notes
 
