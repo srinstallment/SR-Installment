@@ -1,4 +1,9 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 export function createOpaqueToken(): string {
   return randomBytes(32).toString("base64url");
@@ -27,6 +32,26 @@ export function createEnrollmentToken(
   return createHmac("sha256", secret)
     .update(tokenPayload)
     .digest("base64url");
+}
+
+export function isDerivedEnrollmentToken(
+  token: string,
+  deviceId: string,
+  legacyExpiresAt?: Date | null,
+): boolean {
+  const candidates = [createEnrollmentToken(deviceId)];
+  if (legacyExpiresAt) {
+    candidates.push(createEnrollmentToken(deviceId, legacyExpiresAt));
+  }
+
+  return candidates.some((candidate) => {
+    const submitted = Buffer.from(token);
+    const expected = Buffer.from(candidate);
+    return (
+      submitted.length === expected.length &&
+      timingSafeEqual(submitted, expected)
+    );
+  });
 }
 
 export function getTodayCalendarDate(

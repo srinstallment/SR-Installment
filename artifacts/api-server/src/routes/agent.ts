@@ -21,9 +21,13 @@ import {
   workspaceSettingsTable,
 } from "@workspace/db";
 import { applyDueState } from "../lib/deviceEnforcement";
-import { getTodayCalendarDate } from "../lib/security";
+import {
+  createOpaqueToken,
+  getTodayCalendarDate,
+  hashToken,
+  isDerivedEnrollmentToken,
+} from "../lib/security";
 import { sendIfConfigured } from "../lib/emailDelivery";
-import { createOpaqueToken, hashToken } from "../lib/security";
 import { getAdminNotificationEmail } from "../lib/adminSession";
 import { toDeviceView } from "../lib/deviceViews";
 import {
@@ -195,6 +199,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: string;
         imei: string;
         enrollmentTokenHash: string | null;
+        enrollmentExpiresAt: Date | null;
         agentEnrolled: boolean;
         status: DeviceStatus;
         offlinePinSeedEncrypted: string | null;
@@ -208,6 +213,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: devicesTable.model,
         imei: devicesTable.imei,
         enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+        enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
         agentEnrolled: devicesTable.agentEnrolled,
         status: devicesTable.status,
         offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
@@ -225,6 +231,48 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       error: "Enrollment verification is temporarily unavailable.",
     });
     return;
+  }
+  let recoveredStoredHashMismatch = false;
+  if (!device) {
+    try {
+      const pendingDevices = await db
+        .select({
+          id: devicesTable.id,
+          customerId: devicesTable.customerId,
+          model: devicesTable.model,
+          imei: devicesTable.imei,
+          enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+          enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
+          agentEnrolled: devicesTable.agentEnrolled,
+          status: devicesTable.status,
+          offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
+        })
+        .from(devicesTable)
+        .where(
+          and(
+            eq(devicesTable.agentEnrolled, false),
+            ne(devicesTable.status, "Active"),
+            ne(devicesTable.status, "Released"),
+          ),
+        );
+      device = pendingDevices.find((candidate) =>
+        isDerivedEnrollmentToken(
+          body.data.enrollmentToken,
+          candidate.id,
+          candidate.enrollmentExpiresAt,
+        ),
+      );
+      recoveredStoredHashMismatch = Boolean(device);
+    } catch (error) {
+      req.log.error(
+        { databaseErrorCode: (error as { code?: string }).code ?? "unknown" },
+        "Agent enrollment fallback verification failed",
+      );
+      res.status(503).json({
+        error: "Enrollment verification is temporarily unavailable.",
+      });
+      return;
+    }
   }
   if (!device) {
     req.log.warn(
@@ -262,6 +310,12 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       error: "This enrollment token is assigned to a different phone.",
     });
     return;
+  }
+  if (recoveredStoredHashMismatch) {
+    req.log.warn(
+      { deviceId: device.id, storedTokenHashMismatch: true },
+      "Agent enrollment verified against the permanent device token",
+    );
   }
 
   const offlineReleaseCredential = await ensureOfflineReleaseCredential(device.id);
