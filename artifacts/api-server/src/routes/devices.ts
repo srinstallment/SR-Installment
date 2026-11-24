@@ -424,9 +424,15 @@ router.post("/devices", async (req, res): Promise<void> => {
 
   const imei = body.data.imei.replace(/\s/g, "");
   if (!/^[0-9]{8,32}$/.test(imei)) {
-    res.status(400).json({ error: "IMEI must contain 8–32 digits." });
+    res.status(400).json({
+      error: "Enter a valid IMEI containing 8–32 digits with no letters or symbols.",
+    });
     return;
   }
+  const serialNumber = body.data.serialNumber?.trim() || null;
+  const normalizedSerial = serialNumber
+    ?.toLowerCase()
+    .replace(/[\s-]+/g, "");
   const firstDueDate = toCalendarDate(body.data.firstDueDate);
   const startDate = toCalendarDate(body.data.startDate);
   const amounts = scheduleAmounts(
@@ -445,7 +451,6 @@ router.post("/devices", async (req, res): Promise<void> => {
 
   try {
     let device: typeof devicesTable.$inferSelect | undefined;
-    let activePlanConflict = false;
     for (let attempt = 0; attempt < 5 && !device; attempt += 1) {
       const offlineReleaseCredential = createOfflineReleaseCredential();
       const deviceId = randomUUID();
@@ -455,6 +460,45 @@ router.post("/devices", async (req, res): Promise<void> => {
           await tx.execute(
             sql`select id from customers where id = ${customerId} for update`,
           );
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext(${`device-imei:${imei}`}))`,
+          );
+          if (normalizedSerial) {
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(hashtext(${`item-serial:${normalizedSerial}`}))`,
+            );
+          }
+          const [duplicateImei] = await tx
+            .select({ id: devicesTable.id })
+            .from(devicesTable)
+            .where(
+              sql`regexp_replace(${devicesTable.imei}, '[^0-9]', '', 'g') = ${imei}`,
+            )
+            .limit(1);
+          if (duplicateImei) {
+            return { error: "This IMEI is already assigned to another device." } as const;
+          }
+          if (normalizedSerial) {
+            const [duplicateDeviceSerial] = await tx
+              .select({ id: devicesTable.id })
+              .from(devicesTable)
+              .where(
+                sql`regexp_replace(lower(trim(${devicesTable.serialNumber})), '[[:space:]-]+', '', 'g') = ${normalizedSerial}`,
+              )
+              .limit(1);
+            const [duplicateItemSerial] = duplicateDeviceSerial
+              ? []
+              : await tx
+                  .select({ id: otherItemPlansTable.id })
+                  .from(otherItemPlansTable)
+                  .where(
+                    sql`regexp_replace(lower(trim(${otherItemPlansTable.serialNumber})), '[[:space:]-]+', '', 'g') = ${normalizedSerial}`,
+                  )
+                  .limit(1);
+            if (duplicateDeviceSerial || duplicateItemSerial) {
+              return { error: "This serial number is already assigned to another financed item." } as const;
+            }
+          }
           const [activeInstallment] = await tx
             .select({ id: installmentsTable.id })
             .from(installmentsTable)
@@ -482,7 +526,6 @@ router.post("/devices", async (req, res): Promise<void> => {
                 "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
             } as const;
           }
-
           const [created] = await tx
             .insert(devicesTable)
             .values({
@@ -490,7 +533,7 @@ router.post("/devices", async (req, res): Promise<void> => {
               customerId,
               model: body.data.model.trim(),
               imei,
-              serialNumber: body.data.serialNumber?.trim() || null,
+              serialNumber,
               principal: body.data.principal,
               profitPercent: body.data.profitPercent ?? null,
               planNotes: body.data.planNotes?.trim() || null,
@@ -524,8 +567,8 @@ router.post("/devices", async (req, res): Promise<void> => {
           return { device: created } as const;
         });
         if ("error" in outcome) {
-          activePlanConflict = true;
-          break;
+          res.status(409).json({ error: outcome.error });
+          return;
         }
         device = outcome.device;
       } catch (error) {
@@ -539,13 +582,6 @@ router.post("/devices", async (req, res): Promise<void> => {
         }
         throw error;
       }
-    }
-    if (activePlanConflict) {
-      res.status(409).json({
-        error:
-          "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
-      });
-      return;
     }
     if (!device) {
       res.status(500).json({ error: "A unique offline release password could not be generated." });
@@ -603,6 +639,8 @@ router.post("/devices", async (req, res): Promise<void> => {
         error:
           constraint === "devices_offline_release_password_hash_unique"
             ? "A unique offline release password could not be allocated. Try creating the device again."
+            : constraint === "devices_imei_unique"
+              ? "This IMEI is already assigned to another device."
             : "A device with this IMEI already exists.",
       });
       return;

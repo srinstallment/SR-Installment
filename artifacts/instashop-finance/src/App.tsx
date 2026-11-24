@@ -104,6 +104,9 @@ const apiErrorMessage = (error: unknown, fallback: string) => {
   return typeof message === 'string' && message.trim() ? message : fallback;
 };
 const normalizeCustomerName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+const normalizeCustomerPhone = (value: string) => value.replace(/\D/g, '');
+const normalizeCustomerEmail = (value: string) => value.trim().toLowerCase();
+const normalizeCustomerNationalId = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const calendarDateInWorkspace = (value: string) => {
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
@@ -540,7 +543,17 @@ function DashboardPage() {
   </div>;
 }
 
-function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthlyAmount = false }: { customers: Customer[]; selectedCustomerId?: string; onClose: () => void; showMonthlyAmount?: boolean }) {
+function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCreated }: {
+  customers: Customer[];
+  selectedCustomerId?: string;
+  onClose: () => void;
+  onDeviceCreated?: (result: {
+    device: Device;
+    enrollmentToken: string;
+    enrollmentEndpoint: string;
+    provisioningPayload: DeviceProvisioningPayload | null;
+  }) => void;
+}) {
   const create = useCreateDevice();
   const createOther = useCreateOtherItemPlan();
   const qc = useQueryClient();
@@ -578,9 +591,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
           itemDescription: form.itemDescription.trim(),
           serialNumber: form.serialNumber.trim() || null,
           principal: Number(form.principal),
-          ...(showMonthlyAmount
-            ? { monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount) }
-            : {}),
+          monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount),
           installmentCount: Number(form.installmentCount),
           startDate: form.startDate,
           firstDueDate: form.firstDueDate,
@@ -611,9 +622,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
         imei: form.imei.trim(),
         serialNumber: form.serialNumber.trim() || null,
         principal: Number(form.principal),
-        ...(showMonthlyAmount
-          ? { monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount) }
-          : {}),
+        monthlyAmount: Number(form.monthlyAmount || suggestedMonthlyAmount),
         installmentCount: Number(form.installmentCount),
         startDate: form.startDate,
         firstDueDate: form.firstDueDate,
@@ -632,6 +641,11 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
           qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
           qc.invalidateQueries({ queryKey: getListActivityQueryKey() }),
         ]);
+        if (onDeviceCreated) {
+          onDeviceCreated(result);
+          onClose();
+          return;
+        }
         setCreated({ category: 'Mobile Phone', token: result.enrollmentToken, endpoint: result.enrollmentEndpoint, model: result.device.model });
       },
     });
@@ -658,11 +672,11 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, showMonthly
       </>}
       <Field label="Total plan amount"><input required type="number" min="0.01" step="0.01" value={form.principal} onChange={(event) => setForm({ ...form, principal: event.target.value })} data-testid="input-plan-total" /></Field>
       <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
-      {showMonthlyAmount && <Field label="Monthly installment amount" hint="The final installment is adjusted to match the total plan amount."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>}
+      <Field label="Monthly installment amount" hint="The final installment is adjusted to match the total plan amount."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>
       <Field label="Plan start date"><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} data-testid="input-plan-start-date" /></Field>
       <Field label="First installment due"><input required type="date" value={form.firstDueDate} onChange={(event) => setForm({ ...form, firstDueDate: event.target.value })} data-testid="input-plan-first-due" /></Field>
        <Field label="Grace period per installment (days)" hint="Each installment gets its own grace window, counted from that installment’s due date."><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
-      <Field label="Profit markup on purchase cost (%)" hint="Leave blank if unknown. Reports will assume 0% until you enter it."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
+      <Field label="Profit ratio / purchase-cost markup (%)" hint="Leave blank if unknown. Reports will assume 0% until you enter it."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
       <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={form.planNotes} onChange={(event) => setForm({ ...form, planNotes: event.target.value })} /></Field>
        {(create.isError || createOther.isError) && <p className="form-error form-full" role="alert">{create.isError ? apiErrorMessage(create.error, 'The plan could not be saved. Check the customer and schedule.') : apiErrorMessage(createOther.error, 'The plan could not be saved. Check the customer and schedule.')}</p>}
       <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={onClose}>Cancel</Button><Button type="submit" disabled={create.isPending || createOther.isPending || !customers.length} data-testid="button-submit-finance-plan">{create.isPending || createOther.isPending ? 'Saving plan…' : 'Create plan'}</Button></div>
@@ -748,7 +762,33 @@ function CustomersPage() {
       normalizeCustomerName(customer.name) === normalizeCustomerName(data.name)
     );
     if (duplicate) {
-      setFormError('A customer with this name spelling already exists. Use a different name.');
+      setFormError('This customer name already exists. Enter a different name.');
+      return;
+    }
+    const duplicatePhone = (customers.data || []).some((customer) =>
+      customer.id !== editing?.id &&
+      normalizeCustomerPhone(customer.phone) === normalizeCustomerPhone(data.phone)
+    );
+    if (duplicatePhone) {
+      setFormError('This mobile / WhatsApp number is already used by another customer.');
+      return;
+    }
+    const duplicateEmail = data.email && (customers.data || []).some((customer) =>
+      customer.id !== editing?.id &&
+      customer.email &&
+      normalizeCustomerEmail(customer.email) === normalizeCustomerEmail(data.email || '')
+    );
+    if (duplicateEmail) {
+      setFormError('This email address is already used by another customer.');
+      return;
+    }
+    const duplicateNationalId = data.nationalId && (customers.data || []).some((customer) =>
+      customer.id !== editing?.id &&
+      customer.nationalId &&
+      normalizeCustomerNationalId(customer.nationalId) === normalizeCustomerNationalId(data.nationalId || '')
+    );
+    if (duplicateNationalId) {
+      setFormError('This National ID / CNIC is already used by another customer.');
       return;
     }
     setFormError('');
@@ -851,14 +891,13 @@ function CustomersPage() {
       <form onSubmit={submit} className="form-stack form-grid">
         <Field label="Full legal name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(event) => { setForm({ ...form, name: event.target.value }); setFormError(''); }} data-testid="input-customer-name" /></Field>
         {formError && <p className="form-error form-full" role="alert" data-testid="status-customer-form-error">{formError}</p>}
-        <Field label="Mobile / WhatsApp"><input required minLength={5} maxLength={40} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} data-testid="input-customer-phone" /></Field>
-        <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} data-testid="input-customer-email" /></Field>
-        <Field label="National ID / CNIC"><input maxLength={80} value={form.nationalId} onChange={(event) => setForm({ ...form, nationalId: event.target.value })} data-testid="input-customer-national-id" /></Field>
+        <Field label="Mobile / WhatsApp"><input required type="tel" inputMode="tel" minLength={5} maxLength={40} value={form.phone} onChange={(event) => { setForm({ ...form, phone: event.target.value }); setFormError(''); }} data-testid="input-customer-phone" /></Field>
+        <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(event) => { setForm({ ...form, email: event.target.value }); setFormError(''); }} data-testid="input-customer-email" /></Field>
+        <Field label="National ID / CNIC"><input maxLength={80} value={form.nationalId} onChange={(event) => { setForm({ ...form, nationalId: event.target.value }); setFormError(''); }} data-testid="input-customer-national-id" /></Field>
         <Field label="City"><input maxLength={120} value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} data-testid="input-customer-city" /></Field>
         <Field label="Date joined"><input type="date" value={form.joinedDate} onChange={(event) => setForm({ ...form, joinedDate: event.target.value })} data-testid="input-customer-joined-date" /></Field>
         <Field label="Full residential address"><input maxLength={500} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} className="field-wide" data-testid="input-customer-address" /></Field>
         <Field label="Internal notes"><textarea rows={3} maxLength={2000} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} data-testid="input-customer-notes" /></Field>
-        {(create.isError || update.isError) && <p className="form-error form-full" role="alert">Customer details could not be saved. Check the required name and phone number.</p>}
         <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create customer'}</Button></div>
       </form>
     </Dialog>}
@@ -908,7 +947,6 @@ function DevicesPage() {
   const installments = useListInstallments(undefined);
   const customers = useListCustomers();
   const workspace = useGetWorkspaceSettings();
-  const create = useCreateDevice();
   const generateSetupQr = useGenerateDeviceSetupQr();
   const queue = useQueueDeviceAction();
   const recordQuickPayment = useRecordPayment();
@@ -937,7 +975,6 @@ function DevicesPage() {
   const [actionDialog, setActionDialog] = useState<{ device: Device; action: 'lock' | 'unlock' | 'grace_unlock' | 'release' | 'siren'; message: string; durationHours?: string } | null>(null);
   const [quickPayment, setQuickPayment] = useState<{ device: Device; installment: Installment; method: PaymentInputMethod; reference: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
   const pinQuery = useGenerateOfflineUnlockPin(pinLoadingDeviceId, { query: { enabled: Boolean(pinLoadingDeviceId), queryKey: getGenerateOfflineUnlockPinQueryKey(pinLoadingDeviceId), staleTime: 0, gcTime: 0, refetchOnMount: 'always' } });
   const releasePasswordQuery = useGetOfflineReleasePassword(releasePasswordLoadingDeviceId, {
     query: {
@@ -1051,25 +1088,6 @@ function DevicesPage() {
         device, deviceToken: '', payload: null, enrollmentEndpoint: '', loading: false,
         error: setupQrErrorMessage(error),
       }),
-    });
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    create.mutate({ data: { customerId: form.customerId, model: form.model.trim(), imei: form.imei.trim(), serialNumber: form.serialNumber.trim() || null, principal: Number(form.principal), installmentCount: Number(form.installmentCount), startDate: form.startDate, firstDueDate: form.firstDueDate, graceDays: Number(form.graceDays) } }, {
-      onSuccess: (created) => {
-        setSetupQrDialog({
-          device: created.device,
-          deviceToken: created.enrollmentToken,
-          payload: created.provisioningPayload,
-          enrollmentEndpoint: created.enrollmentEndpoint,
-          loading: false,
-          error: created.provisioningPayload ? '' : 'Device created. Save the APK download URL and signing-certificate checksum in Settings, then use Setup QR on this device row.',
-        });
-        setOpen(false);
-        setForm({ customerId: '', model: '', imei: '', serialNumber: '', principal: '', installmentCount: '', startDate: '', firstDueDate: '', graceDays: '' });
-        void invalidate();
-      },
-      onError: () => setNotice('Device could not be created. Check the schedule and device identifiers.'),
     });
   };
   const submitDeviceAction = () => {
@@ -1198,18 +1216,21 @@ function DevicesPage() {
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
        })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
-    {open && <Dialog title="Finance a device" description="Add the device and establish its repayment schedule." onClose={() => setOpen(false)} testId="dialog-create-device"><form onSubmit={submit} className="form-stack form-grid">
-      <Field label="Customer"><select required value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })} data-testid="select-device-customer"><option value="">Choose customer</option>{customers.data?.map((c: Customer) => <option value={c.id} key={c.id}>{c.name} · {c.phone}</option>)}</select></Field>
-      <Field label="Phone model"><input required minLength={2} maxLength={100} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="Android device model" data-testid="input-device-model" /></Field>
-      <Field label="IMEI"><input required minLength={8} maxLength={32} value={form.imei} onChange={(e) => setForm({ ...form, imei: e.target.value })} data-testid="input-device-imei" /></Field>
-      <Field label="Serial number"><input value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} data-testid="input-device-serial" /></Field>
-      <Field label="Principal amount (Rs)"><input required type="number" min="0.01" step="0.01" value={form.principal} onChange={(e) => setForm({ ...form, principal: e.target.value })} data-testid="input-device-principal" /></Field>
-      <Field label="Installment count"><input required type="number" min="1" max="60" value={form.installmentCount} onChange={(e) => setForm({ ...form, installmentCount: e.target.value })} data-testid="input-installment-count" /></Field>
-      <Field label="Finance start date"><input required type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} data-testid="input-device-start-date" /></Field>
-      <Field label="First due date"><input required type="date" value={form.firstDueDate} onChange={(e) => setForm({ ...form, firstDueDate: e.target.value })} data-testid="input-device-first-due" /></Field>
-      <Field label="Grace days per installment"><input required type="number" min="0" max="30" value={form.graceDays} onChange={(e) => setForm({ ...form, graceDays: e.target.value })} data-testid="input-device-grace-days" /></Field>
-      <div className="form-full"><div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setOpen(false)} data-testid="button-cancel-device">Cancel</Button><Button type="submit" disabled={create.isPending || !customers.data?.length} data-testid="button-submit-device">{create.isPending ? 'Creating…' : 'Create schedule'}</Button></div></div>
-    </form></Dialog>}
+    {open && <FinancePlanDialog
+      customers={customers.data || []}
+      onClose={() => setOpen(false)}
+      onDeviceCreated={(created) => {
+        setSetupQrDialog({
+          device: created.device,
+          deviceToken: created.enrollmentToken,
+          payload: created.provisioningPayload,
+          enrollmentEndpoint: created.enrollmentEndpoint,
+          loading: false,
+          error: created.provisioningPayload ? '' : 'Device created. Save the APK download URL and signing-certificate checksum in Settings, then use Setup QR on this device row.',
+        });
+        void invalidate();
+      }}
+    />}
     {scheduleDevice && <Dialog title="Repayment schedule" description={`${scheduleDevice.model} · ${scheduleDevice.customerName}`} onClose={() => setScheduleDevice(null)} testId="dialog-device-schedule"><form onSubmit={saveSchedule} className="form-stack">
       <Field label="Next due date"><input type="date" required value={scheduleValues.nextDueDate} onChange={(e) => setScheduleValues({ ...scheduleValues, nextDueDate: e.target.value })} data-testid="input-update-due-date" /></Field>
       <Field label="Grace days per installment"><input type="number" min="0" max="30" required value={scheduleValues.graceDays} onChange={(e) => setScheduleValues({ ...scheduleValues, graceDays: e.target.value })} data-testid="input-update-grace-days" /></Field>
@@ -1653,7 +1674,7 @@ function InstallmentsPage() {
         <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={() => setEditingPlan(null)}>Cancel</Button><Button type="submit" disabled={updateSchedule.isPending}>{updateSchedule.isPending ? 'Saving…' : 'Save changes'}</Button></div>
       </form>
     </Dialog>}
-    {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} showMonthlyAmount />}
+    {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} />}
     {selectedInstallment && <Dialog title="Record a payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · balance ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
       <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="input-payment-amount" /></Field>
       <Field label="Payment date"><input type="date" required value={form.paidAt} onChange={(event) => setForm({ ...form, paidAt: event.target.value })} /></Field>

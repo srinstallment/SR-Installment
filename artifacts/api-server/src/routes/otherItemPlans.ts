@@ -97,11 +97,41 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
     });
     return;
   }
+  const serialNumber = body.data.serialNumber?.trim() || null;
+  const normalizedSerial = serialNumber
+    ?.toLowerCase()
+    .replace(/[\s-]+/g, "");
 
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(
       sql`select id from customers where id = ${body.data.customerId} for update`,
     );
+    if (normalizedSerial) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`item-serial:${normalizedSerial}`}))`,
+      );
+      const [duplicateDeviceSerial] = await tx
+        .select({ id: devicesTable.id })
+        .from(devicesTable)
+        .where(
+          sql`regexp_replace(lower(trim(${devicesTable.serialNumber})), '[[:space:]-]+', '', 'g') = ${normalizedSerial}`,
+        )
+        .limit(1);
+      const [duplicateItemSerial] = duplicateDeviceSerial
+        ? []
+        : await tx
+            .select({ id: otherItemPlansTable.id })
+            .from(otherItemPlansTable)
+            .where(
+              sql`regexp_replace(lower(trim(${otherItemPlansTable.serialNumber})), '[[:space:]-]+', '', 'g') = ${normalizedSerial}`,
+            )
+            .limit(1);
+      if (duplicateDeviceSerial || duplicateItemSerial) {
+        return {
+          error: "This serial number is already assigned to another financed item.",
+        } as const;
+      }
+    }
     const [activeInstallment] = await tx
       .select({ id: installmentsTable.id })
       .from(installmentsTable)
@@ -126,13 +156,12 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
           "This customer already has an unpaid installment plan. Complete it before creating another plan or device.",
       } as const;
     }
-
     const [plan] = await tx
       .insert(otherItemPlansTable)
       .values({
         customerId: body.data.customerId,
         itemDescription: body.data.itemDescription.trim(),
-        serialNumber: body.data.serialNumber?.trim() || null,
+        serialNumber,
         principal: body.data.principal,
         profitPercent: body.data.profitPercent ?? null,
         planNotes: body.data.planNotes?.trim() || null,

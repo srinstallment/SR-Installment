@@ -24,8 +24,36 @@ const dateOnly = (value: Date | string | null | undefined) =>
 const cleanCustomerName = (value: string) => value.trim().replace(/\s+/g, " ");
 const normalizeCustomerName = (value: string) =>
   cleanCustomerName(value).toLowerCase();
+const normalizeCustomerPhone = (value: string) => value.replace(/\D/g, "");
+const normalizeCustomerEmail = (value: string) => value.trim().toLowerCase();
+const normalizeCustomerNationalId = (value: string) =>
+  value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 const duplicateCustomerName = (normalizedName: string) =>
   sql`regexp_replace(lower(trim(${customersTable.name})), '[[:space:]]+', ' ', 'g') = ${normalizedName}`;
+const duplicateCustomerPhone = (normalizedPhone: string) =>
+  sql`regexp_replace(${customersTable.phone}, '[^0-9]', '', 'g') = ${normalizedPhone}`;
+const duplicateCustomerEmail = (normalizedEmail: string) =>
+  sql`lower(trim(${customersTable.email})) = ${normalizedEmail}`;
+const duplicateCustomerNationalId = (normalizedId: string) =>
+  sql`regexp_replace(lower(trim(${customersTable.nationalId})), '[^[:alnum:]]', '', 'g') = ${normalizedId}`;
+const lockCustomerIdentifiers = async (
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  identifiers: { name: string; phone: string; email: string | null; nationalId: string | null },
+) => {
+  const keys = [
+    `name:${normalizeCustomerName(identifiers.name)}`,
+    `phone:${normalizeCustomerPhone(identifiers.phone)}`,
+    identifiers.email ? `email:${normalizeCustomerEmail(identifiers.email)}` : "",
+    identifiers.nationalId
+      ? `national-id:${normalizeCustomerNationalId(identifiers.nationalId)}`
+      : "",
+  ].filter(Boolean).sort();
+  for (const key of keys) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`customer:${key}`}))`,
+    );
+  }
+};
 
 router.get("/customers", async (req, res): Promise<void> => {
   const query = ListCustomersQueryParams.safeParse(req.query);
@@ -61,29 +89,56 @@ router.post("/customers", async (req, res): Promise<void> => {
   }
 
   const name = cleanCustomerName(body.data.name);
+  const phone = body.data.phone.trim();
+  if (normalizeCustomerPhone(phone).length < 5 || normalizeCustomerPhone(phone).length > 20) {
+    res.status(400).json({
+      error: "Enter a valid mobile / WhatsApp number containing 5–20 digits.",
+    });
+    return;
+  }
   const normalizedName = normalizeCustomerName(name);
   const outcome = await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${normalizedName}))`,
-    );
-    const [duplicate] = await tx
-      .select({ id: customersTable.id })
-      .from(customersTable)
-      .where(duplicateCustomerName(normalizedName))
-      .limit(1);
-    if (duplicate) {
-      return {
-        error: "A customer with this name spelling already exists.",
-      } as const;
+    const email = body.data.email?.trim() || null;
+    const nationalId = body.data.nationalId?.trim() || null;
+    await lockCustomerIdentifiers(tx, { name, phone, email, nationalId });
+    const checks = [
+      {
+        predicate: duplicateCustomerName(normalizedName),
+        message: "This customer name already exists. Enter a different name.",
+      },
+      {
+        predicate: duplicateCustomerPhone(normalizeCustomerPhone(phone)),
+        message: "This mobile / WhatsApp number is already used by another customer.",
+      },
+      ...(email
+        ? [{
+            predicate: duplicateCustomerEmail(normalizeCustomerEmail(email)),
+            message: "This email address is already used by another customer.",
+          }]
+        : []),
+      ...(nationalId
+        ? [{
+            predicate: duplicateCustomerNationalId(normalizeCustomerNationalId(nationalId)),
+            message: "This National ID / CNIC is already used by another customer.",
+          }]
+        : []),
+    ];
+    for (const check of checks) {
+      const [duplicate] = await tx
+        .select({ id: customersTable.id })
+        .from(customersTable)
+        .where(check.predicate)
+        .limit(1);
+      if (duplicate) return { error: check.message } as const;
     }
 
     const [customer] = await tx
       .insert(customersTable)
       .values({
         name,
-        phone: body.data.phone.trim(),
-        email: body.data.email?.trim() || null,
-        nationalId: body.data.nationalId?.trim() || null,
+        phone,
+        email,
+        nationalId,
         city: body.data.city?.trim() || null,
         joinedDate: dateOnly(body.data.joinedDate),
         address: body.data.address?.trim() || null,
@@ -119,6 +174,13 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
   }
 
   const name = cleanCustomerName(body.data.name);
+  const phone = body.data.phone.trim();
+  if (normalizeCustomerPhone(phone).length < 5 || normalizeCustomerPhone(phone).length > 20) {
+    res.status(400).json({
+      error: "Enter a valid mobile / WhatsApp number containing 5–20 digits.",
+    });
+    return;
+  }
   const normalizedName = normalizeCustomerName(name);
   const outcome = await db.transaction(async (tx) => {
     const [current] = await tx
@@ -129,25 +191,46 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
       .limit(1);
     if (!current) return { notFound: true } as const;
 
-    if (normalizeCustomerName(current.name) !== normalizedName) {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${normalizedName}))`,
-      );
+    const email = body.data.email?.trim() || null;
+    const nationalId =
+      body.data.nationalId === undefined
+        ? current.nationalId
+        : body.data.nationalId?.trim() || null;
+    await lockCustomerIdentifiers(tx, { name, phone, email, nationalId });
+    const checks = [
+      {
+        predicate: duplicateCustomerName(normalizedName),
+        message: "This customer name already exists. Enter a different name.",
+      },
+      {
+        predicate: duplicateCustomerPhone(normalizeCustomerPhone(phone)),
+        message: "This mobile / WhatsApp number is already used by another customer.",
+      },
+      ...(email
+        ? [{
+            predicate: duplicateCustomerEmail(normalizeCustomerEmail(email)),
+            message: "This email address is already used by another customer.",
+          }]
+        : []),
+      ...(nationalId
+        ? [{
+            predicate: duplicateCustomerNationalId(normalizeCustomerNationalId(nationalId)),
+            message: "This National ID / CNIC is already used by another customer.",
+          }]
+        : []),
+    ];
+    for (const check of checks) {
       const [duplicate] = await tx
         .select({ id: customersTable.id })
         .from(customersTable)
         .where(
           and(
             ne(customersTable.id, current.id),
-            duplicateCustomerName(normalizedName),
+            check.predicate,
           ),
         )
         .limit(1);
-      if (duplicate) {
-        return {
-          error: "A customer with this name spelling already exists.",
-        } as const;
-      }
+      if (duplicate) return { error: check.message } as const;
     }
 
     const [customer] = await tx
