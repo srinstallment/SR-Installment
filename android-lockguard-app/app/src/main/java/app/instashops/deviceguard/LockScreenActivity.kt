@@ -4,12 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -175,21 +173,18 @@ class LockScreenActivity : Activity() {
             14f,
             Color.WHITE,
         ))
-        payment.addView(actionButton("Call Shop", Color.rgb(115, 55, 70)) {
-            if (prefs.shopPhone.isNotBlank()) {
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", prefs.shopPhone.trim(), null)))
-                }.onFailure {
-                    Toast.makeText(this, "No phone dialer is available on this device.", Toast.LENGTH_LONG).show()
-                }
-            } else {
-                Toast.makeText(
-                    this,
-                    "Shop phone is missing. Save it in Admin Settings > Shop payment details, then check in again.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
+        payment.addView(text("SHOP CONTACT", 12f, Color.rgb(255, 197, 97), true).apply {
+            setPadding(0, dp(14), 0, dp(3))
         })
+        payment.addView(text(
+            if (prefs.shopPhone.isNotBlank()) {
+                "Phone / WhatsApp: ${prefs.shopPhone}\n\nIf calls are unavailable on this locked phone, contact the shop on WhatsApp from another device."
+            } else {
+                "No contact number is configured. Ask the shop to add a Support phone in Admin Settings > Shop payment details, then check in again."
+            },
+            15f,
+            Color.WHITE,
+        ))
         root.addView(payment)
 
         if (prefs.locationSharingEnabled) {
