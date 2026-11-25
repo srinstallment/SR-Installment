@@ -134,6 +134,14 @@ export interface CustomerInput {
   notes?: string | null;
 }
 
+export type PaymentRecordPaymentType = typeof PaymentRecordPaymentType[keyof typeof PaymentRecordPaymentType];
+
+
+export const PaymentRecordPaymentType = {
+  Installment: 'Installment',
+  Advance: 'Advance',
+} as const;
+
 export type PaymentRecordCategory = typeof PaymentRecordCategory[keyof typeof PaymentRecordCategory];
 
 
@@ -144,19 +152,26 @@ export const PaymentRecordCategory = {
 
 export interface PaymentRecord {
   id: string;
-  installmentId: string;
+  /** @nullable */
+  installmentId: string | null;
   /** @nullable */
   deviceId: string | null;
   /** @nullable */
   otherItemPlanId: string | null;
+  paymentType: PaymentRecordPaymentType;
   category: PaymentRecordCategory;
-  /** @minimum 1 */
-  installmentNumber: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  installmentNumber: number | null;
   customerName: string;
   customerPhone: string;
   model: string;
-  dueDate: string;
-  installmentAmount: number;
+  /** @nullable */
+  dueDate: string | null;
+  /** @nullable */
+  installmentAmount: number | null;
   amount: number;
   method: string;
   /** @nullable */
@@ -200,6 +215,8 @@ export interface PortfolioPlanFinancial {
   customerName: string;
   customerPhone: string;
   model: string;
+  originalPrice: number;
+  advanceAmount: number;
   total: number;
   estimatedCost: number;
   received: number;
@@ -652,6 +669,8 @@ export interface Device {
   /** @nullable */
   serialNumber: string | null;
   principal: number;
+  originalPrice: number;
+  advanceAmount: number;
   /** @nullable */
   profitPercent: number | null;
   /** @nullable */
@@ -689,6 +708,19 @@ export interface Device {
   createdAt: string;
 }
 
+export type DeviceInputAdvancePaymentMethod = typeof DeviceInputAdvancePaymentMethod[keyof typeof DeviceInputAdvancePaymentMethod];
+
+
+export const DeviceInputAdvancePaymentMethod = {
+  Cash: 'Cash',
+  Bank_Transfer: 'Bank Transfer',
+  Mobile_Wallet: 'Mobile Wallet',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
+  Other: 'Other',
+} as const;
+
 export interface DeviceInput {
   customerId: string;
   /**
@@ -708,6 +740,11 @@ export interface DeviceInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /** @exclusiveMinimum 0 */
+  originalPrice?: number;
+  /** @minimum 0 */
+  advanceAmount?: number;
+  advancePaymentMethod?: DeviceInputAdvancePaymentMethod;
   /** @exclusiveMinimum 0 */
   monthlyAmount?: number;
   /**
@@ -875,6 +912,8 @@ export interface OtherItemPlan {
   /** @nullable */
   serialNumber: string | null;
   principal: number;
+  originalPrice: number;
+  advanceAmount: number;
   /** @nullable */
   profitPercent: number | null;
   /** @nullable */
@@ -886,6 +925,19 @@ export interface OtherItemPlan {
   graceDays: number;
   createdAt: string;
 }
+
+export type OtherItemPlanInputAdvancePaymentMethod = typeof OtherItemPlanInputAdvancePaymentMethod[keyof typeof OtherItemPlanInputAdvancePaymentMethod];
+
+
+export const OtherItemPlanInputAdvancePaymentMethod = {
+  Cash: 'Cash',
+  Bank_Transfer: 'Bank Transfer',
+  Mobile_Wallet: 'Mobile Wallet',
+  JazzCash: 'JazzCash',
+  Easypaisa: 'Easypaisa',
+  Card: 'Card',
+  Other: 'Other',
+} as const;
 
 export interface OtherItemPlanInput {
   customerId: string;
@@ -901,6 +953,11 @@ export interface OtherItemPlanInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /** @exclusiveMinimum 0 */
+  originalPrice?: number;
+  /** @minimum 0 */
+  advanceAmount?: number;
+  advancePaymentMethod?: OtherItemPlanInputAdvancePaymentMethod;
   /** @exclusiveMinimum 0 */
   monthlyAmount?: number;
   /**

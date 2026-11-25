@@ -6,22 +6,30 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PaymentRecordCategory } from './paymentRecordCategory';
+import type { PaymentRecordPaymentType } from './paymentRecordPaymentType';
 
 export interface PaymentRecord {
   id: string;
-  installmentId: string;
+  /** @nullable */
+  installmentId: string | null;
   /** @nullable */
   deviceId: string | null;
   /** @nullable */
   otherItemPlanId: string | null;
+  paymentType: PaymentRecordPaymentType;
   category: PaymentRecordCategory;
-  /** @minimum 1 */
-  installmentNumber: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  installmentNumber: number | null;
   customerName: string;
   customerPhone: string;
   model: string;
-  dueDate: Date;
-  installmentAmount: number;
+  /** @nullable */
+  dueDate: Date | null;
+  /** @nullable */
+  installmentAmount: number | null;
   amount: number;
   method: string;
   /** @nullable */

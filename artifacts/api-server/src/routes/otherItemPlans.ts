@@ -12,6 +12,7 @@ import {
   devicesTable,
   installmentsTable,
   otherItemPlansTable,
+  paymentsTable,
 } from "@workspace/db";
 import { addMonths, splitMoney } from "../lib/security";
 
@@ -49,6 +50,8 @@ router.get("/other-item-plans", async (_req, res): Promise<void> => {
       itemDescription: otherItemPlansTable.itemDescription,
       serialNumber: otherItemPlansTable.serialNumber,
       principal: otherItemPlansTable.principal,
+      originalPrice: otherItemPlansTable.originalPrice,
+      advanceAmount: otherItemPlansTable.advanceAmount,
       profitPercent: otherItemPlansTable.profitPercent,
       planNotes: otherItemPlansTable.planNotes,
       installmentCount: otherItemPlansTable.installmentCount,
@@ -86,8 +89,22 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
     res.status(400).json({ error: "The first due date must be on or after the plan start date." });
     return;
   }
+  const advanceAmount = body.data.advanceAmount ?? 0;
+  const originalPrice =
+    body.data.originalPrice ?? body.data.principal + advanceAmount;
+  const principal = Number((originalPrice - advanceAmount).toFixed(2));
+  if (
+    principal <= 0 ||
+    (body.data.originalPrice !== undefined &&
+      Math.round(body.data.principal * 100) !== Math.round(principal * 100))
+  ) {
+    res.status(400).json({
+      error: "The advance must be less than the original price, and the financed balance must equal original price minus advance.",
+    });
+    return;
+  }
   const amounts = scheduleAmounts(
-    body.data.principal,
+    principal,
     body.data.installmentCount,
     body.data.monthlyAmount,
   );
@@ -162,7 +179,9 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
         customerId: body.data.customerId,
         itemDescription: body.data.itemDescription.trim(),
         serialNumber,
-        principal: body.data.principal,
+        principal,
+        originalPrice,
+        advanceAmount,
         profitPercent: body.data.profitPercent ?? null,
         planNotes: body.data.planNotes?.trim() || null,
         installmentCount: body.data.installmentCount,
@@ -180,6 +199,18 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
         amount,
       })),
     );
+    if (advanceAmount > 0) {
+      await tx.insert(paymentsTable).values({
+        installmentId: null,
+        deviceId: null,
+        otherItemPlanId: plan.id,
+        amount: advanceAmount,
+        method: body.data.advancePaymentMethod ?? "Cash",
+        reference: null,
+        recordedBy: req.adminUserId ?? "admin",
+        notes: "Advance received when the plan was created.",
+      });
+    }
     await tx.insert(activityTable).values({
       eventType: "installment.created",
       message: `${plan.itemDescription} installment plan created for the customer.`,
@@ -202,6 +233,8 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
       itemDescription: otherItemPlansTable.itemDescription,
       serialNumber: otherItemPlansTable.serialNumber,
       principal: otherItemPlansTable.principal,
+      originalPrice: otherItemPlansTable.originalPrice,
+      advanceAmount: otherItemPlansTable.advanceAmount,
       profitPercent: otherItemPlansTable.profitPercent,
       planNotes: otherItemPlansTable.planNotes,
       installmentCount: otherItemPlansTable.installmentCount,

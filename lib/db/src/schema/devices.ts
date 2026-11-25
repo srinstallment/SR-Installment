@@ -34,6 +34,20 @@ export const devicesTable = pgTable(
     serialNumber: text("serial_number"),
     principal: numeric("principal", { precision: 14, scale: 2, mode: "number" })
       .notNull(),
+    originalPrice: numeric("original_price", {
+      precision: 14,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    advanceAmount: numeric("advance_amount", {
+      precision: 14,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
     profitPercent: numeric("profit_percent", {
       precision: 7,
       scale: 2,

@@ -11,6 +11,8 @@ export interface PortfolioPlanFinancial {
   customerName: string;
   customerPhone: string;
   model: string;
+  originalPrice: number;
+  advanceAmount: number;
   total: number;
   estimatedCost: number;
   received: number;

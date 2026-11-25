@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { asc, count, desc, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import {
   GetDashboardResponse,
   ListActivityResponse,
@@ -10,6 +10,7 @@ import {
   devicesTable,
   installmentsTable,
   customersTable,
+  paymentsTable,
 } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -29,11 +30,16 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
 
   const [finance] = await db
     .select({
-      collectedAmount: sql<number>`coalesce(sum(${installmentsTable.paidAmount}), 0)`,
       outstandingAmount: sql<number>`coalesce(sum(${installmentsTable.amount} - ${installmentsTable.paidAmount}), 0)`,
       overdueAmount: sql<number>`coalesce(sum(case when ${installmentsTable.dueDate} < current_date and ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.amount} - ${installmentsTable.paidAmount} else 0 end), 0)`,
     })
     .from(installmentsTable);
+  const [collections] = await db
+    .select({
+      collectedAmount: sql<number>`coalesce(sum(${paymentsTable.amount}), 0)`,
+    })
+    .from(paymentsTable)
+    .where(isNull(paymentsTable.voidedAt));
 
   const recent = await db
     .select({
@@ -59,7 +65,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
       (statusCounts.get("Lock Queued") ?? 0),
     releasedCount: statusCounts.get("Released") ?? 0,
     overdueAmount: Number(finance?.overdueAmount ?? 0),
-    collectedAmount: Number(finance?.collectedAmount ?? 0),
+    collectedAmount: Number(collections?.collectedAmount ?? 0),
     outstandingAmount: Number(finance?.outstandingAmount ?? 0),
     recentActivity: recent,
   };

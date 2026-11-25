@@ -37,16 +37,17 @@ const router: IRouter = Router();
 
 function toPaymentRecord(row: {
   id: string;
-  installmentId: string;
+  installmentId: string | null;
   deviceId: string | null;
   otherItemPlanId: string | null;
+  paymentType: "Installment" | "Advance";
   category: "Mobile Phone" | "Other Item";
-  installmentNumber: number;
+  installmentNumber: number | null;
   customerName: string;
   customerPhone: string;
   model: string;
-  dueDate: string;
-  installmentAmount: number;
+  dueDate: string | null;
+  installmentAmount: number | null;
   amount: number;
   method: string;
   reference: string | null;
@@ -69,8 +70,9 @@ router.get("/payments", async (req, res): Promise<void> => {
     .select({
       id: paymentsTable.id,
       installmentId: installmentsTable.id,
-      deviceId: devicesTable.id,
-      otherItemPlanId: otherItemPlansTable.id,
+      deviceId: sql<string | null>`coalesce(${paymentsTable.deviceId}, ${devicesTable.id})`,
+      otherItemPlanId: sql<string | null>`coalesce(${paymentsTable.otherItemPlanId}, ${otherItemPlansTable.id})`,
+      paymentType: sql<"Installment" | "Advance">`case when ${paymentsTable.installmentId} is null then 'Advance' else 'Installment' end`,
       category: sql<"Mobile Phone" | "Other Item">`case when ${devicesTable.id} is not null then 'Mobile Phone' else 'Other Item' end`,
       installmentNumber: installmentsTable.installmentNumber,
       customerName: customersTable.name,
@@ -87,9 +89,21 @@ router.get("/payments", async (req, res): Promise<void> => {
       voidedAt: paymentsTable.voidedAt,
     })
     .from(paymentsTable)
-    .innerJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
-    .leftJoin(devicesTable, eq(installmentsTable.deviceId, devicesTable.id))
-    .leftJoin(otherItemPlansTable, eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id))
+    .leftJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
+    .leftJoin(
+      devicesTable,
+      eq(
+        devicesTable.id,
+        sql`coalesce(${paymentsTable.deviceId}, ${installmentsTable.deviceId})`,
+      ),
+    )
+    .leftJoin(
+      otherItemPlansTable,
+      eq(
+        otherItemPlansTable.id,
+        sql`coalesce(${paymentsTable.otherItemPlanId}, ${installmentsTable.otherItemPlanId})`,
+      ),
+    )
     .innerJoin(
       customersTable,
       eq(customersTable.id, sql`coalesce(${devicesTable.customerId}, ${otherItemPlansTable.customerId})`),
@@ -288,9 +302,21 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
         customer: customersTable,
       })
       .from(paymentsTable)
-      .innerJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
-      .leftJoin(devicesTable, eq(installmentsTable.deviceId, devicesTable.id))
-      .leftJoin(otherItemPlansTable, eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id))
+      .leftJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
+      .leftJoin(
+        devicesTable,
+        eq(
+          devicesTable.id,
+          sql`coalesce(${paymentsTable.deviceId}, ${installmentsTable.deviceId})`,
+        ),
+      )
+      .leftJoin(
+        otherItemPlansTable,
+        eq(
+          otherItemPlansTable.id,
+          sql`coalesce(${paymentsTable.otherItemPlanId}, ${installmentsTable.otherItemPlanId})`,
+        ),
+      )
       .innerJoin(
         customersTable,
         eq(customersTable.id, sql`coalesce(${devicesTable.customerId}, ${otherItemPlansTable.customerId})`),
@@ -299,32 +325,40 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
       .limit(1);
     if (!existing) return { error: "Payment not found." as const };
     if (existing.payment.voidedAt) return { error: "A voided payment cannot be edited." as const };
+    if (!existing.installment) {
+      return {
+        error:
+          "Advance payments are fixed with the installment plan and cannot be edited separately." as const,
+      };
+    }
     if (existing.device && ["Released", "Release Queued"].includes(existing.device.status)) {
       return { error: "Payments cannot be changed after device release has started." as const };
     }
 
-    await tx.execute(
-      sql`SELECT id FROM installments WHERE id = ${existing.installment.id} FOR UPDATE`,
-    );
-    const [otherTotals] = await tx
-      .select({
-        amount: sql<number>`coalesce(sum(${paymentsTable.amount}), 0)`,
-      })
-      .from(paymentsTable)
-      .where(
-        and(
-          eq(paymentsTable.installmentId, existing.installment.id),
-          isNull(paymentsTable.voidedAt),
-          ne(paymentsTable.id, existing.payment.id),
-        ),
+    if (existing.installment) {
+      await tx.execute(
+        sql`SELECT id FROM installments WHERE id = ${existing.installment.id} FOR UPDATE`,
       );
-    const available = Number(
-      (existing.installment.amount - Number(otherTotals?.amount ?? 0)).toFixed(2),
-    );
-    if (body.data.amount > available + 0.005) {
-      return {
-        error: `Payment exceeds the remaining installment balance (${available.toFixed(2)}).` as const,
-      };
+      const [otherTotals] = await tx
+        .select({
+          amount: sql<number>`coalesce(sum(${paymentsTable.amount}), 0)`,
+        })
+        .from(paymentsTable)
+        .where(
+          and(
+            eq(paymentsTable.installmentId, existing.installment.id),
+            isNull(paymentsTable.voidedAt),
+            ne(paymentsTable.id, existing.payment.id),
+          ),
+        );
+      const available = Number(
+        (existing.installment.amount - Number(otherTotals?.amount ?? 0)).toFixed(2),
+      );
+      if (body.data.amount > available + 0.005) {
+        return {
+          error: `Payment exceeds the remaining installment balance (${available.toFixed(2)}).` as const,
+        };
+      }
     }
     const [payment] = await tx
       .update(paymentsTable)
@@ -343,13 +377,15 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
       })
       .where(eq(paymentsTable.id, existing.payment.id))
       .returning();
-    await refreshInstallmentTotals(
-      tx,
-      existing.installment.id,
-      existing.device?.id ?? null,
-      existing.otherItemPlan?.id ?? null,
-      existing.customer.id,
-    );
+    if (existing.installment) {
+      await refreshInstallmentTotals(
+        tx,
+        existing.installment.id,
+        existing.device?.id ?? null,
+        existing.otherItemPlan?.id ?? null,
+        existing.customer.id,
+      );
+    }
     const model = existing.device?.model ?? existing.otherItemPlan?.itemDescription ?? "item";
     await tx.insert(activityTable).values({
       eventType: "payment.updated",
@@ -360,16 +396,17 @@ router.patch("/payments/:paymentId", async (req, res): Promise<void> => {
 
     return {
       id: payment.id,
-      installmentId: existing.installment.id,
+      installmentId: existing.installment?.id ?? null,
       deviceId: existing.device?.id ?? null,
       otherItemPlanId: existing.otherItemPlan?.id ?? null,
+      paymentType: existing.installment ? "Installment" as const : "Advance" as const,
       category: existing.device ? "Mobile Phone" as const : "Other Item" as const,
-      installmentNumber: existing.installment.installmentNumber,
+      installmentNumber: existing.installment?.installmentNumber ?? null,
       customerName: existing.customer.name,
       customerPhone: existing.customer.phone,
       model,
-      dueDate: existing.installment.dueDate,
-      installmentAmount: existing.installment.amount,
+      dueDate: existing.installment?.dueDate ?? null,
+      installmentAmount: existing.installment?.amount ?? null,
       amount: payment.amount,
       method: payment.method,
       reference: payment.reference,
@@ -408,9 +445,21 @@ router.delete("/payments/:paymentId", async (req, res): Promise<void> => {
         customer: customersTable,
       })
       .from(paymentsTable)
-      .innerJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
-      .leftJoin(devicesTable, eq(installmentsTable.deviceId, devicesTable.id))
-      .leftJoin(otherItemPlansTable, eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id))
+      .leftJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
+      .leftJoin(
+        devicesTable,
+        eq(
+          devicesTable.id,
+          sql`coalesce(${paymentsTable.deviceId}, ${installmentsTable.deviceId})`,
+        ),
+      )
+      .leftJoin(
+        otherItemPlansTable,
+        eq(
+          otherItemPlansTable.id,
+          sql`coalesce(${paymentsTable.otherItemPlanId}, ${installmentsTable.otherItemPlanId})`,
+        ),
+      )
       .innerJoin(
         customersTable,
         eq(customersTable.id, sql`coalesce(${devicesTable.customerId}, ${otherItemPlansTable.customerId})`),
@@ -419,23 +468,31 @@ router.delete("/payments/:paymentId", async (req, res): Promise<void> => {
       .limit(1);
     if (!existing) return { error: "Payment not found." as const };
     if (existing.payment.voidedAt) return { error: "Payment is already voided." as const };
+    if (!existing.installment) {
+      return {
+        error:
+          "Advance payments are fixed with the installment plan and cannot be voided separately." as const,
+      };
+    }
     if (existing.device && ["Released", "Release Queued"].includes(existing.device.status)) {
       return { error: "Payments cannot be voided after device release has started." as const };
     }
-    await tx.execute(
-      sql`SELECT id FROM installments WHERE id = ${existing.installment.id} FOR UPDATE`,
-    );
     await tx
       .update(paymentsTable)
       .set({ voidedAt: new Date() })
       .where(eq(paymentsTable.id, existing.payment.id));
-    await refreshInstallmentTotals(
-      tx,
-      existing.installment.id,
-      existing.device?.id ?? null,
-      existing.otherItemPlan?.id ?? null,
-      existing.customer.id,
-    );
+    if (existing.installment) {
+      await tx.execute(
+        sql`SELECT id FROM installments WHERE id = ${existing.installment.id} FOR UPDATE`,
+      );
+      await refreshInstallmentTotals(
+        tx,
+        existing.installment.id,
+        existing.device?.id ?? null,
+        existing.otherItemPlan?.id ?? null,
+        existing.customer.id,
+      );
+    }
     const model = existing.device?.model ?? existing.otherItemPlan?.itemDescription ?? "item";
     await tx.insert(activityTable).values({
       eventType: "payment.voided",

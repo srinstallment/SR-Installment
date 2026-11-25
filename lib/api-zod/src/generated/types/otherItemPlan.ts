@@ -15,6 +15,8 @@ export interface OtherItemPlan {
   /** @nullable */
   serialNumber: string | null;
   principal: number;
+  originalPrice: number;
+  advanceAmount: number;
   /** @nullable */
   profitPercent: number | null;
   /** @nullable */

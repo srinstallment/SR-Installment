@@ -5,6 +5,7 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { DeviceInputAdvancePaymentMethod } from './deviceInputAdvancePaymentMethod';
 
 export interface DeviceInput {
   customerId: string;
@@ -25,6 +26,11 @@ export interface DeviceInput {
   serialNumber?: string | null;
   /** @exclusiveMinimum 0 */
   principal: number;
+  /** @exclusiveMinimum 0 */
+  originalPrice?: number;
+  /** @minimum 0 */
+  advanceAmount?: number;
+  advancePaymentMethod?: DeviceInputAdvancePaymentMethod;
   /** @exclusiveMinimum 0 */
   monthlyAmount?: number;
   /**

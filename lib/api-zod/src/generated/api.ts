@@ -243,6 +243,8 @@ export const ListDevicesResponseItem = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -276,6 +278,10 @@ export const createDeviceBodySerialNumberMax = 80;
 
 export const createDeviceBodyPrincipalExclusiveMin = 0;
 
+export const createDeviceBodyOriginalPriceExclusiveMin = 0;
+
+export const createDeviceBodyAdvanceAmountMin = 0;
+
 export const createDeviceBodyMonthlyAmountExclusiveMin = 0;
 
 export const createDeviceBodyProfitPercentMin = 0;
@@ -296,6 +302,9 @@ export const CreateDeviceBody = zod.object({
   "imei": zod.string().min(createDeviceBodyImeiMin).max(createDeviceBodyImeiMax),
   "serialNumber": zod.string().max(createDeviceBodySerialNumberMax).nullish(),
   "principal": zod.number().gt(createDeviceBodyPrincipalExclusiveMin),
+  "originalPrice": zod.number().gt(createDeviceBodyOriginalPriceExclusiveMin).optional(),
+  "advanceAmount": zod.number().min(createDeviceBodyAdvanceAmountMin).optional(),
+  "advancePaymentMethod": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'JazzCash', 'Easypaisa', 'Card', 'Other']).optional(),
   "monthlyAmount": zod.number().gt(createDeviceBodyMonthlyAmountExclusiveMin).optional(),
   "profitPercent": zod.number().min(createDeviceBodyProfitPercentMin).max(createDeviceBodyProfitPercentMax).nullish(),
   "planNotes": zod.string().max(createDeviceBodyPlanNotesMax).nullish(),
@@ -325,6 +334,8 @@ export const CreateDeviceResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -398,6 +409,8 @@ export const QueueDeviceActionResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -591,6 +604,8 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -652,6 +667,8 @@ export const ListOtherItemPlansResponseItem = zod.object({
   "itemDescription": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -673,6 +690,10 @@ export const createOtherItemPlanBodySerialNumberMax = 120;
 
 export const createOtherItemPlanBodyPrincipalExclusiveMin = 0;
 
+export const createOtherItemPlanBodyOriginalPriceExclusiveMin = 0;
+
+export const createOtherItemPlanBodyAdvanceAmountMin = 0;
+
 export const createOtherItemPlanBodyMonthlyAmountExclusiveMin = 0;
 
 export const createOtherItemPlanBodyProfitPercentMin = 0;
@@ -692,6 +713,9 @@ export const CreateOtherItemPlanBody = zod.object({
   "itemDescription": zod.string().min(createOtherItemPlanBodyItemDescriptionMin).max(createOtherItemPlanBodyItemDescriptionMax),
   "serialNumber": zod.string().max(createOtherItemPlanBodySerialNumberMax).nullish(),
   "principal": zod.number().gt(createOtherItemPlanBodyPrincipalExclusiveMin),
+  "originalPrice": zod.number().gt(createOtherItemPlanBodyOriginalPriceExclusiveMin).optional(),
+  "advanceAmount": zod.number().min(createOtherItemPlanBodyAdvanceAmountMin).optional(),
+  "advancePaymentMethod": zod.enum(['Cash', 'Bank Transfer', 'Mobile Wallet', 'JazzCash', 'Easypaisa', 'Card', 'Other']).optional(),
   "monthlyAmount": zod.number().gt(createOtherItemPlanBodyMonthlyAmountExclusiveMin).optional(),
   "profitPercent": zod.number().min(createOtherItemPlanBodyProfitPercentMin).max(createOtherItemPlanBodyProfitPercentMax).nullish(),
   "planNotes": zod.string().max(createOtherItemPlanBodyPlanNotesMax).nullish(),
@@ -709,6 +733,8 @@ export const CreateOtherItemPlanResponse = zod.object({
   "itemDescription": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -788,16 +814,17 @@ export const ListPaymentsQueryParams = zod.object({
 
 export const ListPaymentsResponseItem = zod.object({
   "id": zod.string().uuid(),
-  "installmentId": zod.string().uuid(),
+  "installmentId": zod.string().uuid().nullable(),
   "deviceId": zod.string().uuid().nullable(),
   "otherItemPlanId": zod.string().uuid().nullable(),
+  "paymentType": zod.enum(['Installment', 'Advance']),
   "category": zod.enum(['Mobile Phone', 'Other Item']),
-  "installmentNumber": zod.number().int().min(1),
+  "installmentNumber": zod.number().int().min(1).nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "model": zod.string(),
-  "dueDate": zod.coerce.date(),
-  "installmentAmount": zod.number(),
+  "dueDate": zod.coerce.date().nullable(),
+  "installmentAmount": zod.number().nullable(),
   "amount": zod.number(),
   "method": zod.string(),
   "reference": zod.string().nullable(),
@@ -837,16 +864,17 @@ export const UpdatePaymentBody = zod.object({
 
 export const UpdatePaymentResponse = zod.object({
   "id": zod.string().uuid(),
-  "installmentId": zod.string().uuid(),
+  "installmentId": zod.string().uuid().nullable(),
   "deviceId": zod.string().uuid().nullable(),
   "otherItemPlanId": zod.string().uuid().nullable(),
+  "paymentType": zod.enum(['Installment', 'Advance']),
   "category": zod.enum(['Mobile Phone', 'Other Item']),
-  "installmentNumber": zod.number().int().min(1),
+  "installmentNumber": zod.number().int().min(1).nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "model": zod.string(),
-  "dueDate": zod.coerce.date(),
-  "installmentAmount": zod.number(),
+  "dueDate": zod.coerce.date().nullable(),
+  "installmentAmount": zod.number().nullable(),
   "amount": zod.number(),
   "method": zod.string(),
   "reference": zod.string().nullable(),
@@ -893,6 +921,8 @@ export const GetReportSummaryResponse = zod.object({
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "model": zod.string(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "total": zod.number(),
   "estimatedCost": zod.number(),
   "received": zod.number(),
@@ -1454,6 +1484,8 @@ export const AgentCheckInResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),
@@ -1549,6 +1581,8 @@ export const ReportAgentCommandResultResponse = zod.object({
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
+  "originalPrice": zod.number(),
+  "advanceAmount": zod.number(),
   "profitPercent": zod.number().nullable(),
   "planNotes": zod.string().nullable(),
   "installmentCount": zod.number().int(),

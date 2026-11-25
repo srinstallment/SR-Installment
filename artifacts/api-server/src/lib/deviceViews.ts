@@ -10,6 +10,8 @@ type DeviceRow = {
   imei: string;
   serialNumber: string | null;
   principal: number;
+  originalPrice?: number;
+  advanceAmount?: number;
   profitPercent: number | null;
   planNotes: string | null;
   installmentCount: number;
@@ -38,6 +40,8 @@ export function toDeviceView(row: DeviceRow): Device {
     imei: row.imei,
     serialNumber: row.serialNumber,
     principal: row.principal,
+    originalPrice: row.originalPrice ?? row.principal,
+    advanceAmount: row.advanceAmount ?? 0,
     profitPercent: row.profitPercent,
     planNotes: row.planNotes,
     installmentCount: row.installmentCount,

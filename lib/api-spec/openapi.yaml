@@ -876,19 +876,20 @@ components:
         notes: { type: ["string", "null"], maxLength: 2000 }
     PaymentRecord:
       type: object
-      required: [id, installmentId, deviceId, otherItemPlanId, category, installmentNumber, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
+      required: [id, installmentId, deviceId, otherItemPlanId, paymentType, category, installmentNumber, customerName, customerPhone, model, dueDate, installmentAmount, amount, method, reference, notes, recordedBy, paidAt, voidedAt]
       properties:
         id: { type: string, format: uuid }
-        installmentId: { type: string, format: uuid }
+        installmentId: { type: ["string", "null"], format: uuid }
         deviceId: { type: ["string", "null"], format: uuid }
         otherItemPlanId: { type: ["string", "null"], format: uuid }
+        paymentType: { type: string, enum: [Installment, Advance] }
         category: { type: string, enum: [Mobile Phone, Other Item] }
-        installmentNumber: { type: integer, minimum: 1 }
+        installmentNumber: { type: ["integer", "null"], minimum: 1 }
         customerName: { type: string }
         customerPhone: { type: string }
         model: { type: string }
-        dueDate: { type: string, format: date }
-        installmentAmount: { type: number }
+        dueDate: { type: ["string", "null"], format: date }
+        installmentAmount: { type: ["number", "null"] }
         amount: { type: number }
         method: { type: string }
         reference: { type: ["string", "null"] }
@@ -928,12 +929,14 @@ components:
         periodTo: { type: ["string", "null"], format: date }
     PortfolioPlanFinancial:
       type: object
-      required: [deviceId, customerName, customerPhone, model, total, estimatedCost, received, outstanding, profitPercent, expectedProfit, realizedProfit, nextDueDate, status]
+      required: [deviceId, customerName, customerPhone, model, originalPrice, advanceAmount, total, estimatedCost, received, outstanding, profitPercent, expectedProfit, realizedProfit, nextDueDate, status]
       properties:
         deviceId: { type: string, format: uuid }
         customerName: { type: string }
         customerPhone: { type: string }
         model: { type: string }
+        originalPrice: { type: number }
+        advanceAmount: { type: number }
         total: { type: number }
         estimatedCost: { type: number }
         received: { type: number }
@@ -1097,7 +1100,7 @@ components:
           items: { type: string, pattern: "^[0-9]{21}$" }
     Device:
       type: object
-      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
+      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
@@ -1107,6 +1110,8 @@ components:
         imei: { type: string }
         serialNumber: { type: ["string", "null"] }
         principal: { type: number }
+        originalPrice: { type: number }
+        advanceAmount: { type: number }
         profitPercent: { type: ["number", "null"] }
         planNotes: { type: ["string", "null"] }
         installmentCount: { type: integer }
@@ -1132,6 +1137,9 @@ components:
         imei: { type: string, minLength: 8, maxLength: 32 }
         serialNumber: { type: ["string", "null"], maxLength: 80 }
         principal: { type: number, exclusiveMinimum: 0 }
+        originalPrice: { type: number, exclusiveMinimum: 0 }
+        advanceAmount: { type: number, minimum: 0 }
+        advancePaymentMethod: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, JazzCash, Easypaisa, Card, Other] }
         monthlyAmount: { type: number, exclusiveMinimum: 0 }
         profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
         planNotes: { type: ["string", "null"], maxLength: 2000 }
@@ -1221,7 +1229,7 @@ components:
         paidAt: { type: ["string", "null"], format: date-time }
     OtherItemPlan:
       type: object
-      required: [id, customerId, customerName, customerPhone, itemDescription, serialNumber, principal, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, createdAt]
+      required: [id, customerId, customerName, customerPhone, itemDescription, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
@@ -1230,6 +1238,8 @@ components:
         itemDescription: { type: string }
         serialNumber: { type: ["string", "null"] }
         principal: { type: number }
+        originalPrice: { type: number }
+        advanceAmount: { type: number }
         profitPercent: { type: ["number", "null"] }
         planNotes: { type: ["string", "null"] }
         installmentCount: { type: integer }
@@ -1245,6 +1255,9 @@ components:
         itemDescription: { type: string, minLength: 2, maxLength: 160 }
         serialNumber: { type: ["string", "null"], maxLength: 120 }
         principal: { type: number, exclusiveMinimum: 0 }
+        originalPrice: { type: number, exclusiveMinimum: 0 }
+        advanceAmount: { type: number, minimum: 0 }
+        advancePaymentMethod: { type: string, enum: [Cash, Bank Transfer, Mobile Wallet, JazzCash, Easypaisa, Card, Other] }
         monthlyAmount: { type: number, exclusiveMinimum: 0 }
         profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
         planNotes: { type: ["string", "null"], maxLength: 2000 }
