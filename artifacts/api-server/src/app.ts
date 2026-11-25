@@ -34,6 +34,20 @@ app.use(express.json({ limit: "64kb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+app.use("/api", (req, res, next) => {
+  // Ignore validators left by a previous deployment so clients always receive
+  // fresh JSON, even when an old ETag would otherwise produce a 304 response.
+  delete req.headers["if-none-match"];
+  delete req.headers["if-modified-since"];
+  res.setHeader(
+    "Cache-Control",
+    "private, no-store, no-cache, max-age=0, must-revalidate",
+  );
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  next();
+});
+
 app.use("/api", router);
 
 // Railway uses one Node service for both the generated API and built admin web app.
