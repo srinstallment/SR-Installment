@@ -1872,6 +1872,9 @@ function ReportsPage() {
   const [collectionMonth, setCollectionMonth] = useState('');
   const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
   const payments = useListPayments(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
+  const monthlyInstallments = useListInstallments(undefined, {
+    query: { enabled: Boolean(collectionMonth) },
+  });
   const collectionMonthLastDay = collectionMonth
     ? new Date(Date.UTC(Number(collectionMonth.slice(0, 4)), Number(collectionMonth.slice(5, 7)), 0)).getUTCDate()
     : 0;
@@ -1905,6 +1908,26 @@ function ReportsPage() {
     }
     return [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
   }, [monthlyPaymentRows]);
+  const selectedMonthLabel = collectionMonth
+    ? new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${collectionMonth}-01T12:00:00Z`))
+    : '';
+  const selectedMonthCollected = monthlyCollections.find(([month]) => month === collectionMonth)?.[1] ?? 0;
+  const monthlyOverdue = useMemo(() => {
+    if (!collectionMonth) return { amount: 0, count: 0 };
+    const overdue = (monthlyInstallments.data || []).filter((installment) => {
+      const dueDateValue: unknown = installment.dueDate;
+      const dueDate = dueDateValue instanceof Date
+        ? dueDateValue.toISOString().slice(0, 10)
+        : String(dueDateValue).slice(0, 10);
+      return dueDate.startsWith(collectionMonth)
+        && installment.status === 'Overdue'
+        && Number(installment.paidAmount) < Number(installment.amount);
+    });
+    return {
+      amount: overdue.reduce((sum, installment) => sum + Math.max(0, Number(installment.amount) - Number(installment.paidAmount)), 0),
+      count: overdue.length,
+    };
+  }, [collectionMonth, monthlyInstallments.data]);
   const exportReport = () => {
     if (!report.data) return;
     const summaryRows: Array<Array<string | number | null | undefined>> = [
@@ -1960,8 +1983,11 @@ function ReportsPage() {
     {payments.isError && <div className="inline-notice report-error" role="alert">Payment details for the selected reporting period could not be loaded. Retry the page after checking the connection.</div>}
     {payments.isLoading ? <LoadingPanel /> : payments.isError ? null : <>
       <div className="report-detail-grid">
-        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>{collectionMonth ? 'Recorded payments for the selected month.' : 'Recorded payment amounts grouped by month in the selected period.'}</p></div><div className="monthly-month-actions"><label className="monthly-month-filter"><CalendarDays size={16} /><span className="sr-only">Filter collections by month</span><input type="month" aria-label="Filter collections by month" value={collectionMonth} onChange={(event) => setCollectionMonth(event.target.value)} /></label>{collectionMonth && <button className="text-action" type="button" onClick={() => setCollectionMonth('')}>All months</button>}</div></div>
-          {collectionMonth && monthlyPayments.isLoading ? <div className="report-empty">Loading collections…</div> : collectionMonth && monthlyPayments.isError ? <div className="report-empty" role="alert">Monthly collections could not be loaded. <button className="text-action" type="button" onClick={() => void monthlyPayments.refetch()}>Retry</button></div> : monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => <div key={month}><span>{new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00Z`))}</span><strong>{money(amount)}</strong></div>)}</div> : <div className="report-empty">{collectionMonth ? 'No successful payments in the selected month.' : 'No successful payments in this period.'}</div>}
+        <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>{collectionMonth ? 'Recorded payments and overdue installments due in the selected month.' : 'Recorded payment amounts grouped by month in the selected period.'}</p></div><div className="monthly-month-actions"><label className="monthly-month-filter"><CalendarDays size={16} /><span className="sr-only">Filter collections by month</span><input type="month" aria-label="Filter collections by month" value={collectionMonth} onChange={(event) => setCollectionMonth(event.target.value)} /></label>{collectionMonth && <button className="text-action" type="button" onClick={() => setCollectionMonth('')}>All months</button>}</div></div>
+          {collectionMonth && (monthlyPayments.isLoading || monthlyInstallments.isLoading) ? <div className="report-empty">Loading collections…</div> : collectionMonth && (monthlyPayments.isError || monthlyInstallments.isError) ? <div className="report-empty" role="alert">Monthly collections could not be loaded. <button className="text-action" type="button" onClick={() => { void monthlyPayments.refetch(); void monthlyInstallments.refetch(); }}>Retry</button></div> : collectionMonth ? <div className="monthly-collection-list">
+            <div data-testid="monthly-collection-collected"><span>Collected in {selectedMonthLabel}</span><strong>{money(selectedMonthCollected)}</strong></div>
+            <div className="monthly-overdue-row" data-testid="monthly-collection-overdue"><span>Overdue installments due in {selectedMonthLabel}<small>{monthlyOverdue.count} unpaid {monthlyOverdue.count === 1 ? 'installment' : 'installments'}</small></span><strong>{money(monthlyOverdue.amount)}</strong></div>
+          </div> : monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => <div key={month}><span>{new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00Z`))}</span><strong>{money(amount)}</strong></div>)}</div> : <div className="report-empty">No successful payments in this period.</div>}
         </Panel>
         <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">COLLECTION CHANNELS</div><h2>Collections by method</h2><p>Recorded payments only; voided entries are excluded.</p></div><CircleDollarSign size={18} /></div>
           {methodTotals.length ? <div className="report-breakdown-list">{methodTotals.map(([method, amount]) => {

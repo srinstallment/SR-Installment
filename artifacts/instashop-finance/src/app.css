@@ -545,6 +545,10 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .monthly-collection-list > div, .report-breakdown-row { padding:10px 0; border-top:1px solid var(--ui-border); }
 .monthly-collection-list > div { display:flex; justify-content:space-between; gap:10px; color:var(--ui-text-soft); font-size:10px; }
 .monthly-collection-list strong, .report-breakdown-row strong { color:var(--ui-text); font-size:11px; }
+.monthly-collection-list > .monthly-overdue-row { color:var(--ui-danger-text); }
+.monthly-collection-list > .monthly-overdue-row > span { display:grid; gap:3px; }
+.monthly-collection-list > .monthly-overdue-row small { color:var(--ui-text-soft); font-size:9px; }
+.monthly-collection-list > .monthly-overdue-row strong { color:var(--ui-danger-text); }
 .report-breakdown-row > div:first-child { display:flex; justify-content:space-between; gap:10px; margin-bottom:7px; color:var(--ui-text-soft); font-size:10px; }
 .report-breakdown-row .progress-track { width:100%; }
 .report-breakdown-row .progress-track > span { background:var(--ui-blue-soft); }
