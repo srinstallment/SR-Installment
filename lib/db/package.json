@@ -11,10 +11,11 @@
     "push": "drizzle-kit push --config ./drizzle.config.ts",
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts",
     "generate": "drizzle-kit generate --config ./drizzle.config.ts",
-    "migrate": "drizzle-kit migrate --config ./drizzle.config.ts && pnpm run ensure-other-item-plans && pnpm run ensure-device-location-columns && pnpm run ensure-advance-finance-columns",
+    "migrate": "drizzle-kit migrate --config ./drizzle.config.ts && pnpm run ensure-other-item-plans && pnpm run ensure-device-location-columns && pnpm run ensure-advance-finance-columns && pnpm run ensure-device-token-generation",
     "ensure-other-item-plans": "node ./scripts/ensure-other-item-plans.mjs",
     "ensure-device-location-columns": "node ./scripts/ensure-device-location-columns.mjs",
-    "ensure-advance-finance-columns": "node ./scripts/ensure-advance-finance-columns.mjs"
+    "ensure-advance-finance-columns": "node ./scripts/ensure-advance-finance-columns.mjs",
+    "ensure-device-token-generation": "node ./scripts/ensure-device-token-generation.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

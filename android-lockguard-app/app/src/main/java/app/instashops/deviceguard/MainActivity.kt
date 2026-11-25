@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var oemUnlockValue: TextView
     private lateinit var requiredPoliciesValue: TextView
     private lateinit var ownerValue: TextView
+    private lateinit var frpValue: TextView
     private lateinit var tokenValue: TextView
     private lateinit var endpointValue: TextView
     private lateinit var locationSharingCard: LinearLayout
@@ -190,6 +191,7 @@ class MainActivity : Activity() {
         oemUnlockValue = addDiagnosticRow(diagnostics, "OEM unlocking")
         requiredPoliciesValue = addDiagnosticRow(diagnostics, "Required policies")
         ownerValue = addDiagnosticRow(diagnostics, "Device Owner Mode")
+        frpValue = addDiagnosticRow(diagnostics, "FRP Protection")
         tokenValue = addDiagnosticRow(diagnostics, "Device Token")
         endpointValue = addDiagnosticRow(diagnostics, "Server Endpoint")
         content.addView(diagnostics)
@@ -263,6 +265,20 @@ class MainActivity : Activity() {
         ownerValue.text = if (policy.isDeviceOwner()) "Active (Device Owner)" else "Not Active"
         ownerValue.setTextColor(
             if (policy.isDeviceOwner()) Color.rgb(110, 231, 183) else Color.rgb(245, 184, 68),
+        )
+        val frpActive = policy.isFactoryResetProtectionActive(prefs.frpAccountIds)
+        frpValue.text = when {
+            frpActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R ->
+                "Active (Enterprise FRP)"
+            frpActive -> "Sign in Shop Gmail for FRP"
+            else -> "Not active"
+        }
+        frpValue.setTextColor(
+            if (frpActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                Color.rgb(110, 231, 183)
+            } else {
+                Color.rgb(245, 184, 68)
+            },
         )
         val token = prefs.deviceToken
         tokenValue.text = token?.let {

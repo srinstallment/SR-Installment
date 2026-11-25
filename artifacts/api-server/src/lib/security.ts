@@ -21,6 +21,7 @@ export function hashToken(token: string): string {
 export function createEnrollmentToken(
   deviceId: string,
   legacyExpiresAt?: Date,
+  generation = 0,
 ): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
@@ -28,7 +29,9 @@ export function createEnrollmentToken(
   }
   const tokenPayload = legacyExpiresAt
     ? `instashop-device-enrollment-v1:${deviceId}:${legacyExpiresAt.toISOString()}`
-    : `instashop-device-enrollment-v2:${deviceId}`;
+    : generation > 0
+      ? `instashop-device-enrollment-v3:${deviceId}:${generation}`
+      : `instashop-device-enrollment-v2:${deviceId}`;
   return createHmac("sha256", secret)
     .update(tokenPayload)
     .digest("base64url");
@@ -38,9 +41,10 @@ export function isDerivedEnrollmentToken(
   token: string,
   deviceId: string,
   legacyExpiresAt?: Date | null,
+  generation = 0,
 ): boolean {
-  const candidates = [createEnrollmentToken(deviceId)];
-  if (legacyExpiresAt) {
+  const candidates = [createEnrollmentToken(deviceId, undefined, generation)];
+  if (legacyExpiresAt && generation === 0) {
     candidates.push(createEnrollmentToken(deviceId, legacyExpiresAt));
   }
 

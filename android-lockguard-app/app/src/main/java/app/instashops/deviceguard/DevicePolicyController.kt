@@ -75,6 +75,26 @@ class DevicePolicyController(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    fun isFactoryResetProtectionActive(accountIds: List<String>): Boolean {
+        if (!isDeviceOwner()) return false
+        val validIds = accountIds.distinct().filter { it.matches(Regex("^[0-9]{21}$")) }
+        if (validIds.isEmpty()) return false
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val currentPolicy = policy.getFactoryResetProtectionPolicy(admin)
+                currentPolicy != null &&
+                    currentPolicy.isFactoryResetProtectionEnabled &&
+                    currentPolicy.factoryResetProtectionAccounts.containsAll(validIds)
+            } else {
+                val restrictions =
+                    policy.getApplicationRestrictions(admin, GOOGLE_PLAY_SERVICES_PACKAGE)
+                restrictions.getStringArray(FRP_ACCOUNT_IDS_RESTRICTION)
+                    ?.toSet()
+                    ?.containsAll(validIds) == true
+            }
+        }.getOrDefault(false)
+    }
+
     fun lockNow(): Boolean {
         if (!isDeviceOwner()) return false
         return runCatching {

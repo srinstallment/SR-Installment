@@ -1493,6 +1493,81 @@ export const useGenerateDeviceSetupQr = <TError = ErrorType<void>,
       return useMutation(getGenerateDeviceSetupQrMutationOptions(options), queryClient);
     }
 
+export const getReprovisionDeviceUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/devices/${deviceId}/re-provision`
+}
+
+/**
+ * Issues a new, permanent single-use enrollment token only for an early-released device or an enrolled device without a check-in for at least 48 hours, and only while the linked plan has an outstanding balance.
+ * @summary Re-provision an eligible recovered device on its existing installment plan
+ */
+export const reprovisionDevice = async (deviceId: string, options?: Parameters<typeof customFetch>[1]): Promise<DeviceSetupQr> => {
+
+  return customFetch<DeviceSetupQr>(getReprovisionDeviceUrl(deviceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReprovisionDeviceMutationKey = () => ['reprovisionDevice'] as const;
+
+export const getReprovisionDeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprovisionDevice>>, TError,ReprovisionDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reprovisionDevice>>, TError,ReprovisionDeviceMutationVariables, TContext> => {
+
+const mutationKey = getReprovisionDeviceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reprovisionDevice>>, ReprovisionDeviceMutationVariables> = (props) => {
+          const {deviceId} = props ?? {};
+
+          return  reprovisionDevice(deviceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReprovisionDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof reprovisionDevice>>>
+
+    export type ReprovisionDeviceMutationError = ErrorType<void>
+    export type ReprovisionDeviceMutationVariables = {deviceId: string}
+
+    /**
+ * @summary Re-provision an eligible recovered device on its existing installment plan
+ */
+export const useReprovisionDevice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprovisionDevice>>, TError,ReprovisionDeviceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reprovisionDevice>>,
+        TError,
+        ReprovisionDeviceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReprovisionDeviceMutationOptions(options), queryClient);
+    }
+
 export const getGetShopPaymentDetailsUrl = () => {
 
 

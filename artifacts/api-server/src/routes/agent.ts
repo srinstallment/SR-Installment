@@ -202,6 +202,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: string;
         imei: string;
         enrollmentTokenHash: string | null;
+        enrollmentTokenGeneration: number;
         enrollmentExpiresAt: Date | null;
         agentEnrolled: boolean;
         status: DeviceStatus;
@@ -216,6 +217,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         model: devicesTable.model,
         imei: devicesTable.imei,
         enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+        enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
         enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
         agentEnrolled: devicesTable.agentEnrolled,
         status: devicesTable.status,
@@ -245,6 +247,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
           model: devicesTable.model,
           imei: devicesTable.imei,
           enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+          enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
           enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
           agentEnrolled: devicesTable.agentEnrolled,
           status: devicesTable.status,
@@ -263,6 +266,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
           body.data.enrollmentToken,
           candidate.id,
           candidate.enrollmentExpiresAt,
+          candidate.enrollmentTokenGeneration,
         ),
       );
       recoveredStoredHashMismatch = Boolean(device);
@@ -346,6 +350,10 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .where(
         and(
           eq(devicesTable.id, device.id),
+          eq(
+            devicesTable.enrollmentTokenGeneration,
+            device.enrollmentTokenGeneration,
+          ),
           device.enrollmentTokenHash
             ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
             : isNull(devicesTable.enrollmentTokenHash),

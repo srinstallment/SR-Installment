@@ -61,6 +61,9 @@ export const devicesTable = pgTable(
     status: text("status").$type<DeviceStatus>().notNull().default("Pending"),
     agentEnrolled: boolean("agent_enrolled").notNull().default(false),
     enrollmentTokenHash: text("enrollment_token_hash"),
+    enrollmentTokenGeneration: integer("enrollment_token_generation")
+      .notNull()
+      .default(0),
     enrollmentExpiresAt: timestamp("enrollment_expires_at", {
       withTimezone: true,
     }),

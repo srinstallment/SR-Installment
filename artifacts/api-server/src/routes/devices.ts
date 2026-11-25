@@ -56,6 +56,7 @@ import {
 } from "../lib/offlineReleasePassword";
 
 const router: IRouter = Router();
+const REPROVISION_STALE_CHECK_IN_MS = 48 * 60 * 60 * 1000;
 
 router.get("/devices/:deviceId/offline-pin", async (req, res): Promise<void> => {
   const deviceId = Array.isArray(req.params.deviceId)
@@ -150,6 +151,7 @@ async function issueDeviceSetupQr(
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
       enrollmentTokenHash: devicesTable.enrollmentTokenHash,
+      enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
       enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
     })
     .from(devicesTable)
@@ -187,8 +189,12 @@ async function issueDeviceSetupQr(
 
   let deviceToken: string | null = null;
   if (device.enrollmentTokenHash) {
-    const permanentToken = createEnrollmentToken(device.id);
-    const legacyToken = device.enrollmentExpiresAt
+    const permanentToken = createEnrollmentToken(
+      device.id,
+      undefined,
+      device.enrollmentTokenGeneration,
+    );
+    const legacyToken = device.enrollmentTokenGeneration === 0 && device.enrollmentExpiresAt
       ? createEnrollmentToken(device.id, device.enrollmentExpiresAt)
       : null;
     if (
@@ -222,7 +228,11 @@ async function issueDeviceSetupQr(
   // Pending records without an assigned credential receive their one
   // permanent token atomically; existing credentials are never rotated.
   if (!deviceToken) {
-    const nextToken = createEnrollmentToken(device.id);
+    const nextToken = createEnrollmentToken(
+      device.id,
+      undefined,
+      device.enrollmentTokenGeneration,
+    );
     const tokenCondition = device.enrollmentTokenHash
       ? eq(devicesTable.enrollmentTokenHash, device.enrollmentTokenHash)
       : isNull(devicesTable.enrollmentTokenHash);
@@ -238,6 +248,10 @@ async function issueDeviceSetupQr(
       .where(
         and(
           eq(devicesTable.id, device.id),
+          eq(
+            devicesTable.enrollmentTokenGeneration,
+            device.enrollmentTokenGeneration,
+          ),
           eq(devicesTable.agentEnrolled, false),
           ne(devicesTable.status, "Released"),
           tokenCondition,
@@ -285,6 +299,167 @@ async function issueDeviceSetupQr(
 router.post("/devices/:deviceId/setup-qr", async (req, res): Promise<void> => {
   await issueDeviceSetupQr(req, res);
 });
+
+router.post(
+  "/devices/:deviceId/re-provision",
+  async (req, res): Promise<void> => {
+    const params = GenerateDeviceSetupQrParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [workspace] = await db
+      .select({ settings: workspaceSettingsTable.settings })
+      .from(workspaceSettingsTable)
+      .where(eq(workspaceSettingsTable.id, 1))
+      .limit(1);
+    const qrSettings = getAndroidAgentQrSettings(workspace?.settings ?? {});
+    if (!qrSettings) {
+      res.status(409).json({
+        error:
+          "Save a secure HTTPS APK URL and a valid signing-certificate checksum in Settings before re-provisioning a device.",
+      });
+      return;
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [device] = await tx
+        .select({
+          id: devicesTable.id,
+          customerId: devicesTable.customerId,
+          model: devicesTable.model,
+          status: devicesTable.status,
+          agentEnrolled: devicesTable.agentEnrolled,
+          lastSeenAt: devicesTable.lastSeenAt,
+          enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
+        })
+        .from(devicesTable)
+        .where(eq(devicesTable.id, params.data.deviceId))
+        .for("update")
+        .limit(1);
+
+      if (!device) {
+        return { status: 404 as const, error: "Device not found." };
+      }
+
+      const planInstallments = await tx
+        .select({
+          status: installmentsTable.status,
+          amount: installmentsTable.amount,
+          paidAmount: installmentsTable.paidAmount,
+        })
+        .from(installmentsTable)
+        .where(eq(installmentsTable.deviceId, device.id));
+      const hasOutstandingBalance = planInstallments.some(
+        (installment) =>
+          ["Due", "Overdue"].includes(installment.status) &&
+          installment.amount - installment.paidAmount > 0.005,
+      );
+      if (!hasOutstandingBalance) {
+        return {
+          status: 409 as const,
+          error: "Re-provisioning is available only while this plan has an unpaid balance.",
+        };
+      }
+
+      const earlyReleased = device.status === "Released";
+      const lastCheckInAt = device.lastSeenAt?.getTime();
+      const noCheckInFor48Hours =
+        device.agentEnrolled &&
+        device.status !== "Release Queued" &&
+        lastCheckInAt !== undefined &&
+        Number.isFinite(lastCheckInAt) &&
+        Date.now() - lastCheckInAt >= REPROVISION_STALE_CHECK_IN_MS;
+      if (!earlyReleased && !noCheckInFor48Hours) {
+        return {
+          status: 409 as const,
+          error:
+            "This device is not eligible. It must be early-released or have no agent check-in for at least 48 hours.",
+        };
+      }
+
+      const nextGeneration = device.enrollmentTokenGeneration + 1;
+      const nextToken = createEnrollmentToken(
+        device.id,
+        undefined,
+        nextGeneration,
+      );
+      const [updated] = await tx
+        .update(devicesTable)
+        .set({
+          status: "Pending",
+          agentEnrolled: false,
+          agentTokenHash: null,
+          enrollmentTokenHash: hashToken(nextToken),
+          enrollmentTokenGeneration: nextGeneration,
+          enrollmentExpiresAt: null,
+        })
+        .where(
+          and(
+            eq(devicesTable.id, device.id),
+            eq(devicesTable.status, device.status),
+            eq(
+              devicesTable.enrollmentTokenGeneration,
+              device.enrollmentTokenGeneration,
+            ),
+          ),
+        )
+        .returning({ id: devicesTable.id });
+
+      if (!updated) {
+        return {
+          status: 409 as const,
+          error: "The device changed while re-provisioning. Refresh Devices and try again.",
+        };
+      }
+
+      await tx
+        .delete(deviceCommandsTable)
+        .where(
+          and(
+            eq(deviceCommandsTable.deviceId, device.id),
+            eq(deviceCommandsTable.status, "queued"),
+          ),
+        );
+      await tx.insert(activityTable).values({
+        eventType: "device.reprovisioned",
+        message: `A fresh single-use setup token was issued for ${device.model}; its existing installment plan and IMEI were retained.`,
+        customerId: device.customerId,
+        deviceId: device.id,
+      });
+
+      return {
+        status: 200 as const,
+        deviceId: device.id,
+        model: device.model,
+        deviceToken: nextToken,
+      };
+    });
+
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    res.set("Cache-Control", "no-store, private");
+    res.set("Pragma", "no-cache");
+    req.log.info(
+      { deviceId: result.deviceId },
+      "Eligible device re-provisioned with a fresh single-use token",
+    );
+    res.json(
+      GenerateDeviceSetupQrResponse.parse({
+        deviceToken: result.deviceToken,
+        provisioningPayload: createAndroidProvisioningPayload(
+          qrSettings,
+          getSiteUrl(req),
+          result.deviceToken,
+        ),
+      }),
+    );
+  },
+);
 
 function toCalendarDate(value: Date | string): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);

@@ -313,6 +313,28 @@ paths:
           description: Device not found
         "409":
           description: Device is already enrolled, released, or Android QR settings are incomplete
+  /devices/{deviceId}/re-provision:
+    post:
+      operationId: reprovisionDevice
+      tags: [devices]
+      summary: Re-provision an eligible recovered device on its existing installment plan
+      description: Issues a new, permanent single-use enrollment token only for an early-released device or an enrolled device without a check-in for at least 48 hours, and only while the linked plan has an outstanding balance.
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: New single-use enrollment token and Android Enterprise provisioning payload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceSetupQr" }
+        "404":
+          description: Device not found
+        "409":
+          description: Device or plan is not eligible for re-provisioning, or Android QR settings are incomplete
   /shop-payment-details:
     get:
       operationId: getShopPaymentDetails

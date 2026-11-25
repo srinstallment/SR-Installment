@@ -493,6 +493,29 @@ export const GenerateDeviceSetupQrResponse = zod.object({
 
 
 /**
+ * Issues a new, permanent single-use enrollment token only for an early-released device or an enrolled device without a check-in for at least 48 hours, and only while the linked plan has an outstanding balance.
+ * @summary Re-provision an eligible recovered device on its existing installment plan
+ */
+export const ReprovisionDeviceParams = zod.object({
+  "deviceId": zod.coerce.string().uuid()
+})
+
+export const ReprovisionDeviceResponse = zod.object({
+  "deviceToken": zod.string(),
+  "provisioningPayload": zod.object({
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": zod.string(),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": zod.string().url(),
+  "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": zod.boolean(),
+  "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": zod.object({
+  "server_url": zod.string().url(),
+  "device_token": zod.string()
+})
+})
+})
+
+
+/**
  * @summary Get the shop payment details displayed on enrolled phones
  */
 export const GetShopPaymentDetailsResponse = zod.object({
