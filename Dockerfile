@@ -20,4 +20,4 @@ RUN corepack enable && corepack prepare pnpm@10.26.1 --activate
 ENV NODE_ENV=production
 COPY --from=build /app /app
 EXPOSE 8080
-CMD ["node", "--enable-source-maps", "artifacts/api-server/dist/index.mjs"]
+CMD ["sh", "-c", "pnpm --filter @workspace/db run ensure-other-item-plans && pnpm --filter @workspace/db run ensure-device-location-columns && node --enable-source-maps artifacts/api-server/dist/index.mjs"]
