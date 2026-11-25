@@ -1,6 +1,7 @@
 package app.instashops.deviceguard
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -191,6 +192,30 @@ class LockScreenActivity : Activity() {
         })
         root.addView(payment)
 
+        if (prefs.locationSharingEnabled) {
+            val locationCard = card()
+            locationCard.addView(text("LOCATION SHARING", 12f, Color.rgb(255, 197, 97), true))
+            locationCard.addView(text(
+                "Location sharing is on. Check-ins may send updates while locked. You can stop future reports here without changing payment or lock status.",
+                13f,
+                Color.rgb(233, 218, 224),
+            ))
+            locationCard.addView(actionButton("Stop location sharing", Color.rgb(103, 46, 61)) {
+                AlertDialog.Builder(this)
+                    .setTitle("Stop location sharing?")
+                    .setMessage("The app will stop reading and sending location immediately. The saved point is cleared at the next successful check-in.")
+                    .setNegativeButton("Keep sharing", null)
+                    .setPositiveButton("Stop sharing") { _, _ ->
+                        policy.disableLocationReporting()
+                        SyncScheduler.enqueueNow(this)
+                        Toast.makeText(this, "Location sharing is off.", Toast.LENGTH_SHORT).show()
+                        render()
+                    }
+                    .show()
+            })
+            root.addView(locationCard)
+        }
+
         val pinCard = card()
         pinCard.addView(text("OFFLINE MASTER UNLOCK PIN", 12f, Color.rgb(255, 197, 97), true))
         pinCard.addView(text(
@@ -262,6 +287,13 @@ class LockScreenActivity : Activity() {
                         prefs.nextDueDate = device.optString("nextDueDate", prefs.nextDueDate).take(10)
                         prefs.graceDays = device.optInt("graceDays", prefs.graceDays)
                         prefs.lockMessage = device.optString("lockMessage", prefs.lockMessage)
+                        if (
+                            device.has("locationSharingEnabled") &&
+                            !device.optBoolean("locationSharingEnabled", false) &&
+                            prefs.locationSharingEnabled
+                        ) {
+                            DevicePolicyController(this).disableLocationReporting()
+                        }
                     }
                     if (DevicePolicyController(this).isDeviceOwner()) {
                         DevicePolicyController(this).applyConsentedPolicies()

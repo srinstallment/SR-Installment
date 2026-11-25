@@ -12,7 +12,8 @@
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts",
     "generate": "drizzle-kit generate --config ./drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config ./drizzle.config.ts",
-    "ensure-other-item-plans": "node ./scripts/ensure-other-item-plans.mjs"
+    "ensure-other-item-plans": "node ./scripts/ensure-other-item-plans.mjs",
+    "ensure-device-location-columns": "node ./scripts/ensure-device-location-columns.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

@@ -90,6 +90,18 @@ const dateTimeLabel = (value?: string | null) => {
     return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
   }
 };
+const relativeTimeLabel = (value?: string | null) => {
+  if (!value) return '—';
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return dateTimeLabel(value);
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr${hours === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+};
 const todayForWorkspace = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
   year: 'numeric',
@@ -1203,7 +1215,7 @@ function DevicesPage() {
           const overdueInstallment = nextOverdueInstallment(d.id);
           const commandPending = ['Lock Queued', 'Unlock Queued', 'Release Queued'].includes(d.status);
           const releaseEligible = d.agentEnrolled && installmentsFullyPaid(d.id) && !commandPending && d.status !== 'Released';
-         return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Per-installment grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span></td><td><div className="row-actions device-row-actions">
+         return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Per-installment grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <><span className="table-subline" data-testid={`device-location-${d.id}`}>Location: {d.lastLatitude.toFixed(4)}, {d.lastLongitude.toFixed(4)} · {relativeTimeLabel(d.lastLocationAt)}{d.lastLocationAccuracy !== null ? ` · ±${Math.round(d.lastLocationAccuracy)} m` : ''}</span><a className="text-action" href={`https://www.google.com/maps?q=${encodeURIComponent(`${d.lastLatitude},${d.lastLongitude}`)}`} target="_blank" rel="noreferrer" data-testid={`device-location-map-${d.id}`}>Open in Google Maps</a></> : <span className="table-subline">{d.locationSharingEnabled ? 'Location sharing on · waiting for a fix' : 'Location sharing off'}</span>}</td><td><div className="row-actions device-row-actions">
            <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={!d.agentEnrolled || !['Active', 'Grace Period', 'Unlock Queued'].includes(d.status) || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : d.status === 'Unlock Queued' ? 'Replace the waiting unlock request with a lock request.' : 'The command applies after the agent checks in.'} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button>
            {d.agentEnrolled && ['Locked', 'Lock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'unlock', message: '' })} disabled={queue.isPending} title={d.status === 'Lock Queued' ? 'Cancel the waiting lock request and queue an unlock.' : 'Queue an unlock for the enrolled agent.'} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
           <button className="text-action" onClick={() => overdueInstallment && setQuickPayment({ device: d, installment: overdueInstallment, method: 'Cash', reference: '' })} disabled={!overdueInstallment || installments.isLoading || installments.isError || recordQuickPayment.isPending || d.status === 'Released'} title={!overdueInstallment ? 'There is no overdue installment balance.' : 'Record the full remaining overdue installment.'} data-testid={`button-pay-unlock-${d.id}`}><CircleDollarSign size={14} /> Pay Installment &amp; Unlock</button>

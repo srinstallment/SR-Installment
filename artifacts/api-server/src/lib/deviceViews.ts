@@ -19,6 +19,12 @@ type DeviceRow = {
   status: DeviceStatus;
   agentEnrolled: boolean;
   lastSeenAt: Date | null;
+  locationSharingEnabled?: boolean;
+  locationConsentAt?: Date | null;
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
+  lastLocationAccuracy?: number | null;
+  lastLocationAt?: Date | null;
   createdAt: Date;
 };
 
@@ -41,6 +47,12 @@ export function toDeviceView(row: DeviceRow): Device {
     status: row.status,
     agentEnrolled: row.agentEnrolled,
     lastSeenAt: row.lastSeenAt,
+    locationSharingEnabled: row.locationSharingEnabled ?? false,
+    locationConsentAt: row.locationConsentAt ?? null,
+    lastLatitude: row.lastLatitude ?? null,
+    lastLongitude: row.lastLongitude ?? null,
+    lastLocationAccuracy: row.lastLocationAccuracy ?? null,
+    lastLocationAt: row.lastLocationAt ?? null,
     createdAt: row.createdAt,
   };
 }

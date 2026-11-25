@@ -345,6 +345,12 @@ async function getDeviceView(deviceId: string) {
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
       lastSeenAt: devicesTable.lastSeenAt,
+      locationSharingEnabled: devicesTable.locationSharingEnabled,
+      locationConsentAt: devicesTable.locationConsentAt,
+      lastLatitude: devicesTable.lastLatitude,
+      lastLongitude: devicesTable.lastLongitude,
+      lastLocationAccuracy: devicesTable.lastLocationAccuracy,
+      lastLocationAt: devicesTable.lastLocationAt,
       createdAt: devicesTable.createdAt,
     })
     .from(devicesTable)
@@ -380,6 +386,12 @@ router.get("/devices", async (req, res): Promise<void> => {
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
       lastSeenAt: devicesTable.lastSeenAt,
+      locationSharingEnabled: devicesTable.locationSharingEnabled,
+      locationConsentAt: devicesTable.locationConsentAt,
+      lastLatitude: devicesTable.lastLatitude,
+      lastLongitude: devicesTable.lastLongitude,
+      lastLocationAccuracy: devicesTable.lastLocationAccuracy,
+      lastLocationAt: devicesTable.lastLocationAt,
       createdAt: devicesTable.createdAt,
     })
     .from(devicesTable)

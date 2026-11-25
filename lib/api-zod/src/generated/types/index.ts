@@ -12,6 +12,7 @@ export * from './adminLogoutPayload';
 export * from './adminLogoutPayloadStatus';
 export * from './adminSession';
 export * from './agentCheckInInput';
+export * from './agentCheckInInputLocationConsentVersion';
 export * from './agentCheckInInputReportedDeviceStatus';
 export * from './agentCheckInResult';
 export * from './agentCommand';

@@ -43,6 +43,9 @@ class MainActivity : Activity() {
     private lateinit var ownerValue: TextView
     private lateinit var tokenValue: TextView
     private lateinit var endpointValue: TextView
+    private lateinit var locationSharingCard: LinearLayout
+    private lateinit var locationSharingStatus: TextView
+    private lateinit var locationSharingButton: Button
     private lateinit var configureButton: Button
     private lateinit var releaseButton: Button
     private lateinit var content: LinearLayout
@@ -191,6 +194,23 @@ class MainActivity : Activity() {
         endpointValue = addDiagnosticRow(diagnostics, "Server Endpoint")
         content.addView(diagnostics)
 
+        locationSharingCard = card()
+        locationSharingCard.addView(text("OPTIONAL LOCATION SHARING", 11f, Color.rgb(166, 182, 211), true))
+        locationSharingCard.addView(spacer(7))
+        locationSharingCard.addView(text(
+            "Location is off by default. If enabled, the shop can see the latest location sent during check-ins, including while locked. It is not continuous sensor streaming: background checks are scheduled about every 30 minutes, and checks can happen about once a minute while the app is open. Android may delay background checks. Sharing stops when you turn it off or the device is released.",
+            13f,
+            Color.rgb(204, 215, 236),
+        ))
+        locationSharingStatus = text("", 12f, Color.rgb(166, 182, 211))
+        locationSharingCard.addView(spacer(8))
+        locationSharingCard.addView(locationSharingStatus)
+        locationSharingButton = button("Enable location sharing", Color.rgb(38, 51, 74)) {
+            showLocationSharingDialog()
+        }
+        locationSharingCard.addView(locationSharingButton)
+        content.addView(locationSharingCard)
+
         content.addView(button("Check In With Server Now", Color.rgb(37, 99, 235)) {
             doCheckIn()
         })
@@ -257,6 +277,73 @@ class MainActivity : Activity() {
         releaseButton.visibility = if (
             activeEnrolled
         ) View.VISIBLE else View.GONE
+        val locationControlAvailable =
+            policy.isDeviceOwner() &&
+                !prefs.deviceToken.isNullOrBlank() &&
+                prefs.cachedStatus != "Released"
+        locationSharingCard.visibility =
+            if (locationControlAvailable) View.VISIBLE else View.GONE
+        locationSharingStatus.text = if (prefs.locationSharingEnabled) {
+            "Sharing is on. A fresh available location is included with each check-in."
+        } else {
+            "Sharing is off. No phone location is sent."
+        }
+        locationSharingStatus.setTextColor(
+            if (prefs.locationSharingEnabled) Color.rgb(110, 231, 183)
+            else Color.rgb(166, 182, 211),
+        )
+        locationSharingButton.text =
+            if (prefs.locationSharingEnabled) "Stop location sharing"
+            else "Enable location sharing"
+        locationSharingButton.background = rounded(
+            if (prefs.locationSharingEnabled) Color.rgb(84, 43, 55)
+            else Color.rgb(38, 51, 74),
+            16,
+        )
+    }
+
+    private fun showLocationSharingDialog() {
+        if (!prefs.locationSharingEnabled) {
+            AlertDialog.Builder(this)
+                .setTitle("Enable location sharing?")
+                .setMessage(
+                    "If you agree, LockGuard will request the latest available GPS or network location during check-ins and send it to the shop admin. Background checks are scheduled about every 30 minutes; while the app is open, checks can happen about once a minute. Android may delay background checks. This is not continuous sensor streaming. The shop can see the latest saved coordinates and time in Devices. You can stop sharing here; the saved location is cleared when the phone next checks in, or when the device is released.",
+                )
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("I agree, enable") { _, _ ->
+                    if (!policy.isDeviceOwner() || prefs.deviceToken.isNullOrBlank()) {
+                        Toast.makeText(this, "Enroll the device before enabling location sharing.", Toast.LENGTH_LONG).show()
+                        return@setPositiveButton
+                    }
+                    if (!policy.grantLocationPermissions()) {
+                        Toast.makeText(
+                            this,
+                            "Android could not grant location permission. Location sharing remains off.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@setPositiveButton
+                    }
+                    prefs.locationSharingEnabled = true
+                    refreshDetails()
+                    SyncScheduler.enqueueNow(this)
+                    Toast.makeText(this, "Location sharing is on. You can stop it here at any time.", Toast.LENGTH_LONG).show()
+                }
+                .show()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("Stop location sharing?")
+                .setMessage(
+                    "The app will stop reading and sending location immediately. Android location permission will be revoked. The shop's saved coordinates will be cleared at the next successful check-in.",
+                )
+                .setNegativeButton("Keep sharing", null)
+                .setPositiveButton("Stop sharing") { _, _ ->
+                    policy.disableLocationReporting()
+                    refreshDetails()
+                    SyncScheduler.enqueueNow(this)
+                    Toast.makeText(this, "Location sharing is off.", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+        }
     }
 
     private fun showConsentNotice() {
@@ -627,6 +714,13 @@ class MainActivity : Activity() {
                         prefs.graceDays = device.optInt("graceDays", prefs.graceDays)
                         prefs.lockMessage = device.optString("lockMessage", prefs.lockMessage)
                         prefs.lastSyncedAt = response.optString("serverTime", Instant.now().toString())
+                        if (
+                            device.has("locationSharingEnabled") &&
+                            !device.optBoolean("locationSharingEnabled", false) &&
+                            prefs.locationSharingEnabled
+                        ) {
+                            policy.disableLocationReporting()
+                        }
                     }
                     if (policy.isDeviceOwner()) policy.applyConsentedPolicies()
                     refreshDetails()

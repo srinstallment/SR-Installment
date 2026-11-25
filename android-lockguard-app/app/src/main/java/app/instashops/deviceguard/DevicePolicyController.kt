@@ -39,6 +39,9 @@ class DevicePolicyController(private val context: Context) {
                 status in setOf("Active", "Grace Period", "Locked", "Lock Queued")
             ) {
                 applyFactoryResetProtection(prefs.frpAccountIds)
+                if (prefs.locationSharingEnabled) {
+                    grantLocationPermissions()
+                }
             }
             true
         }.getOrDefault(false)
@@ -94,6 +97,7 @@ class DevicePolicyController(private val context: Context) {
     fun releaseRestrictions(): Boolean {
         if (!isDeviceOwner()) return false
         return runCatching {
+            disableLocationReporting()
             // Remove the configured anti-reset lock before Device Owner is cleared.
             clearFactoryResetProtection()
             policy.setUninstallBlocked(admin, packageName, false)
@@ -103,6 +107,55 @@ class DevicePolicyController(private val context: Context) {
             policy.setLockTaskPackages(admin, emptyArray())
             true
         }.getOrDefault(false)
+    }
+
+    fun grantLocationPermissions(): Boolean {
+        if (!isDeviceOwner()) return false
+        val permissions = buildList {
+            add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
+        val granted = permissions.all { permission ->
+            runCatching {
+                policy.setPermissionGrantState(
+                    admin,
+                    packageName,
+                    permission,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                )
+            }.getOrDefault(false)
+        }
+        if (!granted) revokeLocationPermissions()
+        return granted
+    }
+
+    fun disableLocationReporting(): Boolean {
+        AgentPrefs(context).locationSharingEnabled = false
+        return revokeLocationPermissions()
+    }
+
+    private fun revokeLocationPermissions(): Boolean {
+        if (!isDeviceOwner()) return false
+        val permissions = buildList {
+            add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            }
+        }
+        return permissions.all { permission ->
+            runCatching {
+                policy.setPermissionGrantState(
+                    admin,
+                    packageName,
+                    permission,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED,
+                )
+            }.getOrDefault(false)
+        }
     }
 
     /**

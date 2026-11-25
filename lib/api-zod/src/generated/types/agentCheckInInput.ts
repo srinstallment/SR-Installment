@@ -5,6 +5,7 @@
  * InstaShop customer, installment, financed device, administrator-session, agent, and activity APIs
  * OpenAPI spec version: 0.1.0
  */
+import type { AgentCheckInInputLocationConsentVersion } from './agentCheckInInputLocationConsentVersion';
 import type { AgentCheckInInputReportedDeviceStatus } from './agentCheckInInputReportedDeviceStatus';
 
 export interface AgentCheckInInput {
@@ -13,4 +14,22 @@ export interface AgentCheckInInput {
   /** @nullable */
   reportedDeviceStatus?: AgentCheckInInputReportedDeviceStatus;
   offlinePinSeedReady?: boolean;
+  locationSharingEnabled?: boolean;
+  locationConsentVersion?: AgentCheckInInputLocationConsentVersion;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude?: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude?: number;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     */
+  accuracy?: number;
+  capturedAt?: Date;
 }

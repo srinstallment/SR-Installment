@@ -1,6 +1,7 @@
 import {
   boolean,
   date,
+  doublePrecision,
   integer,
   numeric,
   pgTable,
@@ -54,6 +55,14 @@ export const devicesTable = pgTable(
     offlineReleasePasswordHash: text("offline_release_password_hash"),
     offlineReleasePasswordEncrypted: text("offline_release_password_encrypted"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    locationSharingEnabled: boolean("location_sharing_enabled")
+      .notNull()
+      .default(false),
+    locationConsentAt: timestamp("location_consent_at", { withTimezone: true }),
+    lastLatitude: doublePrecision("last_latitude"),
+    lastLongitude: doublePrecision("last_longitude"),
+    lastLocationAccuracy: doublePrecision("last_location_accuracy"),
+    lastLocationAt: timestamp("last_location_at", { withTimezone: true }),
     lockMessage: text("lock_message"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

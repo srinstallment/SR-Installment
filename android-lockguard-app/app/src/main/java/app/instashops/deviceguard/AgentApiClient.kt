@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-class AgentApiClient(context: Context) {
+class AgentApiClient(private val context: Context) {
     private val prefs = AgentPrefs(context)
 
     fun enroll(enrollmentToken: String, imei: String, model: String): JSONObject {
@@ -24,6 +24,16 @@ class AgentApiClient(context: Context) {
             .put("appVersion", BuildConfig.VERSION_NAME)
             .put("reportedDeviceStatus", prefs.cachedStatus)
             .put("offlinePinSeedReady", !prefs.offlinePinSeed.isNullOrBlank())
+            .put("locationSharingEnabled", prefs.locationSharingEnabled)
+        if (prefs.locationSharingEnabled) {
+            body.put("locationConsentVersion", AgentPrefs.LOCATION_CONSENT_VERSION)
+            DeviceLocationReporter.latest(context)?.let { location ->
+                body.put("latitude", location.latitude)
+                    .put("longitude", location.longitude)
+                    .put("accuracy", location.accuracy)
+                    .put("capturedAt", location.capturedAt)
+            }
+        }
         return request("/api/agent/check-in", body, token)
     }
 

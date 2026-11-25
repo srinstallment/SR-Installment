@@ -41,6 +41,9 @@ import {
 import { shopPaymentSettingsTable } from "@workspace/db";
 
 const router: IRouter = Router();
+const LOCATION_CONSENT_VERSION = "lockguard-location-v1";
+const MAX_LOCATION_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_LOCATION_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 function getSiteUrl(req: Request): string {
   const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
@@ -450,6 +453,12 @@ router.post(
         offlinePinSeedEncrypted: devicesTable.offlinePinSeedEncrypted,
         agentEnrolled: devicesTable.agentEnrolled,
         lastSeenAt: devicesTable.lastSeenAt,
+        locationSharingEnabled: devicesTable.locationSharingEnabled,
+        locationConsentAt: devicesTable.locationConsentAt,
+        lastLatitude: devicesTable.lastLatitude,
+        lastLongitude: devicesTable.lastLongitude,
+        lastLocationAccuracy: devicesTable.lastLocationAccuracy,
+        lastLocationAt: devicesTable.lastLocationAt,
         createdAt: devicesTable.createdAt,
       })
       .from(devicesTable)
@@ -459,6 +468,70 @@ router.post(
     if (!row) {
       res.status(404).json({ error: "Enrolled device could not be loaded." });
       return;
+    }
+    const locationStatusAllowed =
+      row.agentEnrolled &&
+      ["Active", "Grace Period", "Locked", "Lock Queued", "Unlock Queued"].includes(
+        row.status,
+      );
+    const releaseInProgress =
+      row.status === "Release Queued" || row.status === "Released";
+    const requestedLocationSharing = body.data.locationSharingEnabled;
+    if (
+      releaseInProgress ||
+      !locationStatusAllowed ||
+      requestedLocationSharing === false ||
+      (requestedLocationSharing === true &&
+        body.data.locationConsentVersion !== LOCATION_CONSENT_VERSION)
+    ) {
+      const disabledLocationState = {
+        locationSharingEnabled: false,
+        lastLatitude: null,
+        lastLongitude: null,
+        lastLocationAccuracy: null,
+        lastLocationAt: null,
+      };
+      await db
+        .update(devicesTable)
+        .set(disabledLocationState)
+        .where(eq(devicesTable.id, deviceId));
+      Object.assign(row, disabledLocationState);
+    } else if (
+      requestedLocationSharing === true &&
+      body.data.locationConsentVersion === LOCATION_CONSENT_VERSION &&
+      locationStatusAllowed
+    ) {
+      const now = new Date();
+      const enabledLocationState = {
+        locationSharingEnabled: true,
+        locationConsentAt: row.locationConsentAt ?? now,
+      };
+      const coordinatesPresent =
+        body.data.latitude !== undefined &&
+        body.data.longitude !== undefined &&
+        body.data.accuracy !== undefined &&
+        body.data.capturedAt !== undefined;
+      const capturedAt = coordinatesPresent
+        ? body.data.capturedAt!
+        : null;
+      const captureTimeIsRecent =
+        capturedAt !== null &&
+        capturedAt.getTime() >= now.getTime() - MAX_LOCATION_AGE_MS &&
+        capturedAt.getTime() <= now.getTime() + MAX_LOCATION_FUTURE_SKEW_MS;
+      const locationUpdate = captureTimeIsRecent
+        ? {
+            ...enabledLocationState,
+            lastLatitude: body.data.latitude!,
+            lastLongitude: body.data.longitude!,
+            lastLocationAccuracy: body.data.accuracy!,
+            lastLocationAt: capturedAt,
+          }
+        : enabledLocationState;
+      await db
+        .update(devicesTable)
+        .set(locationUpdate)
+        .where(eq(devicesTable.id, deviceId));
+      Object.assign(row, locationUpdate);
     }
     const offlineReleaseCredential = await ensureOfflineReleaseCredential(deviceId);
     let offlinePinSeed: Buffer;
@@ -627,6 +700,11 @@ router.post(
           agentEnrolled: false,
           agentTokenHash: null,
           lockMessage: null,
+          locationSharingEnabled: false,
+          lastLatitude: null,
+          lastLongitude: null,
+          lastLocationAccuracy: null,
+          lastLocationAt: null,
         })
         .where(eq(devicesTable.id, device.id));
       await tx.insert(activityTable).values({
@@ -727,6 +805,11 @@ router.post(
                 agentEnrolled: false,
                 agentTokenHash: null,
                 lockMessage: null,
+                locationSharingEnabled: false,
+                lastLatitude: null,
+                lastLongitude: null,
+                lastLocationAccuracy: null,
+                lastLocationAt: null,
               }
             : {}),
         })
@@ -751,6 +834,12 @@ router.post(
           status: devicesTable.status,
           agentEnrolled: devicesTable.agentEnrolled,
           lastSeenAt: devicesTable.lastSeenAt,
+          locationSharingEnabled: devicesTable.locationSharingEnabled,
+          locationConsentAt: devicesTable.locationConsentAt,
+          lastLatitude: devicesTable.lastLatitude,
+          lastLongitude: devicesTable.lastLongitude,
+          lastLocationAccuracy: devicesTable.lastLocationAccuracy,
+          lastLocationAt: devicesTable.lastLocationAt,
           createdAt: devicesTable.createdAt,
         })
         .from(devicesTable)

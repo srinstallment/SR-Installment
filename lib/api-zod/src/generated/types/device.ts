@@ -29,5 +29,27 @@ export interface Device {
   agentEnrolled: boolean;
   /** @nullable */
   lastSeenAt: Date | null;
+  locationSharingEnabled: boolean;
+  /** @nullable */
+  locationConsentAt: Date | null;
+  /**
+     * @minimum -90
+     * @maximum 90
+     * @nullable
+     */
+  lastLatitude: number | null;
+  /**
+     * @minimum -180
+     * @maximum 180
+     * @nullable
+     */
+  lastLongitude: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  lastLocationAccuracy: number | null;
+  /** @nullable */
+  lastLocationAt: Date | null;
   createdAt: Date;
 }

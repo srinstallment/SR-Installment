@@ -69,6 +69,19 @@ class AgentPrefs(context: Context) {
         get() = prefs.getString(KEY_CONSENT_VERSION, "").orEmpty()
         set(value) { prefs.edit().putString(KEY_CONSENT_VERSION, value).apply() }
 
+    var locationSharingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LOCATION_SHARING_ENABLED, false) &&
+            prefs.getString(KEY_LOCATION_CONSENT_VERSION, "") == LOCATION_CONSENT_VERSION
+        set(value) {
+            prefs.edit()
+                .putBoolean(KEY_LOCATION_SHARING_ENABLED, value)
+                .putString(
+                    KEY_LOCATION_CONSENT_VERSION,
+                    if (value) LOCATION_CONSENT_VERSION else "",
+                )
+                .apply()
+        }
+
     var graceUnlockUntil: String
         get() = prefs.getString(KEY_GRACE_UNLOCK_UNTIL, "").orEmpty()
         set(value) { prefs.edit().putString(KEY_GRACE_UNLOCK_UNTIL, value).apply() }
@@ -315,6 +328,7 @@ class AgentPrefs(context: Context) {
         offlineReleasePassword = null
         offlineReleasePasswordHash = null
         frpAccountIds = emptyList()
+        locationSharingEnabled = false
         deviceImei = ""
         consentAccepted = false
         consentVersion = ""
@@ -390,6 +404,7 @@ class AgentPrefs(context: Context) {
     companion object {
         const val OFFLINE_UNLOCK_WINDOW_MS = 30 * 60 * 1000L
         const val CONSENT_VERSION = "lockguard-device-management-v2"
+        const val LOCATION_CONSENT_VERSION = "lockguard-location-v1"
         private const val MAX_OFFLINE_PIN_FAILURES = 5
         private const val OFFLINE_PIN_LOCKOUT_MS = 5 * 60 * 1000L
         private const val MAX_OFFLINE_RELEASE_FAILURES = 5
@@ -410,6 +425,8 @@ class AgentPrefs(context: Context) {
         private const val KEY_OFFLINE_UNLOCK_UNTIL = "offline_unlock_until"
         private const val KEY_CONSENT = "consent_accepted"
         private const val KEY_CONSENT_VERSION = "consent_version"
+        private const val KEY_LOCATION_SHARING_ENABLED = "location_sharing_enabled"
+        private const val KEY_LOCATION_CONSENT_VERSION = "location_consent_version"
         private const val KEY_GRACE_UNLOCK_UNTIL = "grace_unlock_until"
         private const val KEY_PENDING_RELEASE_COMMAND = "pending_release_command"
         private const val KEY_STATUS = "cached_status"

@@ -1,0 +1,6 @@
+- [InstaShop repository scope](instashop-scope.md) — Work only in the InstaShop repository.
+- [InstaShop incremental reference](instashop-reference.md) — Use the supplied full HTML to update requested sections only, preserving untouched app sections.
+- [Android provisioning QR security](android-setup-qr.md) — Keep enrollment tokens one-time, hash-only, and uncacheable; issue them only for pending devices.
+- [Drizzle timestamp aggregates](drizzle-timestamp-aggregates.md) — Decode raw SQL timestamp aggregates before reusing them as Date values.
+- [InstaShop schema baseline](instashop-schema-baseline.md) — The existing database has schema changes without matching Drizzle migration history; avoid replaying the full migration log.
+- [Location reporting consent](location-reporting-consent.md) — Keep device location sharing off until a separate, explicit on-device opt-in.

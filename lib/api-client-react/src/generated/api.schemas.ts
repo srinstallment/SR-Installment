@@ -664,6 +664,28 @@ export interface Device {
   agentEnrolled: boolean;
   /** @nullable */
   lastSeenAt: string | null;
+  locationSharingEnabled: boolean;
+  /** @nullable */
+  locationConsentAt: string | null;
+  /**
+     * @minimum -90
+     * @maximum 90
+     * @nullable
+     */
+  lastLatitude: number | null;
+  /**
+     * @minimum -180
+     * @maximum 180
+     * @nullable
+     */
+  lastLongitude: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  lastLocationAccuracy: number | null;
+  /** @nullable */
+  lastLocationAt: string | null;
   createdAt: string;
 }
 
@@ -1016,12 +1038,37 @@ export const AgentCheckInInputReportedDeviceStatus = {
   Released: 'Released',
 } as const;
 
+export type AgentCheckInInputLocationConsentVersion = typeof AgentCheckInInputLocationConsentVersion[keyof typeof AgentCheckInInputLocationConsentVersion];
+
+
+export const AgentCheckInInputLocationConsentVersion = {
+  'lockguard-location-v1': 'lockguard-location-v1',
+} as const;
+
 export interface AgentCheckInInput {
   /** @maxLength 50 */
   appVersion: string;
   /** @nullable */
   reportedDeviceStatus?: AgentCheckInInputReportedDeviceStatus;
   offlinePinSeedReady?: boolean;
+  locationSharingEnabled?: boolean;
+  locationConsentVersion?: AgentCheckInInputLocationConsentVersion;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude?: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude?: number;
+  /**
+     * @minimum 0
+     * @maximum 100000
+     */
+  accuracy?: number;
+  capturedAt?: string;
 }
 
 export type AgentCommandAction = typeof AgentCommandAction[keyof typeof AgentCommandAction];

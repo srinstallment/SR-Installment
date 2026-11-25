@@ -224,6 +224,16 @@ export const ListDevicesQueryParams = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']).optional()
 })
 
+export const listDevicesResponseLastLatitudeMin = -90;
+export const listDevicesResponseLastLatitudeMax = 90;
+
+export const listDevicesResponseLastLongitudeMin = -180;
+export const listDevicesResponseLastLongitudeMax = 180;
+
+export const listDevicesResponseLastLocationAccuracyMin = 0;
+
+
+
 export const ListDevicesResponseItem = zod.object({
   "id": zod.string().uuid(),
   "customerId": zod.string().uuid(),
@@ -242,6 +252,12 @@ export const ListDevicesResponseItem = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(listDevicesResponseLastLatitudeMin).max(listDevicesResponseLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(listDevicesResponseLastLongitudeMin).max(listDevicesResponseLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(listDevicesResponseLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 export const ListDevicesResponse = zod.array(ListDevicesResponseItem)
@@ -289,6 +305,16 @@ export const CreateDeviceBody = zod.object({
   "graceDays": zod.number().int().min(createDeviceBodyGraceDaysMin).max(createDeviceBodyGraceDaysMax)
 })
 
+export const createDeviceResponseDeviceLastLatitudeMin = -90;
+export const createDeviceResponseDeviceLastLatitudeMax = 90;
+
+export const createDeviceResponseDeviceLastLongitudeMin = -180;
+export const createDeviceResponseDeviceLastLongitudeMax = 180;
+
+export const createDeviceResponseDeviceLastLocationAccuracyMin = 0;
+
+
+
 export const CreateDeviceResponse = zod.object({
   "device": zod.object({
   "id": zod.string().uuid(),
@@ -308,6 +334,12 @@ export const CreateDeviceResponse = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(createDeviceResponseDeviceLastLatitudeMin).max(createDeviceResponseDeviceLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(createDeviceResponseDeviceLastLongitudeMin).max(createDeviceResponseDeviceLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(createDeviceResponseDeviceLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 }),
   "enrollmentToken": zod.string(),
@@ -346,6 +378,16 @@ export const QueueDeviceActionBody = zod.object({
   "durationMinutes": zod.number().int().min(queueDeviceActionBodyDurationMinutesMin).max(queueDeviceActionBodyDurationMinutesMax).optional()
 })
 
+export const queueDeviceActionResponseDeviceLastLatitudeMin = -90;
+export const queueDeviceActionResponseDeviceLastLatitudeMax = 90;
+
+export const queueDeviceActionResponseDeviceLastLongitudeMin = -180;
+export const queueDeviceActionResponseDeviceLastLongitudeMax = 180;
+
+export const queueDeviceActionResponseDeviceLastLocationAccuracyMin = 0;
+
+
+
 export const QueueDeviceActionResponse = zod.object({
   "device": zod.object({
   "id": zod.string().uuid(),
@@ -365,6 +407,12 @@ export const QueueDeviceActionResponse = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(queueDeviceActionResponseDeviceLastLatitudeMin).max(queueDeviceActionResponseDeviceLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(queueDeviceActionResponseDeviceLastLongitudeMin).max(queueDeviceActionResponseDeviceLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(queueDeviceActionResponseDeviceLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 }),
   "commandId": zod.string().uuid(),
@@ -524,6 +572,16 @@ export const UpdateDeviceScheduleBody = zod.object({
   "planNotes": zod.string().max(updateDeviceScheduleBodyPlanNotesMax).nullish()
 })
 
+export const updateDeviceScheduleResponseLastLatitudeMin = -90;
+export const updateDeviceScheduleResponseLastLatitudeMax = 90;
+
+export const updateDeviceScheduleResponseLastLongitudeMin = -180;
+export const updateDeviceScheduleResponseLastLongitudeMax = 180;
+
+export const updateDeviceScheduleResponseLastLocationAccuracyMin = 0;
+
+
+
 export const UpdateDeviceScheduleResponse = zod.object({
   "id": zod.string().uuid(),
   "customerId": zod.string().uuid(),
@@ -542,6 +600,12 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(updateDeviceScheduleResponseLastLatitudeMin).max(updateDeviceScheduleResponseLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(updateDeviceScheduleResponseLastLongitudeMin).max(updateDeviceScheduleResponseLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(updateDeviceScheduleResponseLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 
@@ -1342,13 +1406,36 @@ export const EnrollAgentResponse = zod.object({
  */
 export const agentCheckInBodyAppVersionMax = 50;
 
+export const agentCheckInBodyLatitudeMin = -90;
+export const agentCheckInBodyLatitudeMax = 90;
+
+export const agentCheckInBodyLongitudeMin = -180;
+export const agentCheckInBodyLongitudeMax = 180;
+
+export const agentCheckInBodyAccuracyMin = 0;
+export const agentCheckInBodyAccuracyMax = 100000;
+
 
 
 export const AgentCheckInBody = zod.object({
   "appVersion": zod.string().max(agentCheckInBodyAppVersionMax),
   "reportedDeviceStatus": zod.union([zod.literal('Pending'),zod.literal('Active'),zod.literal('Grace Period'),zod.literal('Lock Queued'),zod.literal('Locked'),zod.literal('Unlock Queued'),zod.literal('Release Queued'),zod.literal('Released'),zod.literal(null)]).nullish(),
-  "offlinePinSeedReady": zod.boolean().optional()
+  "offlinePinSeedReady": zod.boolean().optional(),
+  "locationSharingEnabled": zod.boolean().optional(),
+  "locationConsentVersion": zod.enum(['lockguard-location-v1']).optional(),
+  "latitude": zod.number().min(agentCheckInBodyLatitudeMin).max(agentCheckInBodyLatitudeMax).optional(),
+  "longitude": zod.number().min(agentCheckInBodyLongitudeMin).max(agentCheckInBodyLongitudeMax).optional(),
+  "accuracy": zod.number().min(agentCheckInBodyAccuracyMin).max(agentCheckInBodyAccuracyMax).optional(),
+  "capturedAt": zod.coerce.date().optional()
 })
+
+export const agentCheckInResponseDeviceLastLatitudeMin = -90;
+export const agentCheckInResponseDeviceLastLatitudeMax = 90;
+
+export const agentCheckInResponseDeviceLastLongitudeMin = -180;
+export const agentCheckInResponseDeviceLastLongitudeMax = 180;
+
+export const agentCheckInResponseDeviceLastLocationAccuracyMin = 0;
 
 export const agentCheckInResponseOfflineReleasePasswordRegExp = new RegExp('^[A-Z0-9]{2}-[A-Z0-9]{4}-[A-Z0-9]{2}$');
 export const agentCheckInResponseOfflineReleasePasswordHashRegExp = new RegExp('^[a-fA-F0-9]{64}$');
@@ -1376,6 +1463,12 @@ export const AgentCheckInResponse = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(agentCheckInResponseDeviceLastLatitudeMin).max(agentCheckInResponseDeviceLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(agentCheckInResponseDeviceLastLongitudeMin).max(agentCheckInResponseDeviceLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(agentCheckInResponseDeviceLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 }),
   "shopPaymentDetails": zod.object({
@@ -1437,6 +1530,16 @@ export const ReportAgentCommandResultBody = zod.object({
   "details": zod.string().max(reportAgentCommandResultBodyDetailsMax).nullish()
 })
 
+export const reportAgentCommandResultResponseLastLatitudeMin = -90;
+export const reportAgentCommandResultResponseLastLatitudeMax = 90;
+
+export const reportAgentCommandResultResponseLastLongitudeMin = -180;
+export const reportAgentCommandResultResponseLastLongitudeMax = 180;
+
+export const reportAgentCommandResultResponseLastLocationAccuracyMin = 0;
+
+
+
 export const ReportAgentCommandResultResponse = zod.object({
   "id": zod.string().uuid(),
   "customerId": zod.string().uuid(),
@@ -1455,6 +1558,12 @@ export const ReportAgentCommandResultResponse = zod.object({
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
+  "locationSharingEnabled": zod.boolean(),
+  "locationConsentAt": zod.coerce.date().nullable(),
+  "lastLatitude": zod.number().min(reportAgentCommandResultResponseLastLatitudeMin).max(reportAgentCommandResultResponseLastLatitudeMax).nullable(),
+  "lastLongitude": zod.number().min(reportAgentCommandResultResponseLastLongitudeMin).max(reportAgentCommandResultResponseLastLongitudeMax).nullable(),
+  "lastLocationAccuracy": zod.number().min(reportAgentCommandResultResponseLastLocationAccuracyMin).nullable(),
+  "lastLocationAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 
