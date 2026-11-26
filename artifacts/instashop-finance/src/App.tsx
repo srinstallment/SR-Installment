@@ -10,7 +10,7 @@ import {
   CircleAlert, Clock3, CreditCard, LayoutDashboard, LockKeyhole,
   Download, Eye, EyeOff, LogOut, Mail, Menu, MoreHorizontal, Plus, QrCode, RefreshCw, Search, Settings2, ShieldCheck,
   Smartphone, Users, X, KeyRound, ReceiptText, ChartNoAxesCombined, UserRound,
-  CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer,
+  CalendarDays, CircleDollarSign, FileText, History, Pencil, Percent, Printer, ExternalLink,
   Phone, MessageCircle, CheckCircle2, AlertTriangle, Copy, LogIn,
 } from 'lucide-react';
 import {
@@ -33,6 +33,32 @@ import {
 } from '@workspace/api-client-react';
 import type { Customer, Device, DeviceProvisioningPayload, Installment, OfflineUnlockPin, OtherItemPlan, PaymentInputMethod, PaymentRecord, PaymentUpdateMethod, Reminder, ShopPaymentDetails, WorkspaceSettings } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
+
+type GoogleCredentialResponse = {
+  credential?: string;
+};
+type GooglePromptNotification = {
+  isNotDisplayed: () => boolean;
+  isSkippedMoment: () => boolean;
+  isDismissedMoment: () => boolean;
+};
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (options: {
+            client_id: string;
+            callback: (response: GoogleCredentialResponse) => void;
+            auto_select?: boolean;
+            context?: 'signin' | 'signup' | 'use';
+          }) => void;
+          prompt: (callback?: (notification: GooglePromptNotification) => void) => void;
+        };
+      };
+    };
+  }
+}
 
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -177,6 +203,154 @@ function Button({ children, className = '', variant = 'primary', ...props }: But
 }
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}
+let googleIdentityServicesPromise: Promise<void> | null = null;
+function loadGoogleIdentityServices() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  if (googleIdentityServicesPromise) return googleIdentityServicesPromise;
+  googleIdentityServicesPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.getElementById('google-identity-services') as HTMLScriptElement | null;
+    const script = existing ?? document.createElement('script');
+    const handleLoad = () => {
+      if (window.google?.accounts?.id) resolve();
+      else reject(new Error('Google Sign-In did not initialize.'));
+    };
+    const handleError = () => {
+      script.remove();
+      reject(new Error('Google Sign-In could not load.'));
+    };
+    script.addEventListener('load', handleLoad, { once: true });
+    script.addEventListener('error', handleError, { once: true });
+    if (!existing) {
+      script.id = 'google-identity-services';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+  }).catch((error: unknown) => {
+    googleIdentityServicesPromise = null;
+    throw error;
+  });
+  return googleIdentityServicesPromise;
+}
+function FrpGoogleIdAssist({
+  value,
+  onChange,
+  onFetched,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onFetched: (id: string) => void;
+}) {
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
+  const [gisReady, setGisReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [messageIsError, setMessageIsError] = useState(false);
+  useEffect(() => {
+    if (!clientId) return;
+    let active = true;
+    void loadGoogleIdentityServices()
+      .then(() => { if (active) setGisReady(true); })
+      .catch(() => { if (active) { setGisReady(false); setMessage('Google Sign-In could not load. Use the Google ID Explorer fallback below.'); setMessageIsError(true); } });
+    return () => { active = false; };
+  }, [clientId]);
+  const fetchGoogleId = () => {
+    if (!clientId || !window.google?.accounts?.id || !gisReady || busy) return;
+    setBusy(true);
+    setMessage('');
+    setMessageIsError(false);
+    try {
+      let receivedCredential = false;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        auto_select: false,
+        context: 'signin',
+        callback: (response) => {
+          receivedCredential = true;
+          if (!response.credential) {
+            setBusy(false);
+            setMessage('Google did not return an account ID. Try again or use the Explorer fallback.');
+            setMessageIsError(true);
+            return;
+          }
+          try {
+            const payloadSegment = response.credential.split('.')[1];
+            if (!payloadSegment) throw new Error('Google returned an unreadable identity token.');
+            const base64 = payloadSegment.replace(/-/g, '+').replace(/_/g, '/');
+            const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+            const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+            const payload = JSON.parse(new TextDecoder().decode(bytes)) as { sub?: unknown };
+            const subject = typeof payload.sub === 'string' ? payload.sub : '';
+            if (!/^\d{21}$/.test(subject)) {
+              throw new Error('Google returned an ID that is not a 21-digit number. Use the Explorer fallback and verify the ID before saving.');
+            }
+            onFetched(subject);
+            setMessage('Google Account ID added to the field. Save Android Agent settings to keep it.');
+            setMessageIsError(false);
+          } catch (error: unknown) {
+            setMessage(error instanceof Error ? error.message : 'Could not retrieve the Google Account ID.');
+            setMessageIsError(true);
+          } finally {
+            setBusy(false);
+          }
+        },
+      });
+      window.google.accounts.id.prompt((notification) => {
+        if (!receivedCredential && (notification.isNotDisplayed() || notification.isSkippedMoment() || notification.isDismissedMoment())) {
+          setBusy(false);
+          setMessage('Google account chooser was closed or blocked. Try again or use the Explorer fallback below.');
+          setMessageIsError(true);
+        }
+      });
+    } catch {
+      setBusy(false);
+      setMessage('Google sign-in could not start. Use the Explorer fallback below.');
+      setMessageIsError(true);
+    }
+  };
+  const clientNotConfigured = !clientId;
+  return <div className="frp-google-id-assist">
+    <div className="frp-google-id-row">
+      <input
+        id="input-android-agent-frp-account-ids"
+        aria-labelledby="label-android-agent-frp-account-ids"
+        inputMode="numeric"
+        maxLength={460}
+        autoComplete="off"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="123456789012345678901, 109876543210987654321"
+        data-testid="input-android-agent-frp-account-ids"
+      />
+      <div className="frp-google-id-actions">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={fetchGoogleId}
+          disabled={clientNotConfigured || !gisReady || busy}
+          title={clientNotConfigured ? 'Configure VITE_GOOGLE_CLIENT_ID to enable Google sign-in.' : undefined}
+          data-testid="button-fetch-google-id"
+        >{busy ? 'Fetching…' : !clientId ? 'Fetch Google ID' : !gisReady ? 'Loading sign-in…' : 'Fetch Google ID'}</Button>
+        <a
+          className="button button-quiet frp-google-explorer-link"
+          href="https://developers.google.com/apis-explorer/#p/people/v1/people.get?resourceName=people/me&personFields=metadata"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="link-google-id-explorer"
+        >Open Google ID Explorer <ExternalLink size={13} /></a>
+      </div>
+    </div>
+    <small className="frp-google-id-note">Sign in with your dedicated Shop Recovery Gmail (not your personal Gmail) to copy its permanent 21-digit ID.</small>
+    {clientNotConfigured && <div className="frp-google-id-setup-note" role="status" data-testid="status-google-oauth-not-configured">Google account chooser is not configured yet; use the Explorer link below to fetch the ID now.</div>}
+    {message && <div className={`frp-google-id-message ${messageIsError ? 'is-error' : ''}`} role={messageIsError ? 'alert' : 'status'} data-testid="status-google-id-assist">{message}</div>}
+    {clientNotConfigured && <ol className="frp-google-id-steps" data-testid="instructions-google-id-explorer">
+      <li>Open the Google ID Explorer link above and select the Google People API <code>people.get</code> method if it is not already selected.</li>
+      <li>Set <code>resourceName</code> to <code>people/me</code> and <code>personFields</code> to <code>metadata</code>.</li>
+      <li>Authorize with your Shop Recovery Gmail, run the request, then copy the 21-digit ID from <code>resourceName</code> (the part after <code>people/</code>) into the field.</li>
+    </ol>}
+  </div>;
 }
 function Panel({ children, className = '', testId }: { children: ReactNode; className?: string; testId?: string }) {
   return <section className={`panel ${className}`} data-testid={testId}>{children}</section>;
@@ -2440,20 +2614,20 @@ function SettingsPage() {
           <Field label="APK signing-certificate SHA-256 checksum" hint="Android uses a Base64URL certificate digest. A 64-character hexadecimal SHA-256 digest is converted when generating the QR.">
             <input maxLength={128} autoComplete="off" value={workspaceForm.androidAgentSignatureChecksum} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentSignatureChecksum: event.target.value })} placeholder="Base64URL digest or 64-character SHA-256 hex" data-testid="input-android-agent-signature-checksum" />
           </Field>
-          <Field label="Shop Master FRP Google Account ID(s)" hint="Enter one or more 21-digit numeric Google Account IDs, separated by commas. These are sent only to enrolled device agents for factory-reset protection.">
-            <input
-              inputMode="numeric"
-              maxLength={460}
-              autoComplete="off"
+          <div className="field">
+            <span id="label-android-agent-frp-account-ids">Shop Master FRP Google Account ID(s)</span>
+            <FrpGoogleIdAssist
               value={workspaceForm.frpAccountIds.join(', ')}
-              onChange={(event) => setWorkspaceForm({
+              onChange={(input) => setWorkspaceForm({
                 ...workspaceForm,
-                frpAccountIds: [...new Set(event.target.value.split(',').map((value) => value.trim()).filter(Boolean))],
+                frpAccountIds: [...new Set(input.split(',').map((value) => value.trim()).filter(Boolean))],
               })}
-              placeholder="123456789012345678901, 109876543210987654321"
-              data-testid="input-android-agent-frp-account-ids"
+              onFetched={(id) => setWorkspaceForm((current) => current
+                ? { ...current, frpAccountIds: current.frpAccountIds.includes(id) ? current.frpAccountIds : [...current.frpAccountIds, id] }
+                : current)}
             />
-          </Field>
+            <small>Enter one or more 21-digit numeric Google Account IDs, separated by commas. These are sent only to enrolled device agents for factory-reset protection.</small>
+          </div>
           <div className="form-full android-qr-readiness" data-testid="status-android-agent-qr-readiness">
             <span className={workspaceForm.androidAgentApkUrl && workspaceForm.androidAgentSignatureChecksum ? 'settings-ready-dot is-ready' : 'settings-ready-dot'} />
             {workspaceForm.androidAgentApkUrl && workspaceForm.androidAgentSignatureChecksum ? 'Ready to generate device setup QRs after saving.' : 'Add the APK URL and checksum before device setup QRs can be generated.'}
