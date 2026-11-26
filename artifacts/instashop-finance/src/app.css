@@ -382,17 +382,6 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .check-group input { width:15px; height:15px; accent-color:var(--ui-blue); }
 .settings-toggles { padding-top:13px; border-top:1px solid var(--ui-border); }
 .settings-form { margin-top:18px; }
-.frp-google-id-assist { display:grid; gap:7px; min-width:0; }
-.frp-google-id-row { display:flex; align-items:stretch; flex-wrap:wrap; gap:7px; min-width:0; }
-.frp-google-id-row > input { flex:1 1 220px; min-width:150px; width:auto; }
-.frp-google-id-actions { display:flex; flex:0 0 auto; flex-wrap:wrap; gap:6px; }
-.frp-google-id-actions .button { min-height:39px; padding:0 10px; white-space:nowrap; font-size:10px; }
-.frp-google-explorer-link { display:inline-flex; align-items:center; justify-content:center; gap:5px; text-decoration:none; }
-.frp-google-id-assist .frp-google-id-note { color:var(--ui-text-muted); font-size:9px; font-weight:400; line-height:1.45; }
-.frp-google-id-setup-note,.frp-google-id-message { padding:8px 10px; border:1px solid var(--ui-border); border-radius:7px; color:var(--ui-text-soft); background:var(--ui-surface-raised); font-size:10px; font-weight:400; line-height:1.5; }
-.frp-google-id-message.is-error { color:var(--ui-danger-text); }
-.frp-google-id-steps { display:grid; gap:5px; margin:0; padding:9px 10px 9px 28px; border-radius:7px; color:var(--ui-text-soft); background:var(--ui-surface-raised); font-size:9px; font-weight:400; line-height:1.5; }
-.frp-google-id-steps code { color:var(--ui-blue-soft); font:inherit; font-weight:600; }
 .reminder-form { gap:12px; }
 .device-action-confirm { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; padding:13px; border:1px solid var(--ui-border); border-radius:9px; background:var(--ui-surface-raised); }
 .device-action-confirm p { margin:0; color:var(--ui-text-soft); font-size:11px; line-height:1.6; }
