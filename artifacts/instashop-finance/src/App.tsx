@@ -205,6 +205,7 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 let googleIdentityServicesPromise: Promise<void> | null = null;
+const googleIdExplorerUrl = 'https://developers.google.com/apis-explorer/#p/people/v1/people.get?resourceName=people/me&personFields=metadata';
 function loadGoogleIdentityServices() {
   if (window.google?.accounts?.id) return Promise.resolve();
   if (googleIdentityServicesPromise) return googleIdentityServicesPromise;
@@ -257,7 +258,18 @@ function FrpGoogleIdAssist({
     return () => { active = false; };
   }, [clientId]);
   const fetchGoogleId = () => {
-    if (!clientId || !window.google?.accounts?.id || !gisReady || busy) return;
+    if (busy) return;
+    if (!clientId) {
+      setMessage('Automatic Google sign-in is not configured. The Google ID Explorer is opening; follow the steps below and paste the ID here.');
+      setMessageIsError(false);
+      window.open(googleIdExplorerUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (!window.google?.accounts?.id || !gisReady) {
+      setMessage('Google sign-in is still loading or unavailable. Try again, or use the Explorer link below.');
+      setMessageIsError(true);
+      return;
+    }
     setBusy(true);
     setMessage('');
     setMessageIsError(false);
@@ -329,13 +341,12 @@ function FrpGoogleIdAssist({
           type="button"
           variant="outline"
           onClick={fetchGoogleId}
-          disabled={clientNotConfigured || !gisReady || busy}
-          title={clientNotConfigured ? 'Configure VITE_GOOGLE_CLIENT_ID to enable Google sign-in.' : undefined}
+          disabled={busy || (Boolean(clientId) && !gisReady)}
           data-testid="button-fetch-google-id"
-        >{busy ? 'Fetching…' : !clientId ? 'Fetch Google ID' : !gisReady ? 'Loading sign-in…' : 'Fetch Google ID'}</Button>
+        >{busy ? 'Fetching…' : clientId && !gisReady ? 'Loading sign-in…' : 'Fetch Google ID'}</Button>
         <a
           className="button button-quiet frp-google-explorer-link"
-          href="https://developers.google.com/apis-explorer/#p/people/v1/people.get?resourceName=people/me&personFields=metadata"
+          href={googleIdExplorerUrl}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="link-google-id-explorer"
