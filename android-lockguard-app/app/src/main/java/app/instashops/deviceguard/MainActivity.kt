@@ -666,6 +666,7 @@ class MainActivity : Activity() {
                                 prefs.deviceToken = token
                                 prefs.enrollmentToken = null
                                 prefs.acceptServerExtras(response)
+                                prefs.acceptEnforcementSchedule(response)
                                 prefs.cachedStatus = "Active"
                                 val frpApplied = runCatching {
                                     policy.applyConsentedPolicies()
@@ -723,6 +724,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 result.onSuccess { response ->
                     val frpAccountIdsChanged = prefs.acceptServerExtras(response)
+                    prefs.acceptEnforcementSchedule(response)
                     val device = response.optJSONObject("device")
                     if (device != null) {
                         prefs.cachedStatus = device.optString("status", prefs.cachedStatus)

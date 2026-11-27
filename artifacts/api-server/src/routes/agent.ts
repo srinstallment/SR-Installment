@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type RequestHandler } from "express";
-import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import {
   AgentCheckInBody,
   AgentCheckInResponse,
@@ -17,6 +17,7 @@ import {
   db,
   deviceCommandsTable,
   devicesTable,
+  installmentsTable,
   type DeviceStatus,
   workspaceSettingsTable,
 } from "@workspace/db";
@@ -44,6 +45,34 @@ const router: IRouter = Router();
 const LOCATION_CONSENT_VERSION = "lockguard-location-v1";
 const MAX_LOCATION_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_LOCATION_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const MAX_OFFLINE_HOURS = 168;
+
+async function getOfflineEnforcementSchedule(
+  deviceId: string,
+  graceDays: number,
+): Promise<{ nextDueAt: string | null; gracePeriodHours: number; maxOfflineHours: number }> {
+  const [nextUnpaidInstallment] = await db
+    .select({ dueDate: installmentsTable.dueDate })
+    .from(installmentsTable)
+    .where(
+      and(
+        eq(installmentsTable.deviceId, deviceId),
+        sql`${installmentsTable.paidAmount} + 0.005 < ${installmentsTable.amount}`,
+      ),
+    )
+    .orderBy(asc(installmentsTable.dueDate), asc(installmentsTable.installmentNumber))
+    .limit(1);
+
+  return {
+    // A due date is a calendar day; using its UTC end preserves the existing
+    // inclusive grace-day behavior while allowing the agent to compare hours.
+    nextDueAt: nextUnpaidInstallment
+      ? `${nextUnpaidInstallment.dueDate}T23:59:59.999Z`
+      : null,
+    gracePeriodHours: Math.max(0, Math.trunc(graceDays)) * 24,
+    maxOfflineHours: MAX_OFFLINE_HOURS,
+  };
+}
 
 function getSiteUrl(req: Request): string {
   const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
@@ -216,6 +245,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         customerId: devicesTable.customerId,
         model: devicesTable.model,
         imei: devicesTable.imei,
+        graceDays: devicesTable.graceDays,
         enrollmentTokenHash: devicesTable.enrollmentTokenHash,
         enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
         enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
@@ -246,6 +276,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
           customerId: devicesTable.customerId,
           model: devicesTable.model,
           imei: devicesTable.imei,
+          graceDays: devicesTable.graceDays,
           enrollmentTokenHash: devicesTable.enrollmentTokenHash,
           enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
           enrollmentExpiresAt: devicesTable.enrollmentExpiresAt,
@@ -400,6 +431,10 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     deviceId: device.id,
   });
   await applyDueState(device.id);
+  const enforcementSchedule = await getOfflineEnforcementSchedule(
+    device.id,
+    device.graceDays,
+  );
   const frpAccountIds = await getConfiguredFrpAccountIds();
   req.log.info(
     { deviceId: device.id, appVersion: body.data.appVersion },
@@ -407,6 +442,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
   );
   res.set("Cache-Control", "no-store, private");
   res.set("Pragma", "no-cache");
+  const serverTimestamp = Date.now();
   res.json(
     EnrollAgentResponse.parse({
       deviceId: device.id,
@@ -415,6 +451,8 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       offlineReleasePassword: offlineReleaseCredential.password,
       offlineReleasePasswordHash: offlineReleaseCredential.hash,
       frpAccountIds,
+      ...enforcementSchedule,
+      serverTimestamp,
       serverEndpoint: `${getSiteUrl(req)}/api/agent/check-in`,
     }),
   );
@@ -477,6 +515,10 @@ router.post(
       res.status(404).json({ error: "Enrolled device could not be loaded." });
       return;
     }
+    const enforcementSchedule = await getOfflineEnforcementSchedule(
+      deviceId,
+      row.graceDays,
+    );
     const locationStatusAllowed =
       row.agentEnrolled &&
       ["Active", "Grace Period", "Locked", "Lock Queued", "Unlock Queued"].includes(
@@ -642,6 +684,7 @@ router.post(
         : null;
     res.set("Cache-Control", "no-store, private");
     res.set("Pragma", "no-cache");
+    const serverTime = new Date();
     res.json(
       AgentCheckInResponse.parse({
         device: toDeviceView(row),
@@ -649,12 +692,14 @@ router.post(
         offlineReleasePassword: offlineReleaseCredential.password,
         offlineReleasePasswordHash: offlineReleaseCredential.hash,
         frpAccountIds,
+        ...enforcementSchedule,
         graceUnlockUntil,
         offlinePinSeed: body.data.offlinePinSeedReady
           ? null
           : offlinePinSeed.toString("base64url"),
         pendingCommands: commands,
-        serverTime: new Date(),
+        serverTime,
+        serverTimestamp: serverTime.getTime(),
       }),
     );
   },

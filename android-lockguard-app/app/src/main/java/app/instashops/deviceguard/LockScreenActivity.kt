@@ -277,6 +277,7 @@ class LockScreenActivity : Activity() {
             runOnUiThread {
                 result.onSuccess { response ->
                     val frpAccountIdsChanged = prefs.acceptServerExtras(response)
+                    prefs.acceptEnforcementSchedule(response)
                     val device = response.optJSONObject("device")
                     if (device != null) {
                         prefs.cachedStatus = device.optString("status", prefs.cachedStatus)

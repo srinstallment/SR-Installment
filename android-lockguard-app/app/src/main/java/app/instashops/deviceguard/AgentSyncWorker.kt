@@ -42,19 +42,17 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
             // offline date check. Never log bearer tokens or request bodies.
         }
 
-        if (!serverReached) {
-            applyCachedOfflineSchedule()
-        }
+        applyCachedOfflineSchedule()
         return Result.success()
     }
 
     private fun acceptServerState(response: JSONObject) {
         val device = response.optJSONObject("device") ?: return
         val frpAccountIdsChanged = prefs.acceptServerExtras(response)
+        prefs.acceptEnforcementSchedule(response)
         val serverTime = parseInstant(response.optString("serverTime"))
         if (serverTime != null) {
-            prefs.trustedServerEpochMillis = serverTime.toEpochMilli()
-            prefs.trustedElapsedRealtime = SystemClock.elapsedRealtime()
+            prefs.lastSyncedAt = serverTime.toString()
         }
         val previousStatus = prefs.cachedStatus
         val status = device.optString("status", "Pending")
@@ -62,7 +60,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         prefs.nextDueDate = device.optString("nextDueDate", "").take(10)
         prefs.graceDays = device.optInt("graceDays", 0)
         prefs.lockMessage = device.optString("lockMessage", "")
-        prefs.lastSyncedAt = serverTime?.toString() ?: Instant.now().toString()
+        if (serverTime == null) prefs.lastSyncedAt = Instant.now().toString()
         if (
             device.has("locationSharingEnabled") &&
             !device.optBoolean("locationSharingEnabled", false) &&
@@ -204,28 +202,51 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
 
     private fun applyCachedOfflineSchedule() {
         val currentStatus = prefs.cachedStatus
-        if (currentStatus == "Released" || currentStatus == "Pending") return
+        if (
+            currentStatus == "Released" ||
+            currentStatus == "Pending" ||
+            prefs.deviceToken == null ||
+            !policy.isDeviceOwner()
+        ) return
         val temporaryUnlockUntil = parseInstant(prefs.graceUnlockUntil)
         if (temporaryUnlockUntil != null) {
             if (trustedNow().isBefore(temporaryUnlockUntil)) return
             prefs.graceUnlockUntil = ""
         }
+        if (prefs.isOfflineUnlockActive()) return
         if (currentStatus == "Locked") {
-            if (!prefs.isOfflineUnlockActive()) {
-                LockNotifications.show(applicationContext)
-            }
+            LockNotifications.show(applicationContext)
             return
         }
-        val due = runCatching { LocalDate.parse(prefs.nextDueDate) }.getOrNull() ?: return
-        val estimatedNow = trustedNow()
-        val lockAfter = due.plusDays(prefs.graceDays.toLong())
-        if (estimatedNow.atOffset(ZoneOffset.UTC).toLocalDate().isAfter(lockAfter)) {
+
+        val now = prefs.trustedNowEpochMillis()
+        val dueAt = parseInstant(prefs.nextDueAt)
+            ?: runCatching {
+                LocalDate.parse(prefs.nextDueDate)
+                    .plusDays(1)
+                    .atStartOfDay()
+                    .toInstant(ZoneOffset.UTC)
+            }.getOrNull()
+        val graceMs = prefs.gracePeriodHours.toLong() * MILLIS_PER_HOUR
+        if (dueAt != null && now > dueAt.toEpochMilli() + graceMs) {
             prefs.cachedStatus = "Locked"
             prefs.lockMessage = "The agreed grace period has ended. Connect to the server or contact the shop."
             LockNotifications.show(applicationContext)
             policy.lockNow()
-        } else if (estimatedNow.atOffset(ZoneOffset.UTC).toLocalDate().isAfter(due)) {
-            prefs.cachedStatus = "Grace Period"
+            return
+        }
+
+        if (
+            currentStatus in setOf("Active", "Grace Period") &&
+            prefs.lastSuccessfulCheckInAt > 0L &&
+            prefs.successfulCheckInAgeMillis(now) >
+            prefs.maxOfflineHours.toLong() * MILLIS_PER_HOUR
+        ) {
+            prefs.cachedStatus = "Locked"
+            prefs.lockMessage =
+                "Device offline too long — connect to internet or enter Offline Unlock PIN."
+            LockNotifications.show(applicationContext)
+            policy.lockNow()
         }
     }
 
@@ -253,5 +274,9 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         } catch (_: DateTimeParseException) {
             null
         }
+    }
+
+    private companion object {
+        const val MILLIS_PER_HOUR = 60L * 60L * 1000L
     }
 }

@@ -5,6 +5,7 @@ import android.util.Base64
 import android.os.SystemClock
 import org.json.JSONObject
 import org.json.JSONArray
+import java.time.Instant
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -101,9 +102,35 @@ class AgentPrefs(context: Context) {
         get() = prefs.getString(KEY_DUE_DATE, "").orEmpty()
         set(value) { prefs.edit().putString(KEY_DUE_DATE, value).apply() }
 
+    var nextDueAt: String
+        get() = prefs.getString(KEY_NEXT_DUE_AT, "").orEmpty()
+        set(value) { prefs.edit().putString(KEY_NEXT_DUE_AT, value).apply() }
+
     var graceDays: Int
         get() = prefs.getInt(KEY_GRACE_DAYS, 0)
         set(value) { prefs.edit().putInt(KEY_GRACE_DAYS, value.coerceIn(0, 365)).apply() }
+
+    var gracePeriodHours: Int
+        get() = prefs.getInt(KEY_GRACE_PERIOD_HOURS, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_GRACE_PERIOD_HOURS, value.coerceIn(0, 8760)).apply()
+        }
+
+    var maxOfflineHours: Int
+        get() = prefs.getInt(KEY_MAX_OFFLINE_HOURS, DEFAULT_MAX_OFFLINE_HOURS)
+        set(value) {
+            prefs.edit().putInt(KEY_MAX_OFFLINE_HOURS, value.coerceIn(1, 8760)).apply()
+        }
+
+    var lastSuccessfulCheckInAt: Long
+        get() = prefs.getLong(KEY_LAST_SUCCESSFUL_CHECK_IN, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_SUCCESSFUL_CHECK_IN, value).apply() }
+
+    var lastSuccessfulCheckInElapsedRealtime: Long
+        get() = prefs.getLong(KEY_LAST_SUCCESSFUL_CHECK_IN_ELAPSED, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_LAST_SUCCESSFUL_CHECK_IN_ELAPSED, value).apply()
+        }
 
     var lockMessage: String
         get() = prefs.getString(KEY_LOCK_MESSAGE, "").orEmpty()
@@ -218,7 +245,42 @@ class AgentPrefs(context: Context) {
         return if (serverEpoch > 0 && syncedElapsed > 0 && elapsedNow >= syncedElapsed) {
             serverEpoch + (elapsedNow - syncedElapsed)
         } else {
-            System.currentTimeMillis()
+            maxOf(System.currentTimeMillis(), serverEpoch)
+        }
+    }
+
+    fun acceptEnforcementSchedule(response: JSONObject) {
+        val dueAt = response.optString("nextDueAt", "")
+        nextDueAt = dueAt.takeUnless { it.isBlank() || it == "null" }.orEmpty()
+        val device = response.optJSONObject("device")
+        val fallbackGraceHours = device?.optInt("graceDays", graceDays)
+            ?.coerceAtLeast(0)
+            ?.times(24)
+            ?: gracePeriodHours
+        gracePeriodHours = response.optInt("gracePeriodHours", fallbackGraceHours)
+        maxOfflineHours = response.optInt("maxOfflineHours", DEFAULT_MAX_OFFLINE_HOURS)
+
+        val serverTimestamp = response.optLong("serverTimestamp", 0L).takeIf { it > 0L }
+            ?: runCatching {
+                Instant.parse(response.optString("serverTime")).toEpochMilli()
+            }.getOrNull()
+            ?: return
+        val elapsedRealtime = SystemClock.elapsedRealtime()
+        trustedServerEpochMillis = serverTimestamp
+        trustedElapsedRealtime = elapsedRealtime
+        lastSuccessfulCheckInAt = serverTimestamp
+        lastSuccessfulCheckInElapsedRealtime = elapsedRealtime
+    }
+
+    fun successfulCheckInAgeMillis(nowEpochMillis: Long = trustedNowEpochMillis()): Long {
+        val elapsedAnchor = lastSuccessfulCheckInElapsedRealtime
+        val elapsedNow = SystemClock.elapsedRealtime()
+        return if (lastSuccessfulCheckInAt > 0L && elapsedAnchor > 0L && elapsedNow >= elapsedAnchor) {
+            elapsedNow - elapsedAnchor
+        } else if (lastSuccessfulCheckInAt > 0L) {
+            (nowEpochMillis - lastSuccessfulCheckInAt).coerceAtLeast(0L)
+        } else {
+            0L
         }
     }
 
@@ -341,7 +403,12 @@ class AgentPrefs(context: Context) {
         prefs.edit()
             .remove(KEY_STATUS)
             .remove(KEY_DUE_DATE)
+            .remove(KEY_NEXT_DUE_AT)
             .remove(KEY_GRACE_DAYS)
+            .remove(KEY_GRACE_PERIOD_HOURS)
+            .remove(KEY_MAX_OFFLINE_HOURS)
+            .remove(KEY_LAST_SUCCESSFUL_CHECK_IN)
+            .remove(KEY_LAST_SUCCESSFUL_CHECK_IN_ELAPSED)
             .remove(KEY_LAST_SYNC)
             .remove(KEY_LAST_PIN_SLOT)
             .remove(KEY_PIN_BLOCKED_UNTIL)
@@ -406,6 +473,7 @@ class AgentPrefs(context: Context) {
 
     companion object {
         const val OFFLINE_UNLOCK_WINDOW_MS = 30 * 60 * 1000L
+        const val DEFAULT_MAX_OFFLINE_HOURS = 168
         const val CONSENT_VERSION = "lockguard-device-management-v2"
         const val LOCATION_CONSENT_VERSION = "lockguard-location-v1"
         private const val MAX_OFFLINE_PIN_FAILURES = 5
@@ -434,7 +502,13 @@ class AgentPrefs(context: Context) {
         private const val KEY_PENDING_RELEASE_COMMAND = "pending_release_command"
         private const val KEY_STATUS = "cached_status"
         private const val KEY_DUE_DATE = "next_due_date"
+        private const val KEY_NEXT_DUE_AT = "next_due_at"
         private const val KEY_GRACE_DAYS = "grace_days"
+        private const val KEY_GRACE_PERIOD_HOURS = "grace_period_hours"
+        private const val KEY_MAX_OFFLINE_HOURS = "max_offline_hours"
+        private const val KEY_LAST_SUCCESSFUL_CHECK_IN = "last_successful_check_in_at"
+        private const val KEY_LAST_SUCCESSFUL_CHECK_IN_ELAPSED =
+            "last_successful_check_in_elapsed_realtime"
         private const val KEY_LOCK_MESSAGE = "lock_message"
         private const val KEY_LAST_SYNC = "last_synced_at"
         private const val KEY_SERVER_TIME = "server_time_ms"

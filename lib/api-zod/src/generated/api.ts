@@ -1450,7 +1450,11 @@ export const EnrollAgentResponse = zod.object({
   "offlinePinSeed": zod.string(),
   "offlineReleasePassword": zod.string().regex(enrollAgentResponseOfflineReleasePasswordRegExp),
   "offlineReleasePasswordHash": zod.string().regex(enrollAgentResponseOfflineReleasePasswordHashRegExp),
-  "frpAccountIds": zod.array(zod.string().regex(enrollAgentResponseFrpAccountIdsItemRegExp)).max(enrollAgentResponseFrpAccountIdsMax)
+  "frpAccountIds": zod.array(zod.string().regex(enrollAgentResponseFrpAccountIdsItemRegExp)).max(enrollAgentResponseFrpAccountIdsMax),
+  "nextDueAt": zod.string().nullable(),
+  "gracePeriodHours": zod.number().int().nonnegative(),
+  "maxOfflineHours": zod.number().int().positive(),
+  "serverTimestamp": zod.number().int().positive()
 })
 
 
@@ -1547,7 +1551,11 @@ export const AgentCheckInResponse = zod.object({
   "message": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })),
-  "serverTime": zod.coerce.date()
+  "serverTime": zod.coerce.date(),
+  "nextDueAt": zod.string().nullable(),
+  "gracePeriodHours": zod.number().int().nonnegative(),
+  "maxOfflineHours": zod.number().int().positive(),
+  "serverTimestamp": zod.number().int().positive()
 })
 
 
