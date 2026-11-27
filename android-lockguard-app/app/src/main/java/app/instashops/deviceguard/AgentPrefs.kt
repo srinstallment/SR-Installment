@@ -111,7 +111,7 @@ class AgentPrefs(context: Context) {
         set(value) { prefs.edit().putInt(KEY_GRACE_DAYS, value.coerceIn(0, 365)).apply() }
 
     var gracePeriodHours: Int
-        get() = prefs.getInt(KEY_GRACE_PERIOD_HOURS, 0)
+        get() = prefs.getInt(KEY_GRACE_PERIOD_HOURS, graceDays * 24)
         set(value) {
             prefs.edit().putInt(KEY_GRACE_PERIOD_HOURS, value.coerceIn(0, 8760)).apply()
         }

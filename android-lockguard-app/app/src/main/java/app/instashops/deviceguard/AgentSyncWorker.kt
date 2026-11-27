@@ -2,7 +2,6 @@ package app.instashops.deviceguard
 
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONObject
@@ -28,12 +27,10 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         }
         if (!prefs.consentAccepted || !policy.isDeviceOwner()) return Result.success()
 
-        var serverReached = false
         try {
             if (prefs.deviceToken != null) {
                 policy.applyConsentedPolicies()
                 val response = AgentApiClient(applicationContext).checkIn()
-                serverReached = true
                 acceptServerState(response)
                 processCommands(response)
             }
@@ -216,6 +213,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (prefs.isOfflineUnlockActive()) return
         if (currentStatus == "Locked") {
             LockNotifications.show(applicationContext)
+            policy.lockNow()
             return
         }
 
@@ -251,19 +249,11 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
     }
 
     /**
-     * Uses server time plus monotonic elapsed time when the device has not
-     * rebooted. After reboot Android's wall clock is used as a fallback; it
-     * is not tamper-proof without platform/network time attestation.
+     * Uses the last server timestamp plus monotonic elapsed time when possible.
+     * After reboot the persisted server time clamps the wall-clock fallback.
      */
     private fun trustedNow(): Instant {
-        val serverEpoch = prefs.trustedServerEpochMillis
-        val syncedElapsed = prefs.trustedElapsedRealtime
-        val nowElapsed = SystemClock.elapsedRealtime()
-        return if (serverEpoch > 0 && syncedElapsed > 0 && nowElapsed >= syncedElapsed) {
-            Instant.ofEpochMilli(serverEpoch + (nowElapsed - syncedElapsed))
-        } else {
-            Instant.now()
-        }
+        return Instant.ofEpochMilli(prefs.trustedNowEpochMillis())
     }
 
     private fun parseInstant(value: String): Instant? = try {

@@ -230,6 +230,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
         customerId: string;
         model: string;
         imei: string;
+        graceDays: number;
         enrollmentTokenHash: string | null;
         enrollmentTokenGeneration: number;
         enrollmentExpiresAt: Date | null;
