@@ -50,7 +50,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
 
     private fun acceptServerState(response: JSONObject) {
         val device = response.optJSONObject("device") ?: return
-        prefs.acceptServerExtras(response)
+        val frpAccountIdsChanged = prefs.acceptServerExtras(response)
         val serverTime = parseInstant(response.optString("serverTime"))
         if (serverTime != null) {
             prefs.trustedServerEpochMillis = serverTime.toEpochMilli()
@@ -70,7 +70,9 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         ) {
             policy.disableLocationReporting()
         }
-        policy.applyConsentedPolicies()
+        policy.applyConsentedPolicies(
+            refreshFrpPolicy = frpAccountIdsChanged || prefs.frpAccountIds.isNotEmpty(),
+        )
 
         if (status == "Locked" && !prefs.isOfflineUnlockActive()) {
             LockNotifications.show(applicationContext)

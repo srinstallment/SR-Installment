@@ -276,7 +276,7 @@ class LockScreenActivity : Activity() {
             val result = runCatching { AgentApiClient(this).checkIn() }
             runOnUiThread {
                 result.onSuccess { response ->
-                    prefs.acceptServerExtras(response)
+                    val frpAccountIdsChanged = prefs.acceptServerExtras(response)
                     val device = response.optJSONObject("device")
                     if (device != null) {
                         prefs.cachedStatus = device.optString("status", prefs.cachedStatus)
@@ -292,7 +292,9 @@ class LockScreenActivity : Activity() {
                         }
                     }
                     if (DevicePolicyController(this).isDeviceOwner()) {
-                        DevicePolicyController(this).applyConsentedPolicies()
+                        DevicePolicyController(this).applyConsentedPolicies(
+                            refreshFrpPolicy = frpAccountIdsChanged || prefs.frpAccountIds.isNotEmpty(),
+                        )
                     }
                     val status = prefs.cachedStatus
                     if (status == "Active" || status == "Released") {

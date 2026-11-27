@@ -291,11 +291,13 @@ class AgentPrefs(context: Context) {
         offlineReleaseBlockedUntil = 0L
     }
 
-    fun acceptServerExtras(response: JSONObject) {
+    fun acceptServerExtras(response: JSONObject): Boolean {
+        val previousFrpAccountIds = frpAccountIds
         response.optJSONArray("frpAccountIds")?.let { values ->
             frpAccountIds = (0 until values.length())
                 .mapNotNull { index -> values.optString(index).takeIf(String::isNotBlank) }
         }
+        val frpAccountIdsChanged = previousFrpAccountIds.toSet() != frpAccountIds.toSet()
         graceUnlockUntil = response.optString("graceUnlockUntil", "")
             .takeUnless { it.isBlank() || it == "null" }
             .orEmpty()
@@ -308,7 +310,7 @@ class AgentPrefs(context: Context) {
         response.optString("offlineReleasePasswordHash")
             .takeIf { it.isNotBlank() && it != "null" }
             ?.let { offlineReleasePasswordHash = it }
-        val payment = response.optJSONObject("shopPaymentDetails") ?: return
+        val payment = response.optJSONObject("shopPaymentDetails") ?: return frpAccountIdsChanged
         shopName = payment.optString("shopName").trim().ifBlank { shopName }
         shopPhone = payment.optString("supportPhone").trim().ifBlank { shopPhone }
         easypaisaAccountName = payment.optString("easypaisaAccountName", "")
@@ -319,6 +321,7 @@ class AgentPrefs(context: Context) {
         paymentInstructions = payment.optString("paymentInstructions")
             .trim()
             .ifBlank { paymentInstructions }
+        return frpAccountIdsChanged
     }
 
     fun clearEnrollment() {

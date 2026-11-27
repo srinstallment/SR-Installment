@@ -2345,6 +2345,7 @@ function SettingsPage() {
     event.preventDefault();
     if (!workspaceForm) return;
     setAndroidAgentNotice('');
+    const previousFrpAccountIds = [...new Set(workspaceForm.frpAccountIds)].sort();
     saveAndroidAgent.mutate({ data: {
       androidAgentApkUrl: workspaceForm.androidAgentApkUrl,
       androidAgentComponentName: workspaceForm.androidAgentComponentName,
@@ -2352,9 +2353,14 @@ function SettingsPage() {
       frpAccountIds: workspaceForm.frpAccountIds,
     } }, {
       onSuccess: (values) => {
+        const savedFrpAccountIds = [...new Set(values.frpAccountIds)].sort();
+        const frpAccountIdsChanged =
+          JSON.stringify(previousFrpAccountIds) !== JSON.stringify(savedFrpAccountIds);
         setWorkspaceForm((current) => current ? { ...current, ...values } : current);
         qc.setQueryData<WorkspaceSettings>(getGetWorkspaceSettingsQueryKey(), (current) => current ? { ...current, ...values } : current);
-        setAndroidAgentNotice('Android Agent & QR settings saved.');
+        setAndroidAgentNotice(frpAccountIdsChanged
+          ? 'FRP Google Account ID saved — all enrolled phones will update their FRP protection automatically on their next check-in.'
+          : 'Android Agent & QR settings saved.');
       },
       onError: (error) => {
         const responseError = (error as { data?: { error?: unknown } } | null)?.data?.error;

@@ -20,7 +20,7 @@ class DevicePolicyController(private val context: Context) {
     fun isDeviceOwner(): Boolean = policy.isDeviceOwnerApp(packageName)
     fun isAdminActive(): Boolean = policy.isAdminActive(admin)
 
-    fun applyConsentedPolicies(): Boolean {
+    fun applyConsentedPolicies(refreshFrpPolicy: Boolean = true): Boolean {
         val prefs = AgentPrefs(context)
         if (
             !isDeviceOwner() ||
@@ -38,7 +38,9 @@ class DevicePolicyController(private val context: Context) {
                 prefs.deviceToken != null &&
                 status in setOf("Active", "Grace Period", "Locked", "Lock Queued")
             ) {
-                applyFactoryResetProtection(prefs.frpAccountIds)
+                if (refreshFrpPolicy) {
+                    applyFactoryResetProtection(prefs.frpAccountIds)
+                }
                 if (prefs.locationSharingEnabled) {
                     grantLocationPermissions()
                 }

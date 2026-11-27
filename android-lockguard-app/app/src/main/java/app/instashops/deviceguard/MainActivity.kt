@@ -722,7 +722,7 @@ class MainActivity : Activity() {
             val result = runCatching { AgentApiClient(this).checkIn() }
             runOnUiThread {
                 result.onSuccess { response ->
-                    prefs.acceptServerExtras(response)
+                    val frpAccountIdsChanged = prefs.acceptServerExtras(response)
                     val device = response.optJSONObject("device")
                     if (device != null) {
                         prefs.cachedStatus = device.optString("status", prefs.cachedStatus)
@@ -738,7 +738,11 @@ class MainActivity : Activity() {
                             policy.disableLocationReporting()
                         }
                     }
-                    if (policy.isDeviceOwner()) policy.applyConsentedPolicies()
+                    if (policy.isDeviceOwner()) {
+                        policy.applyConsentedPolicies(
+                            refreshFrpPolicy = frpAccountIdsChanged || prefs.frpAccountIds.isNotEmpty(),
+                        )
+                    }
                     refreshDetails()
                     SyncScheduler.enqueueNow(this)
                     Toast.makeText(this, "Device status synchronized.", Toast.LENGTH_SHORT).show()
