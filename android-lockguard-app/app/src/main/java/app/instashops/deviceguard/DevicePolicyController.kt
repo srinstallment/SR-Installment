@@ -31,6 +31,12 @@ class DevicePolicyController(private val context: Context) {
             policy.addUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             policy.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             policy.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
+            policy.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_LOCATION)
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    policy.setLocationEnabled(admin, true)
+}
+grantLocationPermissions()
+
             policy.setUninstallBlocked(admin, packageName, true)
             policy.setLockTaskPackages(admin, arrayOf(packageName))
             val status = prefs.cachedStatus
@@ -54,6 +60,8 @@ class DevicePolicyController(private val context: Context) {
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET) }
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT) }
             runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+            runCatching { policy.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_LOCATION) }
+            
             runCatching { policy.setLockTaskPackages(admin, emptyArray()) }
             runCatching { clearFactoryResetProtection() }
         }
@@ -126,6 +134,8 @@ class DevicePolicyController(private val context: Context) {
             policy.clearUserRestriction(admin, UserManager.DISALLOW_FACTORY_RESET)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             policy.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
+                 policy.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_LOCATION)
+                 
             policy.setLockTaskPackages(admin, emptyArray())
             true
         }.getOrDefault(false)
