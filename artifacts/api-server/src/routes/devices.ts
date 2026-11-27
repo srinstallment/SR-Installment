@@ -334,6 +334,7 @@ router.post(
           status: devicesTable.status,
           agentEnrolled: devicesTable.agentEnrolled,
           lastSeenAt: devicesTable.lastSeenAt,
+          isReprovisioning: devicesTable.isReprovisioning,
           enrollmentTokenGeneration: devicesTable.enrollmentTokenGeneration,
         })
         .from(devicesTable)
@@ -354,9 +355,7 @@ router.post(
         .from(installmentsTable)
         .where(eq(installmentsTable.deviceId, device.id));
       const hasOutstandingBalance = planInstallments.some(
-        (installment) =>
-          ["Due", "Overdue"].includes(installment.status) &&
-          installment.amount - installment.paidAmount > 0.005,
+        (installment) => installment.amount - installment.paidAmount > 0.005,
       );
       if (!hasOutstandingBalance) {
         return {
@@ -366,6 +365,8 @@ router.post(
       }
 
       const earlyReleased = device.status === "Released";
+      const activeEnrolled =
+        device.agentEnrolled && device.status === "Active";
       const lastCheckInAt = device.lastSeenAt?.getTime();
       const noCheckInFor48Hours =
         device.agentEnrolled &&
@@ -373,11 +374,11 @@ router.post(
         lastCheckInAt !== undefined &&
         Number.isFinite(lastCheckInAt) &&
         Date.now() - lastCheckInAt >= REPROVISION_STALE_CHECK_IN_MS;
-      if (!earlyReleased && !noCheckInFor48Hours) {
+      if (!earlyReleased && !activeEnrolled && !noCheckInFor48Hours) {
         return {
           status: 409 as const,
           error:
-            "This device is not eligible. It must be early-released or have no agent check-in for at least 48 hours.",
+            "This device must be early-released or enrolled before it can be reset for re-provisioning.",
         };
       }
 
@@ -392,6 +393,7 @@ router.post(
         .set({
           status: "Pending",
           agentEnrolled: false,
+          isReprovisioning: true,
           agentTokenHash: null,
           enrollmentTokenHash: hashToken(nextToken),
           enrollmentTokenGeneration: nextGeneration,
@@ -523,6 +525,7 @@ async function getDeviceView(deviceId: string) {
       graceDays: devicesTable.graceDays,
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
+      isReprovisioning: devicesTable.isReprovisioning,
       lastSeenAt: devicesTable.lastSeenAt,
       locationSharingEnabled: devicesTable.locationSharingEnabled,
       locationConsentAt: devicesTable.locationConsentAt,
@@ -566,6 +569,7 @@ router.get("/devices", async (req, res): Promise<void> => {
       graceDays: devicesTable.graceDays,
       status: devicesTable.status,
       agentEnrolled: devicesTable.agentEnrolled,
+      isReprovisioning: devicesTable.isReprovisioning,
       lastSeenAt: devicesTable.lastSeenAt,
       locationSharingEnabled: devicesTable.locationSharingEnabled,
       locationConsentAt: devicesTable.locationConsentAt,
@@ -955,6 +959,7 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
     }
   }
 
+  let releaseHasUnpaidBalance = false;
   if (body.data.action === "release") {
     const [unpaid] = await db
       .select({ value: sql<number>`count(*)` })
@@ -965,12 +970,7 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
           sql`${installmentsTable.paidAmount} < ${installmentsTable.amount}`,
         ),
       );
-    if (Number(unpaid.value) > 0) {
-      res.status(409).json({
-        error: "The device can only be released after every installment is paid.",
-      });
-      return;
-    }
+    releaseHasUnpaidBalance = Number(unpaid.value) > 0;
   }
 
   const pending = await db
@@ -1050,6 +1050,8 @@ router.post("/devices/:deviceId/actions", async (req, res): Promise<void> => {
       message:
         body.data.action === "grace_unlock"
           ? `A temporary grace unlock was queued for ${device.model} until ${graceUnlockUntil}; it does not record a payment.`
+          : body.data.action === "release"
+            ? `A ${releaseHasUnpaidBalance ? "early " : ""}release request was queued for ${device.model}; the installment plan and remaining balance are unchanged.`
           : supersededCommand
             ? `A pending ${supersededCommand.action.replaceAll("_", " ")} request for ${device.model} was replaced with a ${body.data.action.replaceAll("_", " ")} request; the enrolled agent must confirm it.`
             : `${body.data.action} request queued for ${device.model}; the enrolled agent must confirm it.`,

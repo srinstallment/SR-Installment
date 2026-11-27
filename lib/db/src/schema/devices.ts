@@ -60,6 +60,7 @@ export const devicesTable = pgTable(
     graceDays: integer("grace_days").notNull().default(0),
     status: text("status").$type<DeviceStatus>().notNull().default("Pending"),
     agentEnrolled: boolean("agent_enrolled").notNull().default(false),
+    isReprovisioning: boolean("is_reprovisioning").notNull().default(false),
     enrollmentTokenHash: text("enrollment_token_hash"),
     enrollmentTokenGeneration: integer("enrollment_token_generation")
       .notNull()

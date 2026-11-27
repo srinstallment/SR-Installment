@@ -231,7 +231,7 @@ paths:
       operationId: queueDeviceAction
       tags: [devices]
       summary: Queue a lock, unlock, or release request
-      description: A queued request is not reported as applied until an enrolled Device Owner agent acknowledges it.
+      description: A queued request is not reported as applied until an enrolled Device Owner agent acknowledges it. Release may be used early; it does not change the linked installment plan or remaining balance.
       security: [{ adminSession: [] }]
       parameters:
         - in: path
@@ -318,7 +318,7 @@ paths:
       operationId: reprovisionDevice
       tags: [devices]
       summary: Re-provision an eligible recovered device on its existing installment plan
-      description: Issues a new, permanent single-use enrollment token only for an early-released device or an enrolled device without a check-in for at least 48 hours, and only while the linked plan has an outstanding balance.
+      description: Issues a new, permanent single-use enrollment token for an early-released device with an outstanding balance, or for an enrolled device with an outstanding balance that an administrator explicitly resets.
       security: [{ adminSession: [] }]
       parameters:
         - in: path
@@ -1126,7 +1126,7 @@ components:
       enum: [online, warning, critical]
     Device:
       type: object
-      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
+      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, isReprovisioning, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
@@ -1146,6 +1146,7 @@ components:
         graceDays: { type: integer }
         status: { $ref: "#/components/schemas/DeviceStatus" }
         agentEnrolled: { type: boolean }
+        isReprovisioning: { type: boolean }
         lastSeenAt: { type: ["string", "null"], format: date-time }
         locationSharingEnabled: { type: boolean }
         locationConsentAt: { type: ["string", "null"], format: date-time }

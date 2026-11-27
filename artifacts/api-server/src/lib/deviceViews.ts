@@ -20,6 +20,7 @@ type DeviceRow = {
   graceDays: number;
   status: DeviceStatus;
   agentEnrolled: boolean;
+  isReprovisioning?: boolean;
   lastSeenAt: Date | null;
   locationSharingEnabled?: boolean;
   locationConsentAt?: Date | null;
@@ -50,6 +51,7 @@ export function toDeviceView(row: DeviceRow): Device {
     graceDays: row.graceDays,
     status: row.status,
     agentEnrolled: row.agentEnrolled,
+    isReprovisioning: row.isReprovisioning ?? false,
     lastSeenAt: row.lastSeenAt,
     locationSharingEnabled: row.locationSharingEnabled ?? false,
     locationConsentAt: row.locationConsentAt ?? null,

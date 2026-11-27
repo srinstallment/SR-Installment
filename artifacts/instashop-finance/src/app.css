@@ -128,6 +128,7 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .offline-watchdog-critical { color: var(--ui-danger-text); border-color: var(--ui-danger-border); background: var(--ui-danger-surface); }
 .offline-watchdog-warning { color: var(--ui-amber); border-color: var(--ui-amber-border); background: var(--ui-amber-surface); }
 .offline-watchdog-map { padding: 2px 4px; white-space: nowrap; }
+.device-reenroll-badge { display: inline-flex; align-items: center; white-space: nowrap; padding: 3px 7px; border: 1px solid var(--ui-blue-border); border-radius: 999px; color: var(--ui-blue-soft); background: var(--ui-surface-raised); font-size: 9px; font-weight: 700; line-height: 1.2; }
 .device-filters { display: flex; align-items: center; gap: 9px; }.release-hint { max-width: 128px; white-space: normal; text-align: right; }
 .installment-number { color: var(--ui-text-soft); font: 11px var(--app-font-mono); }.toolbar-controls { display: flex; align-items: center; gap: 9px; }
 .select-filter { position: relative; display: flex; align-items: center; }

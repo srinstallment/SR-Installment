@@ -1089,7 +1089,6 @@ function DevicesPage() {
   const planHasOutstandingBalance = (deviceId: string) => Boolean(
     installments.data?.some((item) =>
       item.deviceId === deviceId &&
-      ['Due', 'Overdue'].includes(item.status) &&
       item.amount - item.paidAmount > 0.005,
     ),
   );
@@ -1284,27 +1283,32 @@ function DevicesPage() {
           const overdueInstallment = nextOverdueInstallment(d.id);
           const commandPending = ['Lock Queued', 'Unlock Queued', 'Release Queued'].includes(d.status);
            const graceUnlockAvailable = d.agentEnrolled && d.status === 'Grace Period' && !commandPending && !installments.isLoading && !installments.isError && !installmentsFullyPaid(d.id);
-          const releaseEligible = d.agentEnrolled && installmentsFullyPaid(d.id) && !commandPending && d.status !== 'Released';
+           const releaseEligible = d.agentEnrolled && !commandPending && d.status !== 'Released';
           const lastCheckInMs = d.lastSeenAt ? new Date(d.lastSeenAt).getTime() : Number.NaN;
           const noCheckInFor48Hours = d.agentEnrolled &&
             Number.isFinite(lastCheckInMs) &&
             Date.now() - lastCheckInMs >= 48 * 60 * 60 * 1000;
-          const reProvisionEligible = !installments.isLoading &&
+           const hasUnpaidPlan = !installments.isLoading &&
             !installments.isError &&
-            planHasOutstandingBalance(d.id) &&
-            (d.status === 'Released' || noCheckInFor48Hours);
+             planHasOutstandingBalance(d.id);
+           const resetEligible = hasUnpaidPlan && d.agentEnrolled && d.status === 'Active';
+           const reProvisionEligible = hasUnpaidPlan &&
+             (d.status === 'Released' || (d.agentEnrolled && d.status !== 'Active' && noCheckInFor48Hours));
           return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span><span className="table-subline">Original {money(d.originalPrice)} · Advance {money(d.advanceAmount)} · Financed {money(d.principal)}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Per-installment grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td><div className="device-watchdog-line">{d.offlineAlertLevel === 'critical' ? <span className="offline-watchdog-badge offline-watchdog-critical" data-testid={`offline-alert-device-${d.id}`}>Mobile Offline (72h+)</span> : d.offlineAlertLevel === 'warning' ? <span className="offline-watchdog-badge offline-watchdog-warning" data-testid={`offline-alert-device-${d.id}`}>Mobile Offline (48h+)</span> : null}<span className="device-watchdog-synced" data-testid={`last-synced-device-${d.id}`}>Last synced: {d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <a className="text-action offline-watchdog-map" href={`https://www.google.com/maps?q=${encodeURIComponent(`${d.lastLatitude},${d.lastLongitude}`)}`} target="_blank" rel="noreferrer" data-testid={`device-location-map-${d.id}`}>Google Maps</a> : null}</div><span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <span className="table-subline" data-testid={`device-location-${d.id}`}>Location: {d.lastLatitude.toFixed(4)}, {d.lastLongitude.toFixed(4)} · {relativeTimeLabel(d.lastLocationAt)}{d.lastLocationAccuracy !== null ? ` · ±${Math.round(d.lastLocationAccuracy)} m` : ''}</span> : <span className="table-subline">{d.locationSharingEnabled ? 'Location sharing on · waiting for a fix' : 'Location sharing off'}</span>}</td><td><div className="row-actions device-row-actions">
            <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={!d.agentEnrolled || !['Active', 'Grace Period', 'Unlock Queued'].includes(d.status) || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : d.status === 'Unlock Queued' ? 'Replace the waiting unlock request with a lock request.' : 'The command applies after the agent checks in.'} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button>
            {d.agentEnrolled && ['Locked', 'Lock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'unlock', message: '' })} disabled={queue.isPending} title={d.status === 'Lock Queued' ? 'Cancel the waiting lock request and queue an unlock.' : 'Queue an unlock for the enrolled agent.'} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
           <button className="text-action" onClick={() => overdueInstallment && setQuickPayment({ device: d, installment: overdueInstallment, method: 'Cash', reference: '' })} disabled={!overdueInstallment || installments.isLoading || installments.isError || recordQuickPayment.isPending || d.status === 'Released'} title={!overdueInstallment ? 'There is no overdue installment balance.' : 'Record the full remaining overdue installment.'} data-testid={`button-pay-unlock-${d.id}`}><CircleDollarSign size={14} /> Pay Installment &amp; Unlock</button>
            {graceUnlockAvailable && <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'grace_unlock', message: '', durationHours: '24' })} disabled={queue.isPending} title="Temporary unlock during the unpaid installment grace period; does not record a payment." data-testid={`button-grace-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock (Grace)</button>}
-          <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={!releaseEligible || queue.isPending} title={!installmentsFullyPaid(d.id) ? 'Release is available only after full payoff.' : !d.agentEnrolled ? 'Enroll the device agent first.' : 'Release after full payoff.'} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>
+          <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'release', message: '' })} disabled={!releaseEligible || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : planHasOutstandingBalance(d.id) ? 'Release device controls early; the installment plan remains due.' : 'Release after full payoff.'} data-testid={`button-queue-release-${d.id}`}><ArrowRight size={14} /> Release</button>
         {d.agentEnrolled && d.status !== 'Released' ? <button className="text-action" onClick={() => void generateOfflinePin(d)} disabled={pinLoadingDeviceId === d.id} data-testid={`button-offline-pin-${d.id}`}><KeyRound size={14} /> {pinLoadingDeviceId === d.id ? 'Generating…' : 'Offline PIN'}</button> : null}
          <button className="text-action" onClick={() => revealOfflineReleasePassword(d)} disabled={Boolean(releasePasswordLoadingDeviceId)} data-testid={`button-offline-release-password-${d.id}`}><KeyRound size={14} /> {releasePasswordLoadingDeviceId === d.id ? 'Loading…' : 'Release password'}</button>
          {d.agentEnrolled && !['Released', 'Release Queued', 'Lock Queued', 'Unlock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'siren', message: '' })} disabled={queue.isPending} data-testid={`button-queue-siren-${d.id}`}><Bell size={14} /> Alert</button> : null}
-         {!d.agentEnrolled && d.status !== 'Active' && d.status !== 'Released' && <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>}
+         {!d.agentEnrolled && !d.isReprovisioning && d.status !== 'Active' && d.status !== 'Released' && <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>}
+         {d.isReprovisioning && d.status === 'Pending' && <span className="device-reenroll-badge" data-testid={`badge-ready-to-re-enroll-${d.id}`}>Ready to Re-Enroll</span>}
+         {d.isReprovisioning && d.status === 'Pending' && <button className="text-action" onClick={() => openSetupQr(d)} disabled={generateSetupQr.isPending} data-testid={`button-reprovision-setup-qr-${d.id}`}><QrCode size={14} /> Setup QR</button>}
+         {resetEligible && <button className="text-action" onClick={() => setReprovisionDialog(d)} disabled={reprovisionDevice.isPending} title="Reset the active connection and issue a fresh Setup QR for this unpaid plan." data-testid={`button-reset-device-${d.id}`}><RefreshCw size={14} /> Reset</button>}
          {reProvisionEligible && <button className="text-action" onClick={() => setReprovisionDialog(d)} disabled={reprovisionDevice.isPending} title="Create a fresh Setup QR for this existing unpaid plan." data-testid={`button-reprovision-device-${d.id}`}><RefreshCw size={14} /> Re-Provision</button>}
-        {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
+        {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : planHasOutstandingBalance(d.id) ? 'Early release leaves the plan balance due' : ''}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
        })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>{offlineOnly ? 'No devices are offline for 72+ hours' : 'No matching devices'}</strong><p>{offlineOnly ? 'Devices will appear here when an active financed phone misses check-ins for 72 hours.' : 'Try a different search or status filter.'}</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); if (offlineOnly) setLocation('/devices'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
@@ -1376,12 +1380,14 @@ function DevicesPage() {
     >
       <div className="form-stack">
         <p className="form-hint">
-          This will disconnect the old agent and issue a fresh, permanent single-use Setup QR for the recovered phone. The existing installment plan, payment history, IMEI, and serial number will remain unchanged. Scan the new QR while provisioning this same phone.
+          {reprovisionDialog.status === 'Active'
+            ? 'Reset this device connection and generate a fresh single-use Setup QR code for this existing installment plan?'
+            : 'This will issue a fresh, permanent single-use Setup QR for this phone. The existing installment plan, payment history, IMEI, and serial number will remain unchanged. Scan the new QR while provisioning this same phone.'}
         </p>
         <div className="dialog-actions">
           <Button type="button" variant="outline" onClick={() => setReprovisionDialog(null)} disabled={reprovisionDevice.isPending} data-testid="button-cancel-device-reprovision">Cancel</Button>
           <Button type="button" onClick={confirmReprovision} disabled={reprovisionDevice.isPending} data-testid="button-confirm-device-reprovision">
-            {reprovisionDevice.isPending ? 'Preparing…' : 'Re-Provision'}
+            {reprovisionDevice.isPending ? 'Preparing…' : reprovisionDialog.status === 'Active' ? 'Reset' : 'Re-Provision'}
           </Button>
         </div>
       </div>
@@ -1398,7 +1404,7 @@ function DevicesPage() {
          <code className="offline-pin-code" data-testid="text-offline-release-password">
            {showReleasePassword ? releasePasswordDialog.password : '•••••••••••'}
          </code>
-         <p>This password permanently removes the agreed Device Owner controls on this phone, even without a server connection. Share it only after full payoff and keep it separate from the temporary 6-digit Offline PIN.</p>
+        <p>This password permanently removes the agreed Device Owner controls on this phone, even without a server connection. If the plan has a remaining balance, that repayment obligation remains unchanged. Keep it separate from the temporary 6-digit Offline PIN.</p>
        </div>
        <div className="dialog-actions">
          <Button variant="outline" onClick={() => setShowReleasePassword((value) => !value)} data-testid="button-toggle-offline-release-password">
@@ -1443,7 +1449,7 @@ function DevicesPage() {
           {actionDialog.action === 'siren' ? <Bell size={19} /> : actionDialog.action === 'release' ? <ArrowRight size={19} /> : <LockKeyhole size={19} />}
         </div>
         <p>{actionDialog.action === 'release'
-          ? 'Release is available only after full payoff. The agent clears the agreed restrictions and asks Android to remove Device Owner; some devices may require authorized manual release if Android refuses.'
+          ? 'This releases the phone from Device Owner controls. Any unpaid installment balance and payment history remain due. The agent attempts removal after it checks in; some devices may require authorized manual release if Android refuses.'
           : actionDialog.action === 'lock'
             ? 'This queues a lock request. The device changes only after its enrolled agent checks in and confirms.'
             : actionDialog.action === 'unlock'

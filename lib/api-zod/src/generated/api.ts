@@ -254,6 +254,7 @@ export const ListDevicesResponseItem = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),
@@ -346,6 +347,7 @@ export const CreateDeviceResponse = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),
@@ -372,7 +374,7 @@ export const CreateDeviceResponse = zod.object({
 
 
 /**
- * A queued request is not reported as applied until an enrolled Device Owner agent acknowledges it.
+ * A queued request is not reported as applied until an enrolled Device Owner agent acknowledges it. Release may be used early; it does not change the linked installment plan or remaining balance.
  * @summary Queue a lock, unlock, or release request
  */
 export const QueueDeviceActionParams = zod.object({
@@ -422,6 +424,7 @@ export const QueueDeviceActionResponse = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),
@@ -497,7 +500,7 @@ export const GenerateDeviceSetupQrResponse = zod.object({
 
 
 /**
- * Issues a new, permanent single-use enrollment token only for an early-released device or an enrolled device without a check-in for at least 48 hours, and only while the linked plan has an outstanding balance.
+ * Issues a new, permanent single-use enrollment token for an early-released device with an outstanding balance, or for an enrolled device with an outstanding balance that an administrator explicitly resets.
  * @summary Re-provision an eligible recovered device on its existing installment plan
  */
 export const ReprovisionDeviceParams = zod.object({
@@ -641,6 +644,7 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),
@@ -1522,6 +1526,7 @@ export const AgentCheckInResponse = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),
@@ -1620,6 +1625,7 @@ export const ReportAgentCommandResultResponse = zod.object({
   "graceDays": zod.number().int(),
   "status": zod.enum(['Pending', 'Active', 'Grace Period', 'Lock Queued', 'Locked', 'Unlock Queued', 'Release Queued', 'Released']),
   "agentEnrolled": zod.boolean(),
+  "isReprovisioning": zod.boolean(),
   "lastSeenAt": zod.coerce.date().nullable(),
   "locationSharingEnabled": zod.boolean(),
   "locationConsentAt": zod.coerce.date().nullable(),

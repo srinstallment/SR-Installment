@@ -372,6 +372,7 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
       .set({
         ...(replacePlaceholderImei ? { imei } : {}),
         agentEnrolled: true,
+        isReprovisioning: false,
         agentTokenHash: hashToken(deviceToken),
         offlinePinSeedEncrypted: offlineSeed.encrypted,
         enrollmentTokenHash: null,

@@ -691,6 +691,7 @@ export interface Device {
   graceDays: number;
   status: DeviceStatus;
   agentEnrolled: boolean;
+  isReprovisioning: boolean;
   /** @nullable */
   lastSeenAt: string | null;
   locationSharingEnabled: boolean;
