@@ -121,7 +121,12 @@ class LockScreenActivity : Activity() {
         setContentView(scroll)
 
         root.addView(text("LOCKGUARD AGENT", 13f, Color.rgb(255, 190, 200), true))
-        root.addView(text("Payment status needs attention", 25f, Color.WHITE, true).apply {
+        val title = if (prefs.lockMessage.startsWith("Device offline too long")) {
+            "Device offline too long"
+        } else {
+            "Payment status needs attention"
+        }
+        root.addView(text(title, 25f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         })

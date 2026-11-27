@@ -235,7 +235,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         }
 
         if (
-            currentStatus in setOf("Active", "Grace Period") &&
+            currentStatus in setOf("Active", "Grace Period", "Lock Queued", "Unlock Queued") &&
             prefs.lastSuccessfulCheckInAt > 0L &&
             prefs.successfulCheckInAgeMillis(now) >
             prefs.maxOfflineHours.toLong() * MILLIS_PER_HOUR
