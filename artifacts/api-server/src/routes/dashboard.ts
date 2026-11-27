@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, isNull, sql } from "drizzle-orm";
 import {
   GetDashboardResponse,
   ListActivityResponse,
@@ -12,6 +12,7 @@ import {
   customersTable,
   paymentsTable,
 } from "@workspace/db";
+import { getOfflineAlertLevel } from "../lib/offlineWatchdog";
 
 const router: IRouter = Router();
 
@@ -27,6 +28,31 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
     .from(devicesTable)
     .groupBy(devicesTable.status);
   const statusCounts = new Map(counts.map((row) => [row.status, row.value]));
+  const activeUnpaidDevices = await db
+    .select({ lastSyncedAt: devicesTable.lastSeenAt })
+    .from(devicesTable)
+    .where(
+      and(
+        eq(devicesTable.status, "Active"),
+        eq(devicesTable.agentEnrolled, true),
+        exists(
+          db
+            .select({ id: installmentsTable.id })
+            .from(installmentsTable)
+            .where(
+              and(
+                eq(installmentsTable.deviceId, devicesTable.id),
+                sql`${installmentsTable.amount} - ${installmentsTable.paidAmount} > 0.005`,
+              ),
+            ),
+        ),
+      ),
+    );
+  const watchdogNow = Date.now();
+  const offlineDeviceCount = activeUnpaidDevices.filter(
+    ({ lastSyncedAt }) =>
+      getOfflineAlertLevel(lastSyncedAt, true, watchdogNow) === "critical",
+  ).length;
 
   const [finance] = await db
     .select({
@@ -64,6 +90,7 @@ router.get("/dashboard", async (_req, res): Promise<void> => {
       (statusCounts.get("Locked") ?? 0) +
       (statusCounts.get("Lock Queued") ?? 0),
     releasedCount: statusCounts.get("Released") ?? 0,
+    offlineDeviceCount,
     overdueAmount: Number(finance?.overdueAmount ?? 0),
     collectedAmount: Number(collections?.collectedAmount ?? 0),
     outstandingAmount: Number(finance?.outstandingAmount ?? 0),

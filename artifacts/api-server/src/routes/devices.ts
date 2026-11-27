@@ -4,6 +4,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   ilike,
   isNull,
   ne,
@@ -43,6 +44,7 @@ import {
   splitMoney,
 } from "../lib/security";
 import { toDeviceView } from "../lib/deviceViews";
+import { getOfflineAlertLevel } from "../lib/offlineWatchdog";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
 import { decryptOfflinePinSeed, createOfflineUnlockPin } from "../lib/offlinePin";
@@ -571,6 +573,17 @@ router.get("/devices", async (req, res): Promise<void> => {
       lastLongitude: devicesTable.lastLongitude,
       lastLocationAccuracy: devicesTable.lastLocationAccuracy,
       lastLocationAt: devicesTable.lastLocationAt,
+      hasOutstandingBalance: exists(
+        db
+          .select({ id: installmentsTable.id })
+          .from(installmentsTable)
+          .where(
+            and(
+              eq(installmentsTable.deviceId, devicesTable.id),
+              sql`${installmentsTable.amount} - ${installmentsTable.paidAmount} > 0.005`,
+            ),
+          ),
+      ),
       createdAt: devicesTable.createdAt,
     })
     .from(devicesTable)
@@ -592,7 +605,15 @@ router.get("/devices", async (req, res): Promise<void> => {
     )
     .orderBy(asc(devicesTable.createdAt));
 
-  res.json(ListDevicesResponse.parse(rows.map(toDeviceView)));
+  const now = Date.now();
+  res.json(ListDevicesResponse.parse(rows.map(({ hasOutstandingBalance, ...row }) => ({
+    ...toDeviceView(row),
+    offlineAlertLevel: getOfflineAlertLevel(
+      row.lastSeenAt,
+      row.status === "Active" && row.agentEnrolled && Boolean(hasOutstandingBalance),
+      now,
+    ),
+  }))));
 });
 
 router.post("/devices", async (req, res): Promise<void> => {

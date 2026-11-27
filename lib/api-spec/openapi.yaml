@@ -856,7 +856,7 @@ components:
         deviceId: { type: ["string", "null"], format: uuid }
     Dashboard:
       type: object
-      required: [customerCount, deviceCount, activeCount, graceCount, lockedCount, releasedCount, overdueAmount, collectedAmount, outstandingAmount, recentActivity]
+      required: [customerCount, deviceCount, activeCount, graceCount, lockedCount, releasedCount, offlineDeviceCount, overdueAmount, collectedAmount, outstandingAmount, recentActivity]
       properties:
         customerCount: { type: integer }
         deviceCount: { type: integer }
@@ -864,6 +864,7 @@ components:
         graceCount: { type: integer }
         lockedCount: { type: integer }
         releasedCount: { type: integer }
+        offlineDeviceCount: { type: integer }
         overdueAmount: { type: number }
         collectedAmount: { type: number }
         outstandingAmount: { type: number }
@@ -1120,6 +1121,9 @@ components:
           type: array
           maxItems: 20
           items: { type: string, pattern: "^[0-9]{21}$" }
+    OfflineAlertLevel:
+      type: string
+      enum: [online, warning, critical]
     Device:
       type: object
       required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
@@ -1149,6 +1153,7 @@ components:
         lastLongitude: { type: ["number", "null"], minimum: -180, maximum: 180 }
         lastLocationAccuracy: { type: ["number", "null"], minimum: 0 }
         lastLocationAt: { type: ["string", "null"], format: date-time }
+        offlineAlertLevel: { $ref: "#/components/schemas/OfflineAlertLevel" }
         createdAt: { type: string, format: date-time }
     DeviceInput:
       type: object

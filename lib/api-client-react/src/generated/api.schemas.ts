@@ -72,6 +72,7 @@ export interface Dashboard {
   graceCount: number;
   lockedCount: number;
   releasedCount: number;
+  offlineDeviceCount: number;
   overdueAmount: number;
   collectedAmount: number;
   outstandingAmount: number;
@@ -659,6 +660,15 @@ export interface WorkspaceSettingsInput {
   frpAccountIds: string[];
 }
 
+export type OfflineAlertLevel = typeof OfflineAlertLevel[keyof typeof OfflineAlertLevel];
+
+
+export const OfflineAlertLevel = {
+  online: 'online',
+  warning: 'warning',
+  critical: 'critical',
+} as const;
+
 export interface Device {
   id: string;
   customerId: string;
@@ -705,6 +715,7 @@ export interface Device {
   lastLocationAccuracy: number | null;
   /** @nullable */
   lastLocationAt: string | null;
+  offlineAlertLevel?: OfflineAlertLevel;
   createdAt: string;
 }
 

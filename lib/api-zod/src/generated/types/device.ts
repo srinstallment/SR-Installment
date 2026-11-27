@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DeviceStatus } from './deviceStatus';
+import type { OfflineAlertLevel } from './offlineAlertLevel';
 
 export interface Device {
   id: string;
@@ -53,5 +54,6 @@ export interface Device {
   lastLocationAccuracy: number | null;
   /** @nullable */
   lastLocationAt: Date | null;
+  offlineAlertLevel?: OfflineAlertLevel;
   createdAt: Date;
 }

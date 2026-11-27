@@ -70,6 +70,7 @@ export const GetDashboardResponse = zod.object({
   "graceCount": zod.number().int(),
   "lockedCount": zod.number().int(),
   "releasedCount": zod.number().int(),
+  "offlineDeviceCount": zod.number().int(),
   "overdueAmount": zod.number(),
   "collectedAmount": zod.number(),
   "outstandingAmount": zod.number(),
@@ -260,6 +261,7 @@ export const ListDevicesResponseItem = zod.object({
   "lastLongitude": zod.number().min(listDevicesResponseLastLongitudeMin).max(listDevicesResponseLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(listDevicesResponseLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 })
 export const ListDevicesResponse = zod.array(ListDevicesResponseItem)
@@ -351,6 +353,7 @@ export const CreateDeviceResponse = zod.object({
   "lastLongitude": zod.number().min(createDeviceResponseDeviceLastLongitudeMin).max(createDeviceResponseDeviceLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(createDeviceResponseDeviceLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 }),
   "enrollmentToken": zod.string(),
@@ -426,6 +429,7 @@ export const QueueDeviceActionResponse = zod.object({
   "lastLongitude": zod.number().min(queueDeviceActionResponseDeviceLastLongitudeMin).max(queueDeviceActionResponseDeviceLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(queueDeviceActionResponseDeviceLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 }),
   "commandId": zod.string().uuid(),
@@ -644,6 +648,7 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "lastLongitude": zod.number().min(updateDeviceScheduleResponseLastLongitudeMin).max(updateDeviceScheduleResponseLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(updateDeviceScheduleResponseLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -1450,11 +1455,7 @@ export const EnrollAgentResponse = zod.object({
   "offlinePinSeed": zod.string(),
   "offlineReleasePassword": zod.string().regex(enrollAgentResponseOfflineReleasePasswordRegExp),
   "offlineReleasePasswordHash": zod.string().regex(enrollAgentResponseOfflineReleasePasswordHashRegExp),
-  "frpAccountIds": zod.array(zod.string().regex(enrollAgentResponseFrpAccountIdsItemRegExp)).max(enrollAgentResponseFrpAccountIdsMax),
-  "nextDueAt": zod.string().nullable(),
-  "gracePeriodHours": zod.number().int().nonnegative(),
-  "maxOfflineHours": zod.number().int().positive(),
-  "serverTimestamp": zod.number().int().positive()
+  "frpAccountIds": zod.array(zod.string().regex(enrollAgentResponseFrpAccountIdsItemRegExp)).max(enrollAgentResponseFrpAccountIdsMax)
 })
 
 
@@ -1528,6 +1529,7 @@ export const AgentCheckInResponse = zod.object({
   "lastLongitude": zod.number().min(agentCheckInResponseDeviceLastLongitudeMin).max(agentCheckInResponseDeviceLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(agentCheckInResponseDeviceLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 }),
   "shopPaymentDetails": zod.object({
@@ -1551,11 +1553,7 @@ export const AgentCheckInResponse = zod.object({
   "message": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })),
-  "serverTime": zod.coerce.date(),
-  "nextDueAt": zod.string().nullable(),
-  "gracePeriodHours": zod.number().int().nonnegative(),
-  "maxOfflineHours": zod.number().int().positive(),
-  "serverTimestamp": zod.number().int().positive()
+  "serverTime": zod.coerce.date()
 })
 
 
@@ -1629,6 +1627,7 @@ export const ReportAgentCommandResultResponse = zod.object({
   "lastLongitude": zod.number().min(reportAgentCommandResultResponseLastLongitudeMin).max(reportAgentCommandResultResponseLastLongitudeMax).nullable(),
   "lastLocationAccuracy": zod.number().min(reportAgentCommandResultResponseLastLocationAccuracyMin).nullable(),
   "lastLocationAt": zod.coerce.date().nullable(),
+  "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 })
 

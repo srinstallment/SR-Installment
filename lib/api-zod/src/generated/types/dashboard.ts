@@ -14,6 +14,7 @@ export interface Dashboard {
   graceCount: number;
   lockedCount: number;
   releasedCount: number;
+  offlineDeviceCount: number;
   overdueAmount: number;
   collectedAmount: number;
   outstandingAmount: number;

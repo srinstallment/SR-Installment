@@ -455,7 +455,13 @@ function Protected({ children }: { children: ReactNode }) {
 function ProtectedShell({ children }: { children: ReactNode }) { return <Protected><Shell>{children}</Shell></Protected>; }
 
 function DashboardPage() {
-  const dashboard = useGetDashboard();
+  const dashboard = useGetDashboard({
+    query: {
+      queryKey: getGetDashboardQueryKey(),
+      refetchInterval: 60_000,
+      refetchOnWindowFocus: true,
+    },
+  });
   const activity = useListActivity();
   const health = useHealthCheck();
   const installments = useListInstallments();
@@ -500,7 +506,15 @@ function DashboardPage() {
   ).length;
   return <div className="enter">
     <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching || installments.isFetching || reminders.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
-    <div className="metric-grid">{metrics.map(({ label, value, icon: Icon, note, tone }) => <Panel className={`metric-card metric-${tone}`} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17} /></span></div><strong data-testid={`metric-${label.toLowerCase().replaceAll(' ', '-')}`}>{value}</strong><small>{note}</small></Panel>)}</div>
+    <div className="metric-grid">{metrics.map(({ label, value, icon: Icon, note, tone }) => <Panel className={`metric-card metric-${tone}`} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17} /></span></div><strong data-testid={`metric-${label.toLowerCase().replaceAll(' ', '-')}`}>{value}</strong><small>{note}</small></Panel>)}
+      <Link href="/devices?offline=72h" className="dashboard-offline-link" data-testid="link-offline-devices">
+        <Panel className="metric-card metric-offline">
+          <div className="metric-top"><span>Offline Devices</span><span className="metric-icon"><Smartphone size={17} /></span></div>
+          <strong data-testid="metric-offline-devices">{d.offlineDeviceCount}</strong>
+          <small>Active financed phones without check-in for 72+ hours</small>
+        </Panel>
+      </Link>
+    </div>
     <div className="dashboard-finance-grid" aria-label="Collection and follow-up summary">
       <Panel className="metric-card metric-blue" testId="dashboard-card-total-collected">
         <div className="metric-top"><span>Total collected</span><span className="metric-icon"><CircleDollarSign size={17} /></span></div>
@@ -961,7 +975,15 @@ function CustomersPage() {
 }
 
 function DevicesPage() {
-  const devices = useListDevices();
+  const [, setLocation] = useLocation();
+  const devices = useListDevices(undefined, {
+    query: {
+      queryKey: getListDevicesQueryKey(),
+      refetchInterval: 60_000,
+      refetchOnWindowFocus: true,
+    },
+  });
+  const offlineOnly = new URLSearchParams(window.location.search).get('offline') === '72h';
   const installments = useListInstallments(undefined);
   const customers = useListCustomers();
   const workspace = useGetWorkspaceSettings();
@@ -1037,12 +1059,19 @@ function DevicesPage() {
     releasePasswordQuery.isFetchedAfterMount,
     devices.data,
   ]);
-  const rows = useMemo(() => (devices.data || []).filter((d) => `${d.customerName} ${d.customerPhone} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) && (statusFilter === 'all' || d.status === statusFilter)), [devices.data, search, statusFilter]);
+  const rows = useMemo(() => (devices.data || []).filter((d) =>
+    `${d.customerName} ${d.customerPhone} ${d.model} ${d.imei}`.toLowerCase().includes(search.toLowerCase()) &&
+    (statusFilter === 'all' || d.status === statusFilter) &&
+    (!offlineOnly || d.offlineAlertLevel === 'critical')
+  ), [devices.data, search, statusFilter, offlineOnly]);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   useEffect(() => {
     if (page > pageCount) setPage(pageCount);
   }, [page, pageCount]);
+  useEffect(() => {
+    setPage(1);
+  }, [offlineOnly]);
   const deviceCounts = useMemo(() => {
     const records = devices.data || [];
     return {
@@ -1247,8 +1276,9 @@ function DevicesPage() {
        { key: 'locked-queued', label: 'Locked / lock queued', value: deviceCounts.lockedQueued, icon: LockKeyhole },
        { key: 'released', label: 'Released', value: deviceCounts.released, icon: ArrowRight },
     ].map(({ key, label, value, icon: Icon }) => <Panel className="device-summary-card" key={key} testId={`device-summary-${key}`}><span className="device-summary-icon"><Icon size={16} /></span><span className="device-summary-label">{label}</span><strong>{devices.isLoading || devices.isError ? '—' : value}</strong></Panel>)}</div>
-     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer, phone, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
-       {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{pageRows.map((d) => {
+      {offlineOnly && <div className="inline-notice" role="status" data-testid="status-device-offline-filter">Showing active financed phones that have not checked in for 72+ hours.<button type="button" onClick={() => setLocation('/devices')} data-testid="button-clear-offline-filter">Show all</button></div>}
+      <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Financed devices</h2><span className="count-chip">{offlineOnly ? rows.length : devices.data?.length ?? '—'}</span></div><div className="device-filters"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer, phone, model or IMEI" aria-label="Search devices" data-testid="input-search-devices" /></label><label className="select-filter"><span className="sr-only">Filter devices by status</span><select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} data-testid="select-device-status-filter"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Active">Active</option><option value="Grace Period">Grace period</option><option value="Lock Queued">Lock queued</option><option value="Locked">Locked</option><option value="Unlock Queued">Unlock queued</option><option value="Release Queued">Release queued</option><option value="Released">Released</option></select><ChevronDown size={14} /></label></div></div>
+        {devices.isLoading ? <LoadingPanel /> : devices.isError ? <QueryMessage error retry={() => void devices.refetch()} /> : rows.length ? <><div className="table-scroll"><table><thead><tr><th>Customer</th><th>Device</th><th>Device status</th><th>Next due / grace</th><th>Last synced</th><th aria-label="Actions" /></tr></thead><tbody>{pageRows.map((d) => {
          const graceUntil = addCalendarDays(d.nextDueDate.slice(0, 10), d.graceDays);
          const graceLeft = d.status === 'Grace Period' ? Math.max(0, calendarDaysBetween(todayForWorkspace(), graceUntil)) : null;
           const overdueInstallment = nextOverdueInstallment(d.id);
@@ -1263,7 +1293,7 @@ function DevicesPage() {
             !installments.isError &&
             planHasOutstandingBalance(d.id) &&
             (d.status === 'Released' || noCheckInFor48Hours);
-          return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span><span className="table-subline">Original {money(d.originalPrice)} · Advance {money(d.advanceAmount)} · Financed {money(d.principal)}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Per-installment grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td>{d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}<span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <><span className="table-subline" data-testid={`device-location-${d.id}`}>Location: {d.lastLatitude.toFixed(4)}, {d.lastLongitude.toFixed(4)} · {relativeTimeLabel(d.lastLocationAt)}{d.lastLocationAccuracy !== null ? ` · ±${Math.round(d.lastLocationAccuracy)} m` : ''}</span><a className="text-action" href={`https://www.google.com/maps?q=${encodeURIComponent(`${d.lastLatitude},${d.lastLongitude}`)}`} target="_blank" rel="noreferrer" data-testid={`device-location-map-${d.id}`}>Open in Google Maps</a></> : <span className="table-subline">{d.locationSharingEnabled ? 'Location sharing on · waiting for a fix' : 'Location sharing off'}</span>}</td><td><div className="row-actions device-row-actions">
+          return <tr key={d.id} data-testid={`row-device-${d.id}`}><td><strong>{d.customerName}</strong><span className="table-subline">{d.customerPhone}</span></td><td><strong>{d.model}</strong><span className="table-subline">IMEI · {d.imei}</span><span className="table-subline">Original {money(d.originalPrice)} · Advance {money(d.advanceAmount)} · Financed {money(d.principal)}</span></td><td><span className={statusClass(d.status)} data-testid={`status-device-${d.id}`}>{d.status}</span><span className="table-subline">{d.agentEnrolled ? 'Agent enrolled' : 'Agent not enrolled'}</span></td><td>{dateLabel(d.nextDueDate)}<span className="table-subline">Per-installment grace until {dateLabel(graceUntil)} · {graceLeft === null ? `${d.graceDays} grace days` : `${graceLeft} days left`}</span></td><td><div className="device-watchdog-line">{d.offlineAlertLevel === 'critical' ? <span className="offline-watchdog-badge offline-watchdog-critical" data-testid={`offline-alert-device-${d.id}`}>Mobile Offline (72h+)</span> : d.offlineAlertLevel === 'warning' ? <span className="offline-watchdog-badge offline-watchdog-warning" data-testid={`offline-alert-device-${d.id}`}>Mobile Offline (48h+)</span> : null}<span className="device-watchdog-synced" data-testid={`last-synced-device-${d.id}`}>Last synced: {d.lastSeenAt ? dateTimeLabel(d.lastSeenAt) : 'Never'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <a className="text-action offline-watchdog-map" href={`https://www.google.com/maps?q=${encodeURIComponent(`${d.lastLatitude},${d.lastLongitude}`)}`} target="_blank" rel="noreferrer" data-testid={`device-location-map-${d.id}`}>Google Maps</a> : null}</div><span className="table-subline">{d.agentEnrolled ? 'Agent check-in' : 'Waiting for enrollment'}</span>{d.agentEnrolled && d.locationSharingEnabled && d.lastLatitude !== null && d.lastLongitude !== null ? <span className="table-subline" data-testid={`device-location-${d.id}`}>Location: {d.lastLatitude.toFixed(4)}, {d.lastLongitude.toFixed(4)} · {relativeTimeLabel(d.lastLocationAt)}{d.lastLocationAccuracy !== null ? ` · ±${Math.round(d.lastLocationAccuracy)} m` : ''}</span> : <span className="table-subline">{d.locationSharingEnabled ? 'Location sharing on · waiting for a fix' : 'Location sharing off'}</span>}</td><td><div className="row-actions device-row-actions">
            <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'lock', message: '' })} disabled={!d.agentEnrolled || !['Active', 'Grace Period', 'Unlock Queued'].includes(d.status) || queue.isPending} title={!d.agentEnrolled ? 'Enroll the device agent first.' : d.status === 'Unlock Queued' ? 'Replace the waiting unlock request with a lock request.' : 'The command applies after the agent checks in.'} data-testid={`button-queue-lock-${d.id}`}><LockKeyhole size={14} /> Lock</button>
            {d.agentEnrolled && ['Locked', 'Lock Queued'].includes(d.status) ? <button className="text-action" onClick={() => setActionDialog({ device: d, action: 'unlock', message: '' })} disabled={queue.isPending} title={d.status === 'Lock Queued' ? 'Cancel the waiting lock request and queue an unlock.' : 'Queue an unlock for the enrolled agent.'} data-testid={`button-queue-unlock-${d.id}`}><LockKeyhole size={14} /> Unlock</button> : null}
           <button className="text-action" onClick={() => overdueInstallment && setQuickPayment({ device: d, installment: overdueInstallment, method: 'Cash', reference: '' })} disabled={!overdueInstallment || installments.isLoading || installments.isError || recordQuickPayment.isPending || d.status === 'Released'} title={!overdueInstallment ? 'There is no overdue installment balance.' : 'Record the full remaining overdue installment.'} data-testid={`button-pay-unlock-${d.id}`}><CircleDollarSign size={14} /> Pay Installment &amp; Unlock</button>
@@ -1277,7 +1307,7 @@ function DevicesPage() {
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : installmentsFullyPaid(d.id) ? '' : 'Release after full payment'}</span>}
         {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
-       })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching devices</strong><p>Try a different search or status filter.</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
+       })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>{offlineOnly ? 'No devices are offline for 72+ hours' : 'No matching devices'}</strong><p>{offlineOnly ? 'Devices will appear here when an active financed phone misses check-ins for 72 hours.' : 'Try a different search or status filter.'}</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); if (offlineOnly) setLocation('/devices'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
     {open && <FinancePlanDialog
       customers={customers.data || []}
       onClose={() => setOpen(false)}
