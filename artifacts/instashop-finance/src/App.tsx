@@ -22,7 +22,7 @@ import {
   getGetShopPaymentDetailsQueryKey, getGetWorkspaceSettingsQueryKey,
   getListActivityQueryKey, getListCustomersQueryKey, getListDevicesQueryKey,
   getListInstallmentsQueryKey, getListOtherItemPlansQueryKey, getListPaymentsQueryKey, getListRemindersQueryKey,
-  useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteCustomer, useDeleteReminder,
+  useAdminLogin, useAdminLogout, useCreateCustomer, useCreateReminder, useDeleteReminder,
   useCreateDevice, useCreateOtherItemPlan, useGenerateDeviceSetupQr, useGetDashboard, useGetNotificationStatus, useHealthCheck,
   useReprovisionDevice,
   useGenerateOfflineUnlockPin, useGetOfflineReleasePassword, useGetAdminSession, useGetReportSummary, useGetShopPaymentDetails, useGetWorkspaceSettings,
@@ -720,7 +720,6 @@ function CustomersPage() {
   const payments = useListPayments();
   const create = useCreateCustomer();
   const update = useUpdateCustomer();
-  const remove = useDeleteCustomer();
   const record = useRecordPayment();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
@@ -846,17 +845,6 @@ function CustomersPage() {
     setProfile(null);
     setOpen(true);
   };
-  const deleteCustomer = (customer: Customer) => {
-    if (linkedDevices(customer.id).length) {
-      setNotice('This customer has financed devices. Their record is retained to protect finance and payment history.');
-      return;
-    }
-    if (!window.confirm(`Delete customer record for ${customer.name}?`)) return;
-    remove.mutate({ customerId: customer.id }, {
-      onSuccess: async () => { await invalidateFinance(); setProfile(null); setNotice('Customer record deleted.'); },
-      onError: () => setNotice('Customer could not be deleted.'),
-    });
-  };
   const startPayment = (installment: Installment) => {
     setProfile(null);
     setSelectedInstallment(installment);
@@ -911,7 +899,7 @@ function CustomersPage() {
             <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
             <td>{summary.accounts.length}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
             <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
-            <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button><button className="text-action text-danger" type="button" onClick={() => deleteCustomer(customer)}>Delete</button></div></td>
+            <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
           </tr>;
         })}</tbody></table></div>
         <PageControls page={page} pageCount={pageCount} onChange={setPage} numbered />
