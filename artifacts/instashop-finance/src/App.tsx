@@ -1092,6 +1092,13 @@ function DevicesPage() {
       item.amount - item.paidAmount > 0.005,
     ),
   );
+  const planIsPaidOff = (deviceId: string) => {
+    const schedule = installments.data?.filter((item) => item.deviceId === deviceId);
+    return Boolean(
+      schedule?.length &&
+      schedule.every((item) => item.amount - item.paidAmount <= 0.005),
+    );
+  };
   const nextOverdueInstallment = (deviceId: string) => installments.data
     ?.filter((item) => item.deviceId === deviceId && item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount)
     .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
@@ -1309,7 +1316,7 @@ function DevicesPage() {
          {resetEligible && <button className="text-action" onClick={() => setReprovisionDialog(d)} disabled={reprovisionDevice.isPending} title="Reset the active connection and issue a fresh Setup QR for this unpaid plan." data-testid={`button-reset-device-${d.id}`}><RefreshCw size={14} /> Reset</button>}
          {reProvisionEligible && <button className="text-action" onClick={() => setReprovisionDialog(d)} disabled={reprovisionDevice.isPending} title="Create a fresh Setup QR for this existing unpaid plan." data-testid={`button-reprovision-device-${d.id}`}><RefreshCw size={14} /> Re-Provision</button>}
         {!['Released', 'Release Queued'].includes(d.status) && <span className="table-subline release-hint" data-testid={`text-release-eligibility-${d.id}`}>{!d.agentEnrolled ? 'Agent enrollment required' : installments.isLoading ? 'Checking repayment status' : installments.isError ? 'Repayment status unavailable' : planHasOutstandingBalance(d.id) ? 'Early release leaves the plan balance due' : ''}</span>}
-        {d.status !== 'Released' && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
+         {d.status !== 'Released' && !planIsPaidOff(d.id) && <button className="icon-button" aria-label={`Edit schedule for ${d.model}`} onClick={() => { setScheduleValues({ nextDueDate: d.nextDueDate.slice(0, 10), graceDays: String(d.graceDays) }); setScheduleDevice(d); }} data-testid={`button-schedule-device-${d.id}`}><MoreHorizontal size={18} /></button>}
        </div></td></tr>;
        })}</tbody></table></div><PageControls page={page} pageCount={pageCount} onChange={setPage} numbered /></> : devices.data?.length ? <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>{offlineOnly ? 'No devices are offline for 72+ hours' : 'No matching devices'}</strong><p>{offlineOnly ? 'Devices will appear here when an active financed phone misses check-ins for 72 hours.' : 'Try a different search or status filter.'}</p><Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all'); setPage(1); if (offlineOnly) setLocation('/devices'); }} data-testid="button-clear-device-filters">Clear filters</Button></div> : <QueryMessage retry={() => void devices.refetch()} />}</Panel>
     {open && <FinancePlanDialog
@@ -1328,9 +1335,10 @@ function DevicesPage() {
       }}
     />}
     {scheduleDevice && <Dialog title="Repayment schedule" description={`${scheduleDevice.model} · ${scheduleDevice.customerName}`} onClose={() => setScheduleDevice(null)} testId="dialog-device-schedule"><form onSubmit={saveSchedule} className="form-stack">
-      <Field label="Next due date"><input type="date" required value={scheduleValues.nextDueDate} onChange={(e) => setScheduleValues({ ...scheduleValues, nextDueDate: e.target.value })} data-testid="input-update-due-date" /></Field>
-      <Field label="Grace days per installment"><input type="number" min="0" max="30" required value={scheduleValues.graceDays} onChange={(e) => setScheduleValues({ ...scheduleValues, graceDays: e.target.value })} data-testid="input-update-grace-days" /></Field>
-      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setScheduleDevice(null)} data-testid="button-cancel-schedule">Cancel</Button><Button type="submit" disabled={update.isPending} data-testid="button-save-schedule">{update.isPending ? 'Saving…' : 'Save schedule'}</Button></div>
+      {planIsPaidOff(scheduleDevice.id) && <p className="inline-notice" role="status" data-testid="notice-schedule-plan-paid">All installments are paid — repayment schedule cannot be modified.</p>}
+      <Field label="Next due date"><input type="date" required disabled={planIsPaidOff(scheduleDevice.id)} value={scheduleValues.nextDueDate} onChange={(e) => setScheduleValues({ ...scheduleValues, nextDueDate: e.target.value })} data-testid="input-update-due-date" /></Field>
+      <Field label="Grace days per installment"><input type="number" min="0" max="30" required disabled={planIsPaidOff(scheduleDevice.id)} value={scheduleValues.graceDays} onChange={(e) => setScheduleValues({ ...scheduleValues, graceDays: e.target.value })} data-testid="input-update-grace-days" /></Field>
+      <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setScheduleDevice(null)} data-testid="button-cancel-schedule">Cancel</Button><Button type="submit" disabled={update.isPending || planIsPaidOff(scheduleDevice.id)} data-testid="button-save-schedule">{update.isPending ? 'Saving…' : 'Save schedule'}</Button></div>
     </form></Dialog>}
     {setupQrDialog && <Dialog
       title="Android device setup QR"

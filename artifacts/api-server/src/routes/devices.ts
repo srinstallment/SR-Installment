@@ -1120,6 +1120,22 @@ router.patch("/devices/:deviceId", async (req, res): Promise<void> => {
       .from(installmentsTable)
       .where(eq(installmentsTable.deviceId, current.id))
       .orderBy(asc(installmentsTable.installmentNumber));
+    const isUpdatingRepaymentSchedule =
+      body.data.nextDueDate !== undefined ||
+      body.data.graceDays !== undefined;
+    const planIsPaidOff =
+      ["completed", "paid off"].includes(String(current.status).toLowerCase()) ||
+      (schedule.length > 0 &&
+        schedule.every(
+          (installment) =>
+            installment.amount - installment.paidAmount <= 0.005,
+        ));
+    if (isUpdatingRepaymentSchedule && planIsPaidOff) {
+      return {
+        error:
+          "Cannot modify repayment schedule for a fully paid installment plan.",
+      } as const;
+    }
     const [paymentHistory] = await tx
       .select({ id: paymentsTable.id })
       .from(paymentsTable)
