@@ -169,16 +169,6 @@ function normalizeEnrollmentBody(value: unknown): unknown {
   };
 }
 
-function isPlaceholderImei(value: string): boolean {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length < 8 || /^(\d)\1+$/.test(digits)) return true;
-  return (
-    "01234567890123456789".startsWith(digits) ||
-    "12345678901234567890".startsWith(digits) ||
-    "98765432109876543210".startsWith(digits)
-  );
-}
-
 const requireDeviceToken: RequestHandler = async (req, res, next) => {
   const token = req
     .get("authorization")
@@ -342,11 +332,10 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     return;
   }
   const normalizedAssignedImei = device.imei.replace(/[\s-]/g, "");
-  const replacePlaceholderImei =
-    normalizedAssignedImei !== imei && isPlaceholderImei(device.imei);
-  if (normalizedAssignedImei !== imei && !replacePlaceholderImei) {
+  if (normalizedAssignedImei !== imei) {
     res.status(401).json({
-      error: "This enrollment token is assigned to a different phone.",
+      error:
+        "This phone's IMEI does not match the IMEI saved for this device in Admin.",
     });
     return;
   }
@@ -370,7 +359,6 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     const [updated] = await db
       .update(devicesTable)
       .set({
-        ...(replacePlaceholderImei ? { imei } : {}),
         agentEnrolled: true,
         isReprovisioning: false,
         agentTokenHash: hashToken(deviceToken),
@@ -399,12 +387,6 @@ router.post(["/agent/enroll", "/device/enroll"], async (req, res): Promise<void>
     enrolledDeviceId = updated?.id;
   } catch (error) {
     const databaseError = error as { code?: string };
-    if (databaseError.code === "23505" && replacePlaceholderImei) {
-      res.status(409).json({
-        error: "This phone's IMEI is already assigned to another device record.",
-      });
-      return;
-    }
     req.log.error(
       { deviceId: device.id, databaseErrorCode: databaseError.code ?? "unknown" },
       "Agent enrollment update failed",
