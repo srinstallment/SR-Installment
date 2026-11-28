@@ -346,6 +346,30 @@ router.post(
         imei: device?.imei ?? null,
         recordedAmount: body.data.amount,
         reference: body.data.reference ?? "—",
+        paymentMethod: body.data.method,
+        installmentCount: updatedList.length,
+        paidInstallmentCount: updatedList.filter(
+          (row) => row.paidAmount + 0.005 >= row.amount,
+        ).length,
+        remainingInstallmentCount: updatedList.filter(
+          (row) => row.paidAmount + 0.005 < row.amount,
+        ).length,
+        remainingBalance: updatedList.reduce(
+          (sum, row) => sum + Math.max(0, row.amount - row.paidAmount),
+          0,
+        ),
+        nextInstallmentNumber: nextUnpaid?.installmentNumber ?? null,
+        nextInstallmentDueDate: nextUnpaid?.dueDate ?? null,
+        nextInstallmentBalance: nextUnpaid
+          ? Math.max(0, nextUnpaid.amount - nextUnpaid.paidAmount)
+          : null,
+        upcomingInstallments: updatedList
+          .filter((row) => row.paidAmount + 0.005 < row.amount)
+          .slice(0, 3)
+          .map(
+            (row) =>
+              `#${row.installmentNumber} · Rs ${Math.max(0, row.amount - row.paidAmount).toFixed(2)} · due ${row.dueDate}`,
+          ),
         unlockQueued,
         releaseQueued,
         fullyPaid,
@@ -372,7 +396,22 @@ router.post(
       device_model: outcome.model,
       amount: `Rs ${outcome.recordedAmount.toFixed(2)}`,
       payment_reference: outcome.reference,
-      installment_count: String(outcome.installment.installmentNumber),
+      payment_method: outcome.paymentMethod,
+      installment_number: String(outcome.installment.installmentNumber),
+      installment_count: String(outcome.installmentCount),
+      installment_label: `#${outcome.installment.installmentNumber} of ${outcome.installmentCount}`,
+      installment_progress: `${outcome.paidInstallmentCount} of ${outcome.installmentCount} paid`,
+      remaining_installments: String(outcome.remainingInstallmentCount),
+      remaining_balance: `Rs ${outcome.remainingBalance.toFixed(2)}`,
+      next_installment_amount:
+        outcome.nextInstallmentBalance === null
+          ? "No further installment — plan paid off"
+          : `#${outcome.nextInstallmentNumber} · Rs ${outcome.nextInstallmentBalance.toFixed(2)}`,
+      next_installment_due_date:
+        outcome.nextInstallmentDueDate ?? "No further due date",
+      upcoming_installments: outcome.upcomingInstallments.length
+        ? outcome.upcomingInstallments.join("\n")
+        : "No upcoming installments — plan paid off",
     };
     await sendIfConfigured(
       "customer_payment_received",

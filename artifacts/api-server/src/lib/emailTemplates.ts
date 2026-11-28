@@ -8,6 +8,7 @@ export type TemplateDefinition = {
   preheader: string;
   headline: string;
   paragraphs: string[];
+  details?: Array<{ label: string; valueKey: string }>;
   actionLabel?: string;
 };
 
@@ -33,7 +34,18 @@ export const emailTemplates: TemplateDefinition[] = [
     headline: "Payment received",
     paragraphs: [
       "Hello {{customer_name}}, we have recorded your payment of {{amount}} for {{device_model}}.",
-      "Reference: {{payment_reference}}. Your updated installment balance is available from the shop.",
+      "Here is your updated installment-plan summary for your records.",
+    ],
+    details: [
+      { label: "Payment applied to", valueKey: "installment_label" },
+      { label: "Payment method", valueKey: "payment_method" },
+      { label: "Reference", valueKey: "payment_reference" },
+      { label: "Plan progress", valueKey: "installment_progress" },
+      { label: "Installments remaining", valueKey: "remaining_installments" },
+      { label: "Balance remaining", valueKey: "remaining_balance" },
+      { label: "Next installment", valueKey: "next_installment_amount" },
+      { label: "Next due date", valueKey: "next_installment_due_date" },
+      { label: "Upcoming installments", valueKey: "upcoming_installments" },
     ],
   },
   {
@@ -109,7 +121,18 @@ export const emailTemplates: TemplateDefinition[] = [
     headline: "Payment recorded",
     paragraphs: [
       "{{customer_name}} paid {{amount}} for {{device_model}}.",
-      "Reference: {{payment_reference}}. Check the account for the updated balance and device status.",
+      "The payment and remaining plan balance are summarized below.",
+    ],
+    details: [
+      { label: "Payment applied to", valueKey: "installment_label" },
+      { label: "Payment method", valueKey: "payment_method" },
+      { label: "Reference", valueKey: "payment_reference" },
+      { label: "Plan progress", valueKey: "installment_progress" },
+      { label: "Installments remaining", valueKey: "remaining_installments" },
+      { label: "Balance remaining", valueKey: "remaining_balance" },
+      { label: "Next installment", valueKey: "next_installment_amount" },
+      { label: "Next due date", valueKey: "next_installment_due_date" },
+      { label: "Upcoming installments", valueKey: "upcoming_installments" },
     ],
   },
   {
@@ -176,11 +199,21 @@ export function renderEmail(
   const paragraphs = template.paragraphs.map((paragraph) =>
     fillTemplate(paragraph, mergedValues),
   );
+  const details = (template.details ?? []).map((row) => ({
+    label: row.label,
+    value: fillTemplate(`{{${row.valueKey}}}`, mergedValues),
+  }));
+  const detailsHtml = details.length
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:24px 0;border:1px solid #dfe7f3;border-radius:12px;border-collapse:separate;border-spacing:0;overflow:hidden"><tr><td colspan="2" style="padding:13px 16px;background:#eef3ff;color:#2449b8;font-size:13px;font-weight:700">INSTALLMENT SUMMARY</td></tr>${details.map((row) => `<tr><td style="width:42%;padding:11px 16px;border-top:1px solid #e8edf5;color:#69768a;font-size:13px">${escapeHtml(row.label)}</td><td style="padding:11px 16px;border-top:1px solid #e8edf5;color:#172238;font-size:13px;font-weight:700;white-space:pre-line">${row.value}</td></tr>`).join("")}</table>`
+    : "";
+  const detailsText = details.length
+    ? `\n\nInstallment summary\n${details.map((row) => `${row.label}: ${row.value}`).join("\n")}`
+    : "";
   const action = template.actionLabel && mergedValues.shop_email
     ? `<p style="margin:28px 0"><a href="${fillTemplate("mailto:{{shop_email}}", mergedValues)}" style="background:#315eea;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">${escapeHtml(template.actionLabel)}</a></p>`
     : "";
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172238"><div style="display:none;max-height:0;overflow:hidden">${preheader}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 12px;background:#f3f6fb"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e4eaf3"><tr><td style="background:#0c1730;padding:22px 28px;color:#fff"><span style="display:inline-block;background:#3867f4;color:#fff;border-radius:10px;padding:8px 13px;font-size:20px;font-weight:800">I</span><span style="margin-left:10px;font-size:17px;font-weight:700;vertical-align:middle">InstaShop Business Suite</span></td></tr><tr><td style="padding:32px 28px"><h1 style="margin:0 0 18px;color:#172238;font-size:24px">${headline}</h1>${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.65;color:#49566b;margin:0 0 15px">${p}</p>`).join("")}${action}<p style="margin-top:30px;font-size:13px;line-height:1.6;color:#69768a">If this message does not look right, contact the shop using your usual contact details. Do not share one-time codes or device credentials by email.</p></td></tr><tr><td style="padding:18px 28px;background:#f7f9fc;color:#7d8798;font-size:12px">InstaShop Business Suite · Account and device notices</td></tr></table></td></tr></table></body></html>`;
-  const text = `${headline}\n\n${paragraphs.join("\n\n")}\n\nInstaShop Business Suite`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172238"><div style="display:none;max-height:0;overflow:hidden">${preheader}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 12px;background:#f3f6fb"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e4eaf3"><tr><td style="background:#0c1730;padding:22px 28px;color:#fff"><span style="display:inline-block;background:#3867f4;color:#fff;border-radius:10px;padding:8px 13px;font-size:20px;font-weight:800">I</span><span style="margin-left:10px;font-size:17px;font-weight:700;vertical-align:middle">InstaShop Business Suite</span></td></tr><tr><td style="padding:32px 28px"><h1 style="margin:0 0 18px;color:#172238;font-size:24px">${headline}</h1>${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.65;color:#49566b;margin:0 0 15px">${p}</p>`).join("")}${detailsHtml}${action}<p style="margin-top:30px;font-size:13px;line-height:1.6;color:#69768a">If this message does not look right, contact the shop using your usual contact details. Do not share one-time codes or device credentials by email.</p></td></tr><tr><td style="padding:18px 28px;background:#f7f9fc;color:#7d8798;font-size:12px">InstaShop Business Suite · Account and device notices</td></tr></table></td></tr></table></body></html>`;
+  const text = `${headline}\n\n${paragraphs.join("\n\n")}${detailsText}\n\nInstaShop Business Suite`;
   return { subject, preheader, html, text };
 }
 
