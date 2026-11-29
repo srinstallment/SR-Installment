@@ -7,6 +7,7 @@ import {
 import { EmailDeliveryError, sendTemplateEmail } from "./emailDelivery";
 import { getTodayCalendarDate } from "./security";
 import { logger } from "./logger";
+import { getShopDisplayName } from "./brand";
 import { sendReminderSms, SmsDeliveryError } from "./smsDelivery";
 
 export type ReminderChannel = "email" | "sms";
@@ -131,7 +132,7 @@ async function processQueuedDelivery(
         ? ` Contact the shop at ${process.env.SHOP_PHONE}.`
         : "";
       const message =
-        `${process.env.SHOP_NAME ?? "InstaShop"}: Reminder for ${reminder.subject} is due ${reminder.dueDate}.${contact}`.slice(
+        `${getShopDisplayName()}: Reminder for ${reminder.subject} is due ${reminder.dueDate}.${contact}`.slice(
           0,
           1500,
         );

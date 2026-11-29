@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "InstaShop Business Suite"
+title = "SR Installment"
 description = "A private shop console for customer accounts, financed devices, repayment schedules, acknowledged device commands, activity history, and branded customer/admin email templates."
 version = "1.0.0"
 id = "artifacts/instashop-finance"

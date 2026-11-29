@@ -5,7 +5,7 @@ with informed customer consent. It is separate from the admin website.
 
 ## Included
 
-- Dark midnight-navy InstaShop Device Guard status screen, security diagnostics,
+- Dark midnight-navy SR Installment Device Guard status screen, security diagnostics,
   and HTTPS server configuration.
 - One-time enrollment using the existing API:
   - `POST /api/agent/enroll`

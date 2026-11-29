@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         brandRow.addView(iconFrame, LinearLayout.LayoutParams(dp(48), dp(48)))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.setPadding(dp(12), 0, 0, 0)
-        titles.addView(text("InstaShop Device Guard", 20f, Color.WHITE, true))
+        titles.addView(text("SR Installment Device Guard", 20f, Color.WHITE, true))
         titles.addView(text("Authorized Installment Protection", 12f, Color.rgb(165, 181, 210)))
         brandRow.addView(titles)
         content.addView(brandRow)

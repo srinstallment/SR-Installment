@@ -1,4 +1,4 @@
-# InstaShop Business Suite
+# SR Installment
 
 Private installment-management admin app and API built for Railway. It includes
 customer and financed-device records, scheduled installments, payment recording,

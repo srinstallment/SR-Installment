@@ -10,6 +10,10 @@ import {
 import { db, workspaceSettingsTable } from "@workspace/db";
 import { getEmailDeliveryStatus } from "../lib/emailDelivery";
 import {
+  normalizeShopName,
+  PRODUCT_BRAND_NAME,
+} from "../lib/brand";
+import {
   DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
   validateAndroidAgentQrSettings,
 } from "../lib/androidProvisioning";
@@ -18,7 +22,7 @@ const router: IRouter = Router();
 const settingsId = 1;
 
 const defaultSettings = {
-  businessName: "InstaShop Business Suite",
+  businessName: PRODUCT_BRAND_NAME,
   ownerName: "",
   phone: "",
   email: "",
@@ -57,9 +61,11 @@ router.get("/settings", async (_req, res): Promise<void> => {
     .from(workspaceSettingsTable)
     .where(eq(workspaceSettingsTable.id, settingsId))
     .limit(1);
+  const storedSettings = row?.settings ?? {};
   const parsed = GetWorkspaceSettingsResponse.parse({
     ...defaultSettings,
-    ...(row?.settings ?? {}),
+    ...storedSettings,
+    businessName: normalizeShopName(storedSettings.businessName),
   });
   res.json(parsed);
 });

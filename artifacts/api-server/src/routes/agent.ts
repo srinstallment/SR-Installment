@@ -30,6 +30,7 @@ import {
 } from "../lib/security";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
+import { getShopDisplayName } from "../lib/brand";
 import { toDeviceView } from "../lib/deviceViews";
 import {
   createOfflinePinSeed,
@@ -932,7 +933,7 @@ router.post(
           customer_name: updatedDevice.customerName,
           device_model: updatedDevice.model,
           release_date: releasedAt,
-          shop_name: process.env.SHOP_NAME ?? "InstaShop Business Suite",
+          shop_name: getShopDisplayName(),
           shop_email: process.env.SHOP_EMAIL ?? "",
         },
       );

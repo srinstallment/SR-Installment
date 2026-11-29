@@ -1,4 +1,4 @@
-const CACHE_NAME = "instashop-admin-shell-v1";
+const CACHE_NAME = "sr-installment-admin-shell-v2";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -24,7 +24,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("instashop-admin-shell-") && key !== CACHE_NAME)
+            .filter(
+              (key) =>
+                (key.startsWith("instashop-admin-shell-") ||
+                  key.startsWith("sr-installment-admin-shell-")) &&
+                key !== CACHE_NAME,
+            )
             .map((key) => caches.delete(key)),
         ),
       )

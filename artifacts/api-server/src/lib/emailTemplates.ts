@@ -1,3 +1,9 @@
+import {
+  getShopDisplayName,
+  normalizeShopName,
+  PRODUCT_BRAND_NAME,
+} from "./brand";
+
 export type TemplateAudience = "Customer" | "Admin";
 
 export type TemplateDefinition = {
@@ -17,11 +23,11 @@ export const emailTemplates: TemplateDefinition[] = [
     key: "admin_login_otp",
     audience: "Admin",
     event: "Administrator sign-in verification",
-    subject: "Your InstaShop sign-in code",
+    subject: "Your SR Installment sign-in code",
     preheader: "A one-time code is required to finish signing in.",
     headline: "Confirm your sign-in",
     paragraphs: [
-      "Use this one-time code to finish signing in to your InstaShop administrator account: {{otp_code}}.",
+      "Use this one-time code to finish signing in to your SR Installment administrator account: {{otp_code}}.",
       "This code expires in 10 minutes. If you did not try to sign in, you can ignore this email.",
     ],
   },
@@ -188,11 +194,12 @@ export function renderEmail(
   values: Record<string, string> = {},
 ): { subject: string; preheader: string; html: string; text: string } {
   const mergedValues = {
-    shop_name: process.env.SHOP_NAME ?? "InstaShop Business Suite",
+    shop_name: getShopDisplayName(),
     shop_email: process.env.SHOP_EMAIL ?? "",
     shop_phone: process.env.SHOP_PHONE ?? "",
     ...values,
   };
+  mergedValues.shop_name = normalizeShopName(mergedValues.shop_name);
   const subject = fillTemplate(template.subject, mergedValues);
   const preheader = fillTemplate(template.preheader, mergedValues);
   const headline = fillTemplate(template.headline, mergedValues);
@@ -212,8 +219,8 @@ export function renderEmail(
   const action = template.actionLabel && mergedValues.shop_email
     ? `<p style="margin:28px 0"><a href="${fillTemplate("mailto:{{shop_email}}", mergedValues)}" style="background:#315eea;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">${escapeHtml(template.actionLabel)}</a></p>`
     : "";
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172238"><div style="display:none;max-height:0;overflow:hidden">${preheader}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 12px;background:#f3f6fb"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e4eaf3"><tr><td style="background:#0c1730;padding:22px 28px;color:#fff"><span style="display:inline-block;background:#3867f4;color:#fff;border-radius:10px;padding:8px 13px;font-size:20px;font-weight:800">I</span><span style="margin-left:10px;font-size:17px;font-weight:700;vertical-align:middle">InstaShop Business Suite</span></td></tr><tr><td style="padding:32px 28px"><h1 style="margin:0 0 18px;color:#172238;font-size:24px">${headline}</h1>${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.65;color:#49566b;margin:0 0 15px">${p}</p>`).join("")}${detailsHtml}${action}<p style="margin-top:30px;font-size:13px;line-height:1.6;color:#69768a">If this message does not look right, contact the shop using your usual contact details. Do not share one-time codes or device credentials by email.</p></td></tr><tr><td style="padding:18px 28px;background:#f7f9fc;color:#7d8798;font-size:12px">InstaShop Business Suite · Account and device notices</td></tr></table></td></tr></table></body></html>`;
-  const text = `${headline}\n\n${paragraphs.join("\n\n")}${detailsText}\n\nInstaShop Business Suite`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f6fb;font-family:Arial,sans-serif;color:#172238"><div style="display:none;max-height:0;overflow:hidden">${preheader}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 12px;background:#f3f6fb"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #e4eaf3"><tr><td style="background:#0c1730;padding:22px 28px;color:#fff"><span style="display:inline-block;background:#3867f4;color:#fff;border-radius:10px;padding:8px 13px;font-size:20px;font-weight:800">SR</span><span style="margin-left:10px;font-size:17px;font-weight:700;vertical-align:middle">${PRODUCT_BRAND_NAME}</span></td></tr><tr><td style="padding:32px 28px"><h1 style="margin:0 0 18px;color:#172238;font-size:24px">${headline}</h1>${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.65;color:#49566b;margin:0 0 15px">${p}</p>`).join("")}${detailsHtml}${action}<p style="margin-top:30px;font-size:13px;line-height:1.6;color:#69768a">If this message does not look right, contact the shop using your usual contact details. Do not share one-time codes or device credentials by email.</p></td></tr><tr><td style="padding:18px 28px;background:#f7f9fc;color:#7d8798;font-size:12px">${PRODUCT_BRAND_NAME} · Account and device notices</td></tr></table></td></tr></table></body></html>`;
+  const text = `${headline}\n\n${paragraphs.join("\n\n")}${detailsText}\n\n${PRODUCT_BRAND_NAME}`;
   return { subject, preheader, html, text };
 }
 

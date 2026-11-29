@@ -1,4 +1,4 @@
-# InstaShop Business Suite — Railway deployment
+# SR Installment — Railway deployment
 
 This repository packages the private admin console, Express API, PostgreSQL schema,
 and the supplied LockGuard Agent HTML frontend at `/agent-app.html`. The database
@@ -8,7 +8,7 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
 
 1. Use one application service for this repository and add a PostgreSQL service.
    Do not create a separate Railway service for every pnpm workspace package:
-   the root `Dockerfile` builds the InstaShop admin and API together.
+   the root `Dockerfile` builds the SR Installment admin and API together.
 2. Set the variables listed below on the application service. Use the PostgreSQL
    service's generated `DATABASE_URL`; do not commit it to this repository.
 3. Set this pre-deploy command on the application service:

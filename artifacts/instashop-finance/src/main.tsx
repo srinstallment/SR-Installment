@@ -12,7 +12,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         scope: import.meta.env.BASE_URL,
       })
       .catch((error: unknown) => {
-        console.error('InstaShop offline shell registration failed.', error);
+        console.error('SR Installment offline shell registration failed.', error);
       });
   });
 }

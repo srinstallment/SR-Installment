@@ -1,6 +1,6 @@
-# InstaShop Business Suite
+# SR Installment
 
-A private installment-management console and API for a shop's customers, financed devices, repayment schedules, and email notifications.
+A private installment-management console and API for SR Installment's customers, financed devices, repayment schedules, and email notifications.
 
 ## Run & Operate
 
@@ -45,7 +45,7 @@ The admin console manages customer contact records, financed-device installment 
 
 ## User preferences
 
-Keep changes limited to this InstaShop product and avoid unrelated repository work.
+Keep changes limited to the SR Installment product and avoid unrelated repository work.
 
 ## Gotchas
 

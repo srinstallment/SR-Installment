@@ -19,6 +19,7 @@ import {
 } from "@workspace/db";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
+import { getShopDisplayName } from "../lib/brand";
 import {
   getTodayCalendarDate,
   isInInstallmentGracePeriod,
@@ -431,7 +432,7 @@ router.post(
           customer_name: outcome.customerName,
           device_model: outcome.model,
           release_date: releasedAt,
-          shop_name: process.env.SHOP_NAME ?? "InstaShop Business Suite",
+          shop_name: getShopDisplayName(),
           shop_email: process.env.SHOP_EMAIL ?? "",
         },
       );
