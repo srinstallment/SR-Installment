@@ -1,4 +1,4 @@
-- [InstaShop repository scope](instashop-scope.md) — Work only in the InstaShop repository.
+- [SR Installment repository scope](sr-installment-scope.md) — Work only in SR Installment; push only to its main branch.
 - [InstaShop incremental reference](instashop-reference.md) — Use the supplied full HTML to update requested sections only, preserving untouched app sections.
 - [Android provisioning QR security](android-setup-qr.md) — Keep enrollment tokens one-time, hash-only, and uncacheable; issue them only for pending devices.
 - [Drizzle timestamp aggregates](drizzle-timestamp-aggregates.md) — Decode raw SQL timestamp aggregates before reusing them as Date values.
