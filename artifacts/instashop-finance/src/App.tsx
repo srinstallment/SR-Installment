@@ -2521,7 +2521,7 @@ function SettingsPage() {
         {androidAgentNotice && <div className="inline-notice" role="status" data-testid="status-android-agent-settings">{androidAgentNotice}<button type="button" onClick={() => setAndroidAgentNotice('')} aria-label="Dismiss Android Agent settings message"><X size={15} /></button></div>}
         {workspace.isLoading ? <LoadingPanel /> : workspace.isError || !workspaceForm ? <QueryMessage error retry={() => void workspace.refetch()} /> : <form className="form-stack form-grid settings-form" onSubmit={saveAndroidAgentForm}>
           <Field label="LockGuardAgent.apk download URL" hint="Use a direct HTTPS download link that new Android devices can reach.">
-            <input type="url" maxLength={2048} value={workspaceForm.androidAgentApkUrl} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentApkUrl: event.target.value })} placeholder="https://your-site.example/LockGuardAgent.apk" data-testid="input-android-agent-apk-url" />
+            <input type="url" maxLength={2048} value={workspaceForm.androidAgentApkUrl} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentApkUrl: event.target.value })} placeholder="https://www.srinstallment.com/LockGuardAgent.apk" data-testid="input-android-agent-apk-url" />
           </Field>
           <Field label="Android package component name" hint="Default: app.instashops.deviceguard/.MyDeviceAdminReceiver">
             <input required maxLength={255} value={workspaceForm.androidAgentComponentName} onChange={(event) => setWorkspaceForm({ ...workspaceForm, androidAgentComponentName: event.target.value })} data-testid="input-android-agent-component-name" />

@@ -1,11 +1,14 @@
 import { eq } from "drizzle-orm";
 import { db, workspaceSettingsTable } from "@workspace/db";
 import { logger } from "./logger";
+import {
+  CANONICAL_ANDROID_AGENT_APK_URL,
+  isLegacyAndroidAgentApkUrl,
+} from "./androidAgentUrls";
 
 export const CURRENT_ANDROID_AGENT_RELEASE = {
   id: "24cadda690ee20a6076df16e374bc2381c023af02ebd6874df5677cb789cbcd7",
-  apkUrl:
-    "https://instashop-production-b72bfc65.up.railway.app/LockGuardAgent.apk",
+  apkUrl: CANONICAL_ANDROID_AGENT_APK_URL,
   signatureChecksum: "mTeUs_o8CqxFZBfJIuFz2HRrDTw1BB2rwbL-ITlrlio",
 };
 
@@ -19,16 +22,27 @@ export async function syncAndroidAgentReleaseSettings(): Promise<void> {
     .limit(1);
 
   const settings = existing?.settings ?? {};
-  if (settings.androidAgentReleaseId === CURRENT_ANDROID_AGENT_RELEASE.id) {
+  const releaseChanged =
+    settings.androidAgentReleaseId !== CURRENT_ANDROID_AGENT_RELEASE.id;
+  const oldApkUrl =
+    typeof settings.androidAgentApkUrl === "string"
+      ? settings.androidAgentApkUrl
+      : "";
+  const needsDomainMigration = isLegacyAndroidAgentApkUrl(oldApkUrl);
+  if (!releaseChanged && !needsDomainMigration) {
     return;
   }
 
   const updatedSettings = {
     ...settings,
-    androidAgentApkUrl: CURRENT_ANDROID_AGENT_RELEASE.apkUrl,
-    androidAgentSignatureChecksum:
-      CURRENT_ANDROID_AGENT_RELEASE.signatureChecksum,
-    androidAgentReleaseId: CURRENT_ANDROID_AGENT_RELEASE.id,
+    ...(releaseChanged
+      ? {
+          androidAgentApkUrl: CURRENT_ANDROID_AGENT_RELEASE.apkUrl,
+          androidAgentSignatureChecksum:
+            CURRENT_ANDROID_AGENT_RELEASE.signatureChecksum,
+          androidAgentReleaseId: CURRENT_ANDROID_AGENT_RELEASE.id,
+        }
+      : { androidAgentApkUrl: CURRENT_ANDROID_AGENT_RELEASE.apkUrl }),
   };
 
   await db

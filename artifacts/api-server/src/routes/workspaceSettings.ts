@@ -17,6 +17,7 @@ import {
   DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
   validateAndroidAgentQrSettings,
 } from "../lib/androidProvisioning";
+import { CANONICAL_ANDROID_AGENT_APK_URL } from "../lib/androidAgentUrls";
 
 const router: IRouter = Router();
 const settingsId = 1;
@@ -49,7 +50,7 @@ const defaultSettings = {
   upcomingAlerts: true,
   manualReminders: true,
   emailOtpEnabled: false,
-  androidAgentApkUrl: "",
+  androidAgentApkUrl: CANONICAL_ANDROID_AGENT_APK_URL,
   androidAgentComponentName: DEFAULT_ANDROID_AGENT_COMPONENT_NAME,
   androidAgentSignatureChecksum: "",
   frpAccountIds: [] as string[],
