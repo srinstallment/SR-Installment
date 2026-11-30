@@ -1999,17 +1999,18 @@ function ReportsPage() {
   const [collectionMonth, setCollectionMonth] = useState('');
   const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
   const payments = useListPayments(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
-  const collectionMonthLastDay = collectionMonth
-    ? new Date(Date.UTC(Number(collectionMonth.slice(0, 4)), Number(collectionMonth.slice(5, 7)), 0)).getUTCDate()
-    : 0;
-  const monthlyPayments = useListPayments(
-    collectionMonth
-      ? { from: `${collectionMonth}-01`, to: `${collectionMonth}-${String(collectionMonthLastDay).padStart(2, '0')}` }
-      : undefined,
-    { query: { enabled: Boolean(collectionMonth) } },
-  );
+  const allTimePayments = useListPayments();
   const paymentRows = payments.data || [];
-  const monthlyPaymentRows = collectionMonth ? monthlyPayments.data || [] : paymentRows;
+  const allTimePaymentRows = allTimePayments.data || [];
+  const allTimeRecordedPayments = allTimePaymentRows.filter((payment) => !payment.voidedAt);
+  const allTimeCashCollected = allTimeRecordedPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0,
+  );
+  const allTimeInstallmentCollected = allTimeRecordedPayments
+    .filter((payment) => payment.paymentType === 'Installment')
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const monthlyPaymentRows = collectionMonth ? allTimePaymentRows : paymentRows;
   const recordedPayments = paymentRows.filter((payment) => !payment.voidedAt);
   const voidedPayments = paymentRows.filter((payment) => Boolean(payment.voidedAt));
   const methodTotals = useMemo(() => {
@@ -2038,7 +2039,23 @@ function ReportsPage() {
   const selectedMonthLabel = collectionMonth
     ? new Intl.DateTimeFormat('en', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(`${collectionMonth}-01T12:00:00Z`))
     : '';
-  const selectedMonthCollected = monthlyCollections.find(([month]) => month === collectionMonth)?.[1] ?? 0;
+  const selectedMonthRecordedPayments = collectionMonth
+    ? allTimeRecordedPayments.filter((payment) => monthForWorkspace(payment.paidAt) === collectionMonth)
+    : [];
+  const selectedMonthInstallmentPayments = selectedMonthRecordedPayments
+    .filter((payment) => payment.paymentType === 'Installment');
+  const selectedMonthInstallmentsCollected = selectedMonthInstallmentPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0,
+  );
+  const selectedMonthInstallmentCount = new Set(
+    selectedMonthInstallmentPayments
+      .map((payment) => payment.installmentId)
+      .filter((installmentId): installmentId is string => Boolean(installmentId)),
+  ).size;
+  const selectedMonthAdvanceCollected = selectedMonthRecordedPayments
+    .filter((payment) => payment.paymentType === 'Advance')
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const monthlyOverdueByMonth = useMemo(() => {
     const overdueByMonth = new Map<string, { amount: number; count: number }>();
     for (const installment of monthlyInstallments.data || []) {
@@ -2065,7 +2082,7 @@ function ReportsPage() {
       ['Summary', 'Overdue schedule balance', '', report.data.overdueAmount, '', '', ''],
       ['Summary', 'Pending value', '', report.data.pendingValue, '', '', ''],
       ['Portfolio', 'Estimated purchase cost', '', report.data.portfolioPurchaseCost, '', '', ''],
-      ['Portfolio', 'Installment payments received', '', report.data.portfolioReceivedAmount, '', '', ''],
+      ['Portfolio', 'Installment payments received', '', allTimeInstallmentCollected, '', '', ''],
       ['Portfolio', 'Balance in market', '', report.data.portfolioMarketBalance, '', '', ''],
       ['Portfolio', 'Expected gross profit', '', report.data.portfolioExpectedProfit, '', '', ''],
       ['Portfolio', 'Profit received so far (estimate)', '', report.data.portfolioRealizedProfit, '', '', ''],
@@ -2087,7 +2104,7 @@ function ReportsPage() {
     {report.isLoading ? <LoadingPanel /> : report.isError || !report.data ? <QueryMessage error retry={() => void report.refetch()} /> : <>
       <div className="report-section-heading"><div><div className="eyebrow">SELECTED PERIOD</div><h2>Collections and obligations</h2></div><span className="report-period">{dateLabel(report.data.periodFrom)} — {dateLabel(report.data.periodTo)}</span></div>
       <div className="report-grid">{[
-        ['Collected', money(report.data.collectedAmount), 'Successfully recorded in this period'],
+        ['Total Cash Collected', allTimePayments.isLoading || allTimePayments.isError ? '—' : money(allTimeCashCollected), 'All-time cash collected (Advance + Installments)'],
         ['Transactions', report.data.transactionCount, 'Non-voided payment records'],
         ['Customers', report.data.activeCustomerCount, 'Customers with active finance'],
         ['Outstanding', money(report.data.outstandingAmount), 'Remaining scheduled balance'],
@@ -2098,7 +2115,7 @@ function ReportsPage() {
         <div className="report-panel-heading"><div><div className="eyebrow">ALL SAVED PLANS</div><h2>Installment portfolio financials</h2><p>Purchase cost and profit are estimates based on each plan’s saved markup.</p></div><span className="report-count"><FileText size={15} /> {report.data.portfolioPlans.length} plans</span></div>
         <div className="report-grid portfolio-report-stats">{[
           ['Estimated money spent', money(report.data.portfolioPurchaseCost), 'Estimated purchase cost'],
-          ['Installments collected', money(report.data.portfolioReceivedAmount), 'Advance is shown separately per plan'],
+          ['Collected Installments', allTimePayments.isLoading || allTimePayments.isError ? '—' : money(allTimeInstallmentCollected), 'All-time installments collected (excludes Advance)'],
           ['In the market', money(report.data.portfolioMarketBalance), 'Outstanding customer balances'],
           ['Expected gross profit', money(report.data.portfolioExpectedProfit), 'Estimated across all plans'],
           ['Profit received so far', money(report.data.portfolioRealizedProfit), 'Estimated proportion of collections'],
@@ -2112,9 +2129,10 @@ function ReportsPage() {
     {payments.isLoading ? <LoadingPanel /> : payments.isError ? null : <>
       <div className="report-detail-grid">
         <Panel className="report-detail-panel"><div className="report-panel-heading"><div><div className="eyebrow">SUCCESSFUL COLLECTIONS</div><h2>Monthly collections</h2><p>{collectionMonth ? 'Recorded payments and overdue installments due in the selected month.' : 'Recorded collections and overdue balances grouped by month in the selected period.'}</p></div><div className="monthly-month-actions"><label className="monthly-month-filter"><CalendarDays size={16} /><span className="sr-only">Filter collections by month</span><input type="month" aria-label="Filter collections by month" value={collectionMonth} onChange={(event) => setCollectionMonth(event.target.value)} /></label>{collectionMonth && <button className="text-action" type="button" onClick={() => setCollectionMonth('')}>All months</button>}</div></div>
-          {((collectionMonth && monthlyPayments.isLoading) || (monthlyCollections.length > 0 && monthlyInstallments.isLoading)) ? <div className="report-empty">Loading collections…</div> : ((collectionMonth && monthlyPayments.isError) || (monthlyCollections.length > 0 && monthlyInstallments.isError)) ? <div className="report-empty" role="alert">Monthly collections could not be loaded. <button className="text-action" type="button" onClick={() => { void monthlyPayments.refetch(); void monthlyInstallments.refetch(); }}>Retry</button></div> : collectionMonth ? <div className="monthly-collection-list">
-            <div data-testid="monthly-collection-collected"><span>Collected in {selectedMonthLabel}</span><strong>{money(selectedMonthCollected)}</strong></div>
-            <div className="monthly-overdue-row" data-testid="monthly-collection-overdue"><span>Overdue installments due in {selectedMonthLabel}<small>{monthlyOverdue.count} unpaid {monthlyOverdue.count === 1 ? 'installment' : 'installments'}</small></span><strong>{money(monthlyOverdue.amount)}</strong></div>
+          {((collectionMonth && (allTimePayments.isLoading || monthlyInstallments.isLoading)) || (monthlyCollections.length > 0 && monthlyInstallments.isLoading)) ? <div className="report-empty">Loading collections…</div> : ((collectionMonth && (allTimePayments.isError || monthlyInstallments.isError)) || (monthlyCollections.length > 0 && monthlyInstallments.isError)) ? <div className="report-empty" role="alert">Monthly collections could not be loaded. <button className="text-action" type="button" onClick={() => { void allTimePayments.refetch(); void monthlyInstallments.refetch(); }}>Retry</button></div> : collectionMonth ? <div className="monthly-collection-metrics" data-testid="monthly-collection-selected">
+            <div className="monthly-collection-metric" data-testid="monthly-collection-installments"><span>Installments</span><strong>{money(selectedMonthInstallmentsCollected)} ({selectedMonthInstallmentCount} {selectedMonthInstallmentCount === 1 ? 'installment' : 'installments'})</strong></div>
+            <div className="monthly-collection-metric monthly-overdue" data-testid="monthly-collection-overdue"><span>Overdue</span><strong>{money(monthlyOverdue.amount)} ({monthlyOverdue.count} {monthlyOverdue.count === 1 ? 'installment' : 'installments'})</strong></div>
+            <div className="monthly-collection-metric" data-testid="monthly-collection-advance"><span>Advance</span><strong>{money(selectedMonthAdvanceCollected)}</strong></div>
           </div> : monthlyCollections.length ? <div className="monthly-collection-list">{monthlyCollections.map(([month, amount]) => {
             const monthOverdue = monthlyOverdueByMonth.get(month) || { amount: 0, count: 0 };
             return <div className="monthly-collection-month" key={month} data-testid="monthly-collection-month">
