@@ -1,6 +1,9 @@
 export const DEFAULT_ANDROID_AGENT_COMPONENT_NAME =
   "app.instashops.deviceguard/.MyDeviceAdminReceiver";
 
+const LEGACY_ANDROID_AGENT_APK_URL =
+  "https://instashop-production-b72bfc65.up.railway.app/LockGuardAgent.apk";
+
 export type AndroidAgentQrSettings = {
   apkUrl: string;
   componentName: string;
@@ -112,13 +115,25 @@ export function createAndroidProvisioningPayload(
   if (!signatureChecksum) {
     throw new Error("Android signing-certificate checksum is invalid.");
   }
+  let apkUrl = settings.apkUrl;
+  if (apkUrl === LEGACY_ANDROID_AGENT_APK_URL) {
+    try {
+      const currentAppUrl = new URL(serverUrl);
+      if (currentAppUrl.protocol === "https:") {
+        apkUrl = new URL("/LockGuardAgent.apk", currentAppUrl).toString();
+      }
+    } catch {
+      // Preserve the configured URL if the request does not provide a valid
+      // public app URL. The QR will continue to use the saved setting.
+    }
+  }
   return {
     "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME":
       settings.componentName,
     "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM":
       signatureChecksum,
     "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION":
-      settings.apkUrl,
+      apkUrl,
     "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": true,
     "android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {
       server_url: serverUrl,
