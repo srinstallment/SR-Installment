@@ -109,6 +109,14 @@ const todayForWorkspace = () => new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 }).format(new Date());
+const monthForWorkspace = (value: string | Date) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date(value)).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}`;
+};
 const apiErrorMessage = (error: unknown, fallback: string) => {
   if (!error || typeof error !== 'object' || !('data' in error)) return fallback;
   const data = (error as { data?: unknown }).data;
@@ -466,12 +474,14 @@ function DashboardPage() {
   const health = useHealthCheck();
   const installments = useListInstallments();
   const reminders = useListReminders();
+  const payments = useListPayments();
   const retry = () => {
     void dashboard.refetch();
     void activity.refetch();
     void health.refetch();
     void installments.refetch();
     void reminders.refetch();
+    void payments.refetch();
   };
   if (dashboard.isLoading) return <LoadingPanel />;
   if (dashboard.isError || !dashboard.data) return <QueryMessage error retry={retry} />;
@@ -492,6 +502,16 @@ function DashboardPage() {
     0,
   );
   const currentMonth = today.slice(0, 7);
+  const recordedPayments = (payments.data ?? []).filter((payment) => !payment.voidedAt);
+  const advanceCollected = recordedPayments
+    .filter((payment) => payment.paymentType === 'Advance')
+    .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+  const installmentCollected = recordedPayments
+    .filter((payment) => payment.paymentType === 'Installment')
+    .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+  const thisMonthInstallmentCollected = recordedPayments
+    .filter((payment) => payment.paymentType === 'Installment' && monthForWorkspace(payment.paidAt) === currentMonth)
+    .reduce((total, payment) => total + Number(payment.amount || 0), 0);
   const unpaidInstallmentsThisMonth = unpaidInstallments.filter(
     (installment) => String(installment.dueDate).slice(0, 7) === currentMonth,
   );
@@ -505,7 +525,7 @@ function DashboardPage() {
       reminder.status !== 'Completed' && reminder.dueDate <= today,
   ).length;
   return <div className="enter">
-    <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching || installments.isFetching || reminders.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
+     <PageTitle eyebrow="YOUR SHOP, AT A GLANCE" title="Good morning." detail="A live view of your customer finance portfolio." action={<div className="toolbar-controls"><Button variant="outline" onClick={retry} disabled={dashboard.isFetching || activity.isFetching || health.isFetching || installments.isFetching || reminders.isFetching || payments.isFetching}><RefreshCw size={15} />Refresh</Button><span className={`connection-pill ${health.isError ? 'connection-offline' : ''}`} data-testid="status-api-connection"><span />{health.isLoading ? 'Checking connection' : health.isError ? 'Connection issue' : 'System connected'}</span></div>} />
     <div className="metric-grid">{metrics.map(({ label, value, icon: Icon, note, tone }) => <Panel className={`metric-card metric-${tone}`} key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={17} /></span></div><strong data-testid={`metric-${label.toLowerCase().replaceAll(' ', '-')}`}>{value}</strong><small>{note}</small></Panel>)}
       <Link href="/devices?offline=72h" className="dashboard-offline-link" data-testid="link-offline-devices">
         <Panel className="metric-card metric-offline">
@@ -519,7 +539,13 @@ function DashboardPage() {
       <Panel className="metric-card metric-blue" testId="dashboard-card-total-collected">
         <div className="metric-top"><span>Total collected</span><span className="metric-icon"><CircleDollarSign size={17} /></span></div>
         <strong data-testid="dashboard-total-collected">{money(d.collectedAmount)}</strong>
-        <small>Payments recorded to date</small>
+        <small data-testid="dashboard-total-collected-breakdown">
+          {payments.isError
+            ? 'Payment breakdown could not be loaded'
+            : payments.isLoading
+              ? 'Loading payment breakdown'
+              : `Advance: ${money(advanceCollected)} · Installments: ${money(installmentCollected)}`}
+        </small>
       </Panel>
       <Panel className="metric-card metric-amber" testId="dashboard-card-pending-installments">
         <div className="metric-top"><span>Pending installments</span><span className="metric-icon"><CreditCard size={17} /></span></div>
@@ -559,6 +585,13 @@ function DashboardPage() {
               ? 'Loading installment records'
               : `${money(unpaidInstallmentBalanceThisMonth)} remaining due this month`}
         </small>
+      </Panel>
+      <Panel className="metric-card metric-blue" testId="dashboard-card-installments-collected-month">
+        <div className="metric-top"><span>This month installments collected</span><span className="metric-icon"><CircleDollarSign size={17} /></span></div>
+        <strong data-testid="dashboard-installments-collected-month">
+          {payments.isLoading || payments.isError ? '—' : money(thisMonthInstallmentCollected)}
+        </strong>
+        <small>Monthly installments paid this month</small>
       </Panel>
     </div>
     <div className="summary-grid">
