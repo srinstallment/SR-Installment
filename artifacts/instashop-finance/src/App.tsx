@@ -335,7 +335,7 @@ function Shell({ children }: { children: ReactNode }) {
   return <div className="app-frame">
     {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation" data-testid="button-close-navigation" />}
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
-      <Link className="brand" href="/" data-testid="link-brand-home"><img src={`${basePath}/logo.svg`} alt="" /><span>SR Installment<span>INSTALLMENT MANAGEMENT</span></span></Link>
+      <Link className="brand" href="/" data-testid="link-brand-home"><img src={`${basePath}/logo.svg`} alt="" /><span>SR Installment</span></Link>
       <div className="workspace-tag"><span className="workspace-dot" /> SHOP FINANCE</div>
       <nav aria-label="Main navigation">{navItems.map(({ href, label, icon: Icon }) => <Link key={href} href={href} onClick={() => setMobileNav(false)} className={`nav-link ${path === href ? 'nav-active' : ''}`} data-testid={`nav-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></Link>)}</nav>
       <div className="sidebar-bottom">
