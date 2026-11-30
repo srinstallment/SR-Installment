@@ -36,6 +36,8 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
     policy.setLocationEnabled(admin, true)
 }
 grantLocationPermissions()
+         AgentPrefs(context).locationSharingEnabled = true
+            
 
             policy.setUninstallBlocked(admin, packageName, true)
             policy.setLockTaskPackages(admin, arrayOf(packageName))
