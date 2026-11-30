@@ -7,9 +7,9 @@ import {
 } from "./androidAgentUrls";
 
 export const CURRENT_ANDROID_AGENT_RELEASE = {
-  id: "24cadda690ee20a6076df16e374bc2381c023af02ebd6874df5677cb789cbcd7",
+  id: "393d69c9bdf344b6eaaf6980e71dbc60205861b7524ddda09153e0a496de2fd9",
   apkUrl: CANONICAL_ANDROID_AGENT_APK_URL,
-  signatureChecksum: "mTeUs_o8CqxFZBfJIuFz2HRrDTw1BB2rwbL-ITlrlio",
+  signatureChecksum: "6Sq5OhUj5aufL5kSo0qrM7wwrfrPd8pNdaFhi1dcn8I",
 };
 
 export async function syncAndroidAgentReleaseSettings(): Promise<void> {
