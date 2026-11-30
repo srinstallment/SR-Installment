@@ -1735,7 +1735,7 @@ function InstallmentsPage() {
     <div className="finance-summary-grid">
       <Panel className="finance-summary-card"><span>Total installment plans</span><strong>{devices.isLoading || otherPlans.isLoading ? '—' : totalPlans + (otherPlans.data?.length || 0)}</strong><small>Phones and other financed items</small></Panel>
       <Panel className="finance-summary-card"><span>Total financed</span><strong>{money(totalFinanced)}</strong><small>Across all portfolio plans</small></Panel>
-      <Panel className="finance-summary-card"><span>Collected payments</span><strong>{money(totalCollected)}</strong><small>Recorded against schedules</small></Panel>
+      <Panel className="finance-summary-card"><span>Collected Installments</span><strong>{money(totalCollected)}</strong><small>All-time installments collected (excludes Advance)</small></Panel>
       <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(totalOutstanding)}</strong><small>Still due from customers</small></Panel>
     </div>
     <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Installment portfolio</h2><span className="count-chip">{rows.length} plans</span></div><div className="toolbar-controls portfolio-controls">
