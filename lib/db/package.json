@@ -12,6 +12,7 @@
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts",
     "generate": "drizzle-kit generate --config ./drizzle.config.ts",
     "migrate": "drizzle-kit migrate --config ./drizzle.config.ts && pnpm run ensure-other-item-plans && pnpm run ensure-device-location-columns && pnpm run ensure-advance-finance-columns && pnpm run ensure-device-token-generation && pnpm run ensure-device-reprovisioning",
+    "bootstrap": "node ./scripts/bootstrap-empty-database.mjs",
     "ensure-other-item-plans": "node ./scripts/ensure-other-item-plans.mjs",
     "ensure-device-location-columns": "node ./scripts/ensure-device-location-columns.mjs",
     "ensure-advance-finance-columns": "node ./scripts/ensure-advance-finance-columns.mjs",
