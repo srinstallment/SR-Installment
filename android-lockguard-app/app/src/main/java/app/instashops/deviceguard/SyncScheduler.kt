@@ -17,6 +17,7 @@ object SyncScheduler {
     private const val OFFLINE_UNLOCK_EXPIRY_WORK = "lockguard-offline-unlock-expiry"
     private const val GRACE_UNLOCK_EXPIRY_WORK = "lockguard-grace-unlock-expiry"
     private const val OFFLINE_RELEASE_REPORT_WORK = "lockguard-offline-release-report"
+    private const val RELEASE_ACKNOWLEDGMENT_RETRY_WORK = "lockguard-release-acknowledgment-retry"
 
     fun schedule(context: Context) {
         if (AgentPrefs(context).pendingOfflineRelease) {
@@ -40,6 +41,18 @@ object SyncScheduler {
             IMMEDIATE_WORK,
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<AgentSyncWorker>().build(),
+        )
+    }
+
+    fun enqueueReleaseAcknowledgmentRetry(context: Context) {
+        val request = OneTimeWorkRequestBuilder<AgentSyncWorker>()
+            .setInitialDelay(30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            RELEASE_ACKNOWLEDGMENT_RETRY_WORK,
+            ExistingWorkPolicy.KEEP,
+            request,
         )
     }
 

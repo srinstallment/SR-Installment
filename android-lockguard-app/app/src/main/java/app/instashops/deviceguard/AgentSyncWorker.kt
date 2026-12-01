@@ -18,8 +18,13 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
     override fun doWork(): Result {
         val pendingReleaseId = prefs.pendingReleaseCommandId
         if (pendingReleaseId.isNotBlank()) {
-            AgentReleaseProcessor(applicationContext).complete(pendingReleaseId)
-            return Result.success()
+            return when (
+                AgentReleaseProcessor(applicationContext).complete(pendingReleaseId)
+            ) {
+                AgentReleaseResult.ACKNOWLEDGMENT_PENDING -> Result.retry()
+                AgentReleaseResult.CONFIRMED -> Result.success()
+                AgentReleaseResult.FAILED -> Result.success()
+            }
         }
         if (prefs.pendingOfflineRelease) {
             SyncScheduler.enqueueOfflineReleaseReport(applicationContext)

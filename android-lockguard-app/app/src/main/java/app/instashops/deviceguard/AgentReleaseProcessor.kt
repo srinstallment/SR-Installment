@@ -17,6 +17,10 @@ class AgentReleaseProcessor(context: Context) {
     fun complete(commandId: String): AgentReleaseResult {
         if (commandId.isBlank()) return AgentReleaseResult.FAILED
         prefs.pendingReleaseCommandId = commandId
+        // Device Owner removal can close the app on some Android builds.
+        // Persist a retry first so the release acknowledgment can still reach
+        // the server after this process stops.
+        SyncScheduler.enqueueReleaseAcknowledgmentRetry(appContext)
 
         val released = if (policy.isDeviceOwner()) {
             policy.releaseDeviceOwner()
