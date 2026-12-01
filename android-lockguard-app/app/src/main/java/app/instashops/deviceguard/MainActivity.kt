@@ -79,7 +79,7 @@ class MainActivity : Activity() {
         }
         if (prefs.enrollmentToken != null) {
             content.post { startProvisionedEnrollmentFlow() }
-        } else if (prefs.serverBaseUrl == BuildConfig.DEFAULT_SERVER_URL) {
+        } else if (!prefs.hasConfiguredServer) {
             showConfigureServer()
         }
     }

@@ -29,6 +29,9 @@ class AgentPrefs(context: Context) {
         )
         set(value) { prefs.edit().putString(KEY_SERVER_URL, normalizeBaseUrl(value)).apply() }
 
+    val hasConfiguredServer: Boolean
+        get() = prefs.contains(KEY_SERVER_URL)
+
     var shopPhone: String
         get() = prefs.getString(KEY_SHOP_PHONE, "").orEmpty()
         set(value) { prefs.edit().putString(KEY_SHOP_PHONE, value.trim()).apply() }
