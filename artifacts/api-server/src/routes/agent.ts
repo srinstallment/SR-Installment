@@ -795,6 +795,7 @@ router.post(
     }
 
     const applied = body.data.result === "applied";
+    const releaseFinalized = applied && command.action === "release";
     const actionStatus: Record<string, DeviceStatus> = {
       lock: "Locked",
       unlock: "Active",
@@ -811,19 +812,36 @@ router.post(
           resultDetails: body.data.details ?? null,
         })
         .where(eq(deviceCommandsTable.id, command.id));
+      if (releaseFinalized) {
+        await tx
+          .update(deviceCommandsTable)
+          .set({
+            status: "failed",
+            resultDetails: "Cancelled because the phone release was confirmed.",
+          })
+          .where(
+            and(
+              eq(deviceCommandsTable.deviceId, deviceId),
+              eq(deviceCommandsTable.status, "queued"),
+              ne(deviceCommandsTable.id, command.id),
+            ),
+          );
+      }
       const restoredStatus = (command.previousDeviceStatus ??
         (command.action === "unlock" ? "Locked" : "Grace Period")) as DeviceStatus;
-      const [nextCommand] = await tx
-        .select({ action: deviceCommandsTable.action })
-        .from(deviceCommandsTable)
-        .where(
-          and(
-            eq(deviceCommandsTable.deviceId, deviceId),
-            eq(deviceCommandsTable.status, "queued"),
-          ),
-        )
-        .orderBy(asc(deviceCommandsTable.createdAt))
-        .limit(1);
+      const [nextCommand] = releaseFinalized
+        ? []
+        : await tx
+            .select({ action: deviceCommandsTable.action })
+            .from(deviceCommandsTable)
+            .where(
+              and(
+                eq(deviceCommandsTable.deviceId, deviceId),
+                eq(deviceCommandsTable.status, "queued"),
+              ),
+            )
+            .orderBy(asc(deviceCommandsTable.createdAt))
+            .limit(1);
       const queuedStatus: Record<string, DeviceStatus> = {
         lock: "Lock Queued",
         unlock: "Unlock Queued",
@@ -833,12 +851,14 @@ router.post(
       await tx
         .update(devicesTable)
         .set({
-          status: nextCommand
-            ? queuedStatus[nextCommand.action]
-            : applied
-              ? actionStatus[command.action]
-              : restoredStatus,
-          ...(applied && command.action === "release"
+          status: releaseFinalized
+            ? "Released"
+            : nextCommand
+              ? queuedStatus[nextCommand.action]
+              : applied
+                ? actionStatus[command.action]
+                : restoredStatus,
+          ...(releaseFinalized
             ? {
                 agentEnrolled: false,
                 agentTokenHash: null,

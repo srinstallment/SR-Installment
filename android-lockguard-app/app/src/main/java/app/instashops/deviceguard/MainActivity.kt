@@ -721,9 +721,39 @@ class MainActivity : Activity() {
             return
         }
         Thread {
-            val result = runCatching { AgentApiClient(this).checkIn() }
+            val result = runCatching {
+                val response = AgentApiClient(this).checkIn()
+                val commands = response.optJSONArray("pendingCommands")
+                val releaseCommand = (0 until (commands?.length() ?: 0))
+                    .mapNotNull { index -> commands?.optJSONObject(index) }
+                    .firstOrNull { command -> command.optString("action") == "release" }
+                val releaseResult = releaseCommand
+                    ?.optString("id")
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { commandId -> AgentReleaseProcessor(this).complete(commandId) }
+                response to releaseResult
+            }
             runOnUiThread {
-                result.onSuccess { response ->
+                result.onSuccess { (response, releaseResult) ->
+                    if (releaseResult == AgentReleaseResult.CONFIRMED) {
+                        refreshDetails()
+                        Toast.makeText(
+                            this,
+                            "Release confirmed. You can now uninstall LockGuard and reset the phone.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@onSuccess
+                    }
+                    if (releaseResult == AgentReleaseResult.ACKNOWLEDGMENT_PENDING) {
+                        refreshDetails()
+                        SyncScheduler.enqueueNow(this)
+                        Toast.makeText(
+                            this,
+                            "The phone was released locally. Keep LockGuard installed while server confirmation retries.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        return@onSuccess
+                    }
                     val frpAccountIdsChanged = prefs.acceptServerExtras(response)
                     prefs.acceptEnforcementSchedule(response)
                     val device = response.optJSONObject("device")
@@ -748,7 +778,15 @@ class MainActivity : Activity() {
                     }
                     refreshDetails()
                     SyncScheduler.enqueueNow(this)
-                    Toast.makeText(this, "Device status synchronized.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        if (releaseResult == AgentReleaseResult.FAILED) {
+                            "Android could not release Device Owner. Keep LockGuard installed and contact the shop."
+                        } else {
+                            "Device status synchronized."
+                        },
+                        if (releaseResult == AgentReleaseResult.FAILED) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                    ).show()
                     if (prefs.cachedStatus == "Locked") openLockScreen()
                 }.onFailure {
                     Toast.makeText(this, it.message ?: "Could not reach the server.", Toast.LENGTH_LONG).show()
