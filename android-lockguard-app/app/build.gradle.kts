@@ -34,12 +34,12 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://your-server.example\"")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://www.srinstallment.com\"")
         }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
-            buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://your-server.example\"")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://www.srinstallment.com\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

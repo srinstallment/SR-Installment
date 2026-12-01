@@ -1,6 +1,7 @@
 package app.instashops.deviceguard
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import android.os.SystemClock
 import org.json.JSONObject
@@ -23,7 +24,9 @@ class AgentPrefs(context: Context) {
     private val keyAlias = "lockguard_agent_token_key"
 
     var serverBaseUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, BuildConfig.DEFAULT_SERVER_URL).orEmpty()
+        get() = normalizeBaseUrl(
+            prefs.getString(KEY_SERVER_URL, BuildConfig.DEFAULT_SERVER_URL).orEmpty(),
+        )
         set(value) { prefs.edit().putString(KEY_SERVER_URL, normalizeBaseUrl(value)).apply() }
 
     var shopPhone: String
@@ -467,6 +470,16 @@ class AgentPrefs(context: Context) {
             if (normalized.endsWith(suffix, ignoreCase = true)) {
                 normalized = normalized.dropLast(suffix.length).trimEnd('/')
             }
+        }
+        if (normalized.equals("https://your-server.example", ignoreCase = true)) {
+            return BuildConfig.DEFAULT_SERVER_URL
+        }
+        val uri = Uri.parse(normalized)
+        if (
+            uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("srinstallment.com", ignoreCase = true)
+        ) {
+            return BuildConfig.DEFAULT_SERVER_URL
         }
         return normalized
     }
