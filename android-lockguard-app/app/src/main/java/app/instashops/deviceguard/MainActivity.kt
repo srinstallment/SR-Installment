@@ -212,6 +212,7 @@ class MainActivity : Activity() {
         }
         locationSharingCard.addView(locationSharingButton)
         content.addView(locationSharingCard)
+        locationSharingCard.visibility = View.GONE
 
         content.addView(button("Check In With Server Now", Color.rgb(37, 99, 235)) {
             doCheckIn()
