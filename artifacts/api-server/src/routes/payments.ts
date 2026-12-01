@@ -222,12 +222,38 @@ async function refreshInstallmentTotals(
 
   if (complete && device.status !== "Released") {
     if (device.agentEnrolled) {
-      await tx.insert(deviceCommandsTable).values({
-        deviceId,
-        action: "release",
-        previousDeviceStatus: device.status,
-        requestedBy: "admin",
-      });
+      const [pendingRelease] = await tx
+        .select({ id: deviceCommandsTable.id })
+        .from(deviceCommandsTable)
+        .where(
+          and(
+            eq(deviceCommandsTable.deviceId, device.id),
+            eq(deviceCommandsTable.status, "queued"),
+            eq(deviceCommandsTable.action, "release"),
+          ),
+        )
+        .limit(1);
+      await tx
+        .update(deviceCommandsTable)
+        .set({
+          status: "failed",
+          resultDetails: "Superseded by the final payoff release.",
+        })
+        .where(
+          and(
+            eq(deviceCommandsTable.deviceId, device.id),
+            eq(deviceCommandsTable.status, "queued"),
+            ne(deviceCommandsTable.action, "release"),
+          ),
+        );
+      if (!pendingRelease) {
+        await tx.insert(deviceCommandsTable).values({
+          deviceId,
+          action: "release",
+          previousDeviceStatus: device.status,
+          requestedBy: "admin",
+        });
+      }
       await tx
         .update(devicesTable)
         .set({ status: "Release Queued" })

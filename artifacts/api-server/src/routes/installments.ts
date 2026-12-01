@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, eq, ilike, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, isNull, lt, ne, or, sql } from "drizzle-orm";
 import {
   ListInstallmentsQueryParams,
   ListInstallmentsResponse,
@@ -251,12 +251,38 @@ router.post(
       let unlockQueued = false;
       let releaseQueued = false;
       if (fullyPaid && device?.agentEnrolled) {
-        await tx.insert(deviceCommandsTable).values({
-          deviceId: device.id,
-          action: "release",
-          previousDeviceStatus: device.status,
-          requestedBy: req.adminUserId ?? "system",
-        });
+        const [pendingRelease] = await tx
+          .select({ id: deviceCommandsTable.id })
+          .from(deviceCommandsTable)
+          .where(
+            and(
+              eq(deviceCommandsTable.deviceId, device.id),
+              eq(deviceCommandsTable.status, "queued"),
+              eq(deviceCommandsTable.action, "release"),
+            ),
+          )
+          .limit(1);
+        await tx
+          .update(deviceCommandsTable)
+          .set({
+            status: "failed",
+            resultDetails: "Superseded by the final payoff release.",
+          })
+          .where(
+            and(
+              eq(deviceCommandsTable.deviceId, device.id),
+              eq(deviceCommandsTable.status, "queued"),
+              ne(deviceCommandsTable.action, "release"),
+            ),
+          );
+        if (!pendingRelease) {
+          await tx.insert(deviceCommandsTable).values({
+            deviceId: device.id,
+            action: "release",
+            previousDeviceStatus: device.status,
+            requestedBy: req.adminUserId ?? "system",
+          });
+        }
         await tx
           .update(devicesTable)
           .set({ status: "Release Queued" })
