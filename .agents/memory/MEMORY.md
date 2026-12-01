@@ -4,3 +4,4 @@
 - [Drizzle timestamp aggregates](drizzle-timestamp-aggregates.md) — Decode raw SQL timestamp aggregates before reusing them as Date values.
 - [InstaShop schema baseline](instashop-schema-baseline.md) — The existing database has schema changes without matching Drizzle migration history; avoid replaying the full migration log.
 - [Location reporting consent](location-reporting-consent.md) — Keep device location sharing off until a separate, explicit on-device opt-in.
+- [LockGuard release acknowledgment](lockguard-release-acknowledgment.md) — Persist an acknowledgment retry before clearing Device Owner; Android may close the app during release.
