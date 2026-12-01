@@ -494,9 +494,9 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(8), dp(20), 0)
         }
         val url = EditText(this).apply {
-            hint = "https://your-server.example"
+            hint = "https://www.srinstallment.com"
             setSingleLine(true)
-            setText(prefs.serverBaseUrl.takeUnless { it == BuildConfig.DEFAULT_SERVER_URL }.orEmpty())
+            setText(prefs.serverBaseUrl)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
