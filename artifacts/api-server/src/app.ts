@@ -3,6 +3,7 @@ import pinoHttp from "pino-http";
 import cookieParser from "cookie-parser";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import router from "./routes";
 import { logger } from "./lib/logger";
 
@@ -54,8 +55,8 @@ app.use("/api", router);
 // In Replit the web artifact remains separately served through its managed workflow.
 if (process.env.NODE_ENV === "production") {
   const publicDir = path.resolve(
-    process.cwd(),
-    "artifacts/instashop-finance/dist/public",
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../instashop-finance/dist/public",
   );
   const indexPath = path.join(publicDir, "index.html");
   if (existsSync(indexPath)) {
