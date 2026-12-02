@@ -11,17 +11,21 @@ starts empty; no customer, device, payment, or demo-login records are inserted.
    the root `Dockerfile` builds the SR Installment admin and API together.
 2. Set the variables listed below on the application service. Use the PostgreSQL
    service's generated `DATABASE_URL`; do not commit it to this repository.
-3. The root Dockerfile applies pending journaled migrations and the safe schema
+3. The API startup uses the guarded empty-database bootstrap and safe schema
    setup scripts before starting the API:
 
    ```sh
-   pnpm --filter @workspace/db run migrate
+   pnpm --filter @workspace/api-server run start
    ```
 
-   The command uses the application service's `DATABASE_URL`. A migration
-   failure stops the app before it accepts traffic. Migrations create schema
-   only; they do not load sample records or overwrite existing business data.
-   Do not configure a second pre-deploy migration command for this service.
+   The command uses the application service's `DATABASE_URL`. On an empty
+   database, the bootstrap applies the committed migrations while holding a
+   PostgreSQL advisory lock. If Drizzle's migration ledger already exists, it
+   resumes any pending migrations. On a complete legacy schema without that
+   ledger, it leaves existing tables and data in place, then applies the safe
+   additive setup scripts. An untracked partial schema is rejected rather than
+   overwritten. Do not configure a second pre-deploy migration command for
+   this service.
 4. Configure the app service to build from the repository root with `Dockerfile`.
    The app reads Railway's `PORT` and uses `/api/healthz` for its health check.
 5. Set `PUBLIC_APP_URL` to the full HTTPS Railway domain and redeploy so enrollment
@@ -113,8 +117,9 @@ actually applied.
 - Health: `GET /api/healthz`
 - The due-date/grace worker runs in the API process and checks on a one-minute
   interval.
-- Production schema changes run through the journaled migration command before
-  the API starts. Do not use `drizzle-kit push` or schema-push commands.
+- New empty databases are initialized by the guarded startup bootstrap.
+  Intentional schema changes still require a reviewed migration; do not use
+  `drizzle-kit push` or schema-push commands against production.
 - Use the app's audit/activity and email-log views when reconciling shop records.
 
 This package is a Railway-deployable admin/API foundation, not a ready-to-install
