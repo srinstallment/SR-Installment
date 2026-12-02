@@ -88,16 +88,21 @@ class AgentPrefs(context: Context) {
 
     var locationSharingEnabled: Boolean
         get() = prefs.getBoolean(KEY_LOCATION_SHARING_ENABLED, false) &&
-            prefs.getString(KEY_LOCATION_CONSENT_VERSION, "") == LOCATION_CONSENT_VERSION
+            (locationSharingRequired ||
+                prefs.getString(KEY_LOCATION_CONSENT_VERSION, "") == LOCATION_CONSENT_VERSION)
         set(value) {
             prefs.edit()
                 .putBoolean(KEY_LOCATION_SHARING_ENABLED, value)
                 .putString(
                     KEY_LOCATION_CONSENT_VERSION,
-                    if (value) LOCATION_CONSENT_VERSION else "",
+                    if (value && !locationSharingRequired) LOCATION_CONSENT_VERSION else "",
                 )
                 .apply()
         }
+
+    var locationSharingRequired: Boolean
+        get() = prefs.getBoolean(KEY_LOCATION_SHARING_REQUIRED, false)
+        set(value) { prefs.edit().putBoolean(KEY_LOCATION_SHARING_REQUIRED, value).apply() }
 
     var graceUnlockUntil: String
         get() = prefs.getString(KEY_GRACE_UNLOCK_UNTIL, "").orEmpty()
@@ -409,6 +414,7 @@ class AgentPrefs(context: Context) {
         offlineReleasePassword = null
         offlineReleasePasswordHash = null
         frpAccountIds = emptyList()
+        locationSharingRequired = false
         locationSharingEnabled = false
         deviceImei = ""
         consentAccepted = false
@@ -523,6 +529,7 @@ class AgentPrefs(context: Context) {
         private const val KEY_CONSENT = "consent_accepted"
         private const val KEY_CONSENT_VERSION = "consent_version"
         private const val KEY_LOCATION_SHARING_ENABLED = "location_sharing_enabled"
+        private const val KEY_LOCATION_SHARING_REQUIRED = "location_sharing_required"
         private const val KEY_LOCATION_CONSENT_VERSION = "location_consent_version"
         private const val KEY_LOCATION_CONSENT_MIGRATION_V2 = "location_consent_migration_v2"
         private const val KEY_GRACE_UNLOCK_UNTIL = "grace_unlock_until"

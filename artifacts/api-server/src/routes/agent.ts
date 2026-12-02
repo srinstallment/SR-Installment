@@ -511,10 +511,59 @@ router.post(
       );
     const releaseInProgress =
       row.status === "Release Queued" || row.status === "Released";
+    const locationSharingRequired =
+      enforcementSchedule.nextDueAt !== null &&
+      locationStatusAllowed &&
+      !releaseInProgress;
     const requestedLocationSharing = body.data.locationSharingEnabled;
-    if (
-      releaseInProgress ||
-      !locationStatusAllowed ||
+    if (releaseInProgress || !locationStatusAllowed) {
+      const disabledLocationState = {
+        locationSharingEnabled: false,
+        lastLatitude: null,
+        lastLongitude: null,
+        lastLocationAccuracy: null,
+        lastLocationAt: null,
+      };
+      await db
+        .update(devicesTable)
+        .set(disabledLocationState)
+        .where(eq(devicesTable.id, deviceId));
+      Object.assign(row, disabledLocationState);
+    } else if (locationSharingRequired) {
+      const requiredLocationState = {
+        locationSharingEnabled: true,
+      };
+      await db
+        .update(devicesTable)
+        .set(requiredLocationState)
+        .where(eq(devicesTable.id, deviceId));
+      Object.assign(row, requiredLocationState);
+      const coordinatesPresent =
+        body.data.latitude !== undefined &&
+        body.data.longitude !== undefined &&
+        body.data.accuracy !== undefined &&
+        body.data.capturedAt !== undefined;
+      const capturedAt = coordinatesPresent ? body.data.capturedAt! : null;
+      const now = new Date();
+      const captureTimeIsRecent =
+        capturedAt !== null &&
+        capturedAt.getTime() >= now.getTime() - MAX_LOCATION_AGE_MS &&
+        capturedAt.getTime() <= now.getTime() + MAX_LOCATION_FUTURE_SKEW_MS;
+      if (captureTimeIsRecent) {
+        const locationUpdate = {
+          ...requiredLocationState,
+          lastLatitude: body.data.latitude!,
+          lastLongitude: body.data.longitude!,
+          lastLocationAccuracy: body.data.accuracy!,
+          lastLocationAt: capturedAt,
+        };
+        await db
+          .update(devicesTable)
+          .set(locationUpdate)
+          .where(eq(devicesTable.id, deviceId));
+        Object.assign(row, locationUpdate);
+      }
+    } else if (
       requestedLocationSharing === false ||
       (requestedLocationSharing === true &&
         body.data.locationConsentVersion !== LOCATION_CONSENT_VERSION)
@@ -673,6 +722,7 @@ router.post(
     res.json(
       AgentCheckInResponse.parse({
         device: toDeviceView(row),
+        locationSharingRequired,
         shopPaymentDetails,
         offlineReleasePassword: offlineReleaseCredential.password,
         offlineReleasePasswordHash: offlineReleaseCredential.hash,

@@ -63,7 +63,13 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         prefs.graceDays = device.optInt("graceDays", 0)
         prefs.lockMessage = device.optString("lockMessage", "")
         if (serverTime == null) prefs.lastSyncedAt = Instant.now().toString()
-        if (
+        prefs.locationSharingRequired =
+            response.optBoolean("locationSharingRequired", false)
+        if (prefs.locationSharingRequired) {
+            if (policy.grantLocationPermissions()) {
+                prefs.locationSharingEnabled = true
+            }
+        } else if (
             device.has("locationSharingEnabled") &&
             !device.optBoolean("locationSharingEnabled", false) &&
             prefs.locationSharingEnabled

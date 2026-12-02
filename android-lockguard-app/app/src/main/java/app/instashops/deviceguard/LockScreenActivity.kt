@@ -195,13 +195,23 @@ class LockScreenActivity : Activity() {
 
         if (prefs.locationSharingEnabled) {
             val locationCard = card()
-            locationCard.addView(text("LOCATION SHARING", 12f, Color.rgb(255, 197, 97), true))
             locationCard.addView(text(
-                "Location sharing is on. Check-ins may send updates while locked. You can stop future reports here without changing payment or lock status.",
+                if (prefs.locationSharingRequired) "LOCATION REQUIRED UNTIL PAID OFF"
+                else "LOCATION SHARING",
+                12f,
+                Color.rgb(255, 197, 97),
+                true,
+            ))
+            locationCard.addView(text(
+                if (prefs.locationSharingRequired) {
+                    "Location sharing cannot be turned off while installments remain unpaid. It stops after payoff and device release."
+                } else {
+                    "Location sharing is on. Check-ins may send updates while locked. You can stop future reports here without changing payment or lock status."
+                },
                 13f,
                 Color.rgb(233, 218, 224),
             ))
-            locationCard.addView(actionButton("Stop location sharing", Color.rgb(103, 46, 61)) {
+            if (!prefs.locationSharingRequired) locationCard.addView(actionButton("Stop location sharing", Color.rgb(103, 46, 61)) {
                 AlertDialog.Builder(this)
                     .setTitle("Stop location sharing?")
                     .setMessage("The app will stop reading and sending location immediately. The saved point is cleared at the next successful check-in.")

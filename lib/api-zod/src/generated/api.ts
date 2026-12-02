@@ -1537,6 +1537,7 @@ export const AgentCheckInResponse = zod.object({
   "offlineAlertLevel": zod.enum(['online', 'warning', 'critical']).optional(),
   "createdAt": zod.coerce.date()
 }),
+  "locationSharingRequired": zod.boolean(),
   "shopPaymentDetails": zod.object({
   "shopName": zod.string(),
   "supportPhone": zod.string(),

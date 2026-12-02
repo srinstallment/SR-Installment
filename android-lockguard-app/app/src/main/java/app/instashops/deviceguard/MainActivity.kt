@@ -197,10 +197,10 @@ class MainActivity : Activity() {
         content.addView(diagnostics)
 
         locationSharingCard = card()
-        locationSharingCard.addView(text("OPTIONAL LOCATION SHARING", 11f, Color.rgb(166, 182, 211), true))
+        locationSharingCard.addView(text("LOCATION SHARING", 11f, Color.rgb(166, 182, 211), true))
         locationSharingCard.addView(spacer(7))
         locationSharingCard.addView(text(
-            "Location is off by default. If enabled, the shop can see the latest location sent during check-ins, including while locked. It is not continuous sensor streaming: background checks are scheduled about every 30 minutes, and checks can happen about once a minute while the app is open. Android may delay background checks. Sharing stops when you turn it off or the device is released.",
+            "While any installment remains unpaid, location sharing is required and cannot be turned off. The shop receives the latest available location during check-ins, not continuous tracking. Sharing becomes optional after payoff and stops when the device is released.",
             13f,
             Color.rgb(204, 215, 236),
         ))
@@ -310,8 +310,10 @@ class MainActivity : Activity() {
             else Color.rgb(166, 182, 211),
         )
         locationSharingButton.text =
-            if (prefs.locationSharingEnabled) "Stop location sharing"
+            if (prefs.locationSharingRequired) "Required until paid off"
+            else if (prefs.locationSharingEnabled) "Stop location sharing"
             else "Enable location sharing"
+        locationSharingButton.isEnabled = !prefs.locationSharingRequired
         locationSharingButton.background = rounded(
             if (prefs.locationSharingEnabled) Color.rgb(84, 43, 55)
             else Color.rgb(38, 51, 74),
@@ -320,6 +322,14 @@ class MainActivity : Activity() {
     }
 
     private fun showLocationSharingDialog() {
+        if (prefs.locationSharingRequired) {
+            Toast.makeText(
+                this,
+                "Location sharing is required until all installments are paid.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         if (!prefs.locationSharingEnabled) {
             AlertDialog.Builder(this)
                 .setTitle("Enable location sharing?")
