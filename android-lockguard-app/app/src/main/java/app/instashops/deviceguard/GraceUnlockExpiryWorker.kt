@@ -42,7 +42,6 @@ class GraceUnlockExpiryWorker(
         }
         if (prefs.cachedStatus == "Locked") {
             LockNotifications.show(applicationContext)
-            policy.lockNow()
             return Result.success()
         }
 
@@ -54,7 +53,6 @@ class GraceUnlockExpiryWorker(
             prefs.cachedStatus = "Locked"
             prefs.lockMessage = "The agreed grace period has ended. Connect to the server or contact the shop."
             LockNotifications.show(applicationContext)
-            policy.lockNow()
         } else if (today.isAfter(due)) {
             prefs.cachedStatus = "Grace Period"
         }

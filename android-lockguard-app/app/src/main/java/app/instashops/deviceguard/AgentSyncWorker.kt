@@ -56,7 +56,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (serverTime != null) {
             prefs.lastSyncedAt = serverTime.toString()
         }
-        val previousStatus = prefs.cachedStatus
         val status = device.optString("status", "Pending")
         prefs.cachedStatus = status
         prefs.nextDueDate = device.optString("nextDueDate", "").take(10)
@@ -82,7 +81,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
 
         if (status == "Locked" && !prefs.isOfflineUnlockActive()) {
             LockNotifications.show(applicationContext)
-            if (previousStatus != "Locked") policy.lockNow()
         } else if (status == "Active" || status == "Grace Period" || status == "Released") {
             LockNotifications.dismiss(applicationContext)
         } else if (prefs.isOfflineUnlockActive()) {
@@ -103,7 +101,7 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
                         prefs.cachedStatus = "Locked"
                         prefs.lockMessage = command.optString("message", "")
                         LockNotifications.show(applicationContext)
-                        policy.lockNow()
+                        true
                     }
                     "unlock" -> {
                         prefs.cachedStatus = "Active"
@@ -173,7 +171,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (prefs.isOfflineUnlockActive()) return
         if (currentStatus == "Locked") {
             LockNotifications.show(applicationContext)
-            policy.lockNow()
             return
         }
 
@@ -190,7 +187,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
             prefs.cachedStatus = "Locked"
             prefs.lockMessage = "The agreed grace period has ended. Connect to the server or contact the shop."
             LockNotifications.show(applicationContext)
-            policy.lockNow()
             return
         }
 
@@ -204,7 +200,6 @@ class AgentSyncWorker(context: Context, params: WorkerParameters) : Worker(conte
             prefs.lockMessage =
                 "Device offline too long — connect to internet or enter Offline Unlock PIN."
             LockNotifications.show(applicationContext)
-            policy.lockNow()
         }
     }
 

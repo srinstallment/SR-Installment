@@ -14,6 +14,12 @@ object LockNotifications {
 
     fun show(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            manager.activeNotifications.any { it.id == NOTIFICATION_ID }
+        ) {
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(
@@ -51,9 +57,8 @@ object LockNotifications {
             .setOngoing(true)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
-        // A notification alone can leave the launcher usable, particularly
-        // when full-screen notification access is unavailable. The enrolled
-        // Device Owner agent also brings its approved Lock Task screen forward.
+        // Launch once when the lock notification is first created. Repeated
+        // check-ins must not reopen the full-screen activity over the customer.
         runCatching { context.startActivity(lockScreenIntent) }
     }
 

@@ -20,7 +20,6 @@ class OfflineUnlockExpiryWorker(
             return Result.success()
         }
         LockNotifications.show(applicationContext)
-        policy.lockNow()
         return Result.success()
     }
 }
