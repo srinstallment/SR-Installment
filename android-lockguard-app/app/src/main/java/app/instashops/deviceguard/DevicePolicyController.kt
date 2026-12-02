@@ -121,7 +121,7 @@ class DevicePolicyController(private val context: Context) {
     fun releaseRestrictions(): Boolean {
         if (!isDeviceOwner()) return false
         return runCatching {
-            disableLocationReporting()
+            clearLocationReportingForRelease()
             // Remove the configured anti-reset lock before Device Owner is cleared.
             clearFactoryResetProtection()
             policy.setUninstallBlocked(admin, packageName, false)
@@ -146,12 +146,14 @@ class DevicePolicyController(private val context: Context) {
         }
         val granted = permissions.all { permission ->
             runCatching {
-                policy.setPermissionGrantState(
-                    admin,
-                    packageName,
-                    permission,
-                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                )
+                policy.getPermissionGrantState(admin, packageName, permission) ==
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED ||
+                    policy.setPermissionGrantState(
+                        admin,
+                        packageName,
+                        permission,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                    )
             }.getOrDefault(false)
         }
         if (!granted) revokeLocationPermissions()
@@ -159,7 +161,15 @@ class DevicePolicyController(private val context: Context) {
     }
 
     fun disableLocationReporting(): Boolean {
+        if (AgentPrefs(context).locationSharingRequired) return false
         AgentPrefs(context).locationSharingEnabled = false
+        return revokeLocationPermissions()
+    }
+
+    private fun clearLocationReportingForRelease(): Boolean {
+        val prefs = AgentPrefs(context)
+        prefs.locationSharingRequired = false
+        prefs.locationSharingEnabled = false
         return revokeLocationPermissions()
     }
 

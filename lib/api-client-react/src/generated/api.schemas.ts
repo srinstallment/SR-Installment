@@ -1172,6 +1172,7 @@ export interface ShopPaymentDetails {
 
 export interface AgentCheckInResult {
   device: Device;
+  locationSharingRequired: boolean;
   shopPaymentDetails: ShopPaymentDetails;
   /** @nullable */
   offlinePinSeed?: string | null;

@@ -301,7 +301,11 @@ class MainActivity : Activity() {
         locationSharingCard.visibility =
             if (locationControlAvailable) View.VISIBLE else View.GONE
         locationSharingStatus.text = if (prefs.locationSharingEnabled) {
-            "Sharing is on. A fresh available location is included with each check-in."
+            if (prefs.locationSharingRequired) {
+                "Required until all installments are paid. Location is shared during check-ins."
+            } else {
+                "Sharing is on. A fresh available location is included with each check-in."
+            }
         } else {
             "Sharing is off. No phone location is sent."
         }
@@ -381,6 +385,7 @@ class MainActivity : Activity() {
             • check installment status with the shop server;
             • request phone-state permission to read the IMEI for device matching, or let you enter it manually if Android does not provide it;
             • display the due date and grace period;
+            • share the latest available phone location during check-ins while installments remain unpaid;
             • restrict factory reset, safe boot, and USB debugging while the installment plan is active;
             • block uninstall until the shop releases the device;
             • show a full-screen payment-status notice after an overdue lock command.
