@@ -7,7 +7,7 @@ import {
 } from "./androidAgentUrls";
 
 export const CURRENT_ANDROID_AGENT_RELEASE = {
-  id: "a06c11fbadd9e9d8c1d64aea2db47528da3d78027f6086e133a586f2e84aacd6",
+  id: "2352e3d95796380cc0b3523a54d41e0d42f7919ac137bafe1c197d3f044ae45c",
   apkUrl: CANONICAL_ANDROID_AGENT_APK_URL,
   signatureChecksum: "6Sq5OhUj5aufL5kSo0qrM7wwrfrPd8pNdaFhi1dcn8I",
 };
