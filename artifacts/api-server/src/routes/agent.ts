@@ -845,7 +845,6 @@ router.post(
     }
 
     const applied = body.data.result === "applied";
-    const releaseFinalized = applied && command.action === "release";
     const actionStatus: Record<string, DeviceStatus> = {
       lock: "Locked",
       unlock: "Active",
@@ -854,6 +853,46 @@ router.post(
       siren: (command.previousDeviceStatus ?? "Active") as DeviceStatus,
     };
     const result = await db.transaction(async (tx) => {
+      const [deviceState] = await tx
+        .select({ status: devicesTable.status })
+        .from(devicesTable)
+        .where(eq(devicesTable.id, deviceId))
+        .for("update")
+        .limit(1);
+      if (!deviceState) {
+        return { ok: false as const, error: "Device not found." };
+      }
+      const [currentCommand] = await tx
+        .select()
+        .from(deviceCommandsTable)
+        .where(eq(deviceCommandsTable.id, command.id))
+        .for("update")
+        .limit(1);
+      if (!currentCommand || currentCommand.status !== "queued") {
+        return {
+          ok: false as const,
+          error: "Device command has already been completed.",
+        };
+      }
+      if (deviceState.status === "Released") {
+        await tx
+          .update(deviceCommandsTable)
+          .set({
+            status: "failed",
+            resultDetails: "Ignored because the device was already released.",
+          })
+          .where(
+            and(
+              eq(deviceCommandsTable.id, currentCommand.id),
+              eq(deviceCommandsTable.status, "queued"),
+            ),
+          );
+        return {
+          ok: false as const,
+          error: "Device command has already been completed.",
+        };
+      }
+      const releaseFinalized = applied && currentCommand.action === "release";
       await tx
         .update(deviceCommandsTable)
         .set({
@@ -873,7 +912,7 @@ router.post(
             and(
               eq(deviceCommandsTable.deviceId, deviceId),
               eq(deviceCommandsTable.status, "queued"),
-              ne(deviceCommandsTable.id, command.id),
+              ne(deviceCommandsTable.id, currentCommand.id),
             ),
           );
       }
@@ -955,16 +994,24 @@ router.post(
         .where(eq(devicesTable.id, deviceId))
         .limit(1);
       await tx.insert(activityTable).values({
-        eventType: `device.${command.action}_${applied ? "confirmed" : "failed"}`,
+        eventType: `device.${currentCommand.action}_${applied ? "confirmed" : "failed"}`,
         message: applied
-          ? `The enrolled agent confirmed ${command.action} for ${current.model}.`
-          : `The enrolled agent could not apply ${command.action} for ${current.model}.`,
+          ? `The enrolled agent confirmed ${currentCommand.action} for ${current.model}.`
+          : `The enrolled agent could not apply ${currentCommand.action} for ${current.model}.`,
         customerId: current.customerId,
         deviceId,
       });
-      return { current, nextAction: nextCommand?.action ?? null };
+      return {
+        ok: true as const,
+        current,
+        nextAction: nextCommand?.action ?? null,
+      };
     });
 
+    if (!result.ok) {
+      res.status(409).json({ error: result.error });
+      return;
+    }
     const updatedDevice = result.current;
     const view = toDeviceView(updatedDevice);
     if (

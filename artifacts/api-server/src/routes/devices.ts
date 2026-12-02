@@ -548,6 +548,25 @@ router.get("/devices", async (req, res): Promise<void> => {
     res.status(400).json({ error: query.error.message });
     return;
   }
+  // A late in-flight command acknowledgment can race with a confirmed release.
+  // If that happens, a fully paid device with no enrolled agent is terminally
+  // released; repair the row before serving the admin status filter and list.
+  await db
+    .update(devicesTable)
+    .set({ status: "Released" })
+    .where(
+      and(
+        eq(devicesTable.agentEnrolled, false),
+        eq(devicesTable.isReprovisioning, false),
+        ne(devicesTable.status, "Released"),
+        sql`not exists (
+          select 1
+          from ${installmentsTable}
+          where ${installmentsTable.deviceId} = ${devicesTable.id}
+            and ${installmentsTable.amount} - ${installmentsTable.paidAmount} > 0.005
+        )`,
+      ),
+    );
   const term = query.data.search?.trim();
   const rows = await db
     .select({
