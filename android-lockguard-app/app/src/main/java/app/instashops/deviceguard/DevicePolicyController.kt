@@ -32,12 +32,7 @@ class DevicePolicyController(private val context: Context) {
             policy.addUserRestriction(admin, UserManager.DISALLOW_SAFE_BOOT)
             policy.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES)
             policy.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_LOCATION)
-if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-    policy.setLocationEnabled(admin, true)
-}
-grantLocationPermissions()
-         AgentPrefs(context).locationSharingEnabled = true
-            
+            if (!prefs.locationSharingEnabled) revokeLocationPermissions()
 
             policy.setUninstallBlocked(admin, packageName, true)
             policy.setLockTaskPackages(admin, arrayOf(packageName))
@@ -48,9 +43,6 @@ grantLocationPermissions()
             ) {
                 if (refreshFrpPolicy) {
                     applyFactoryResetProtection(prefs.frpAccountIds)
-                }
-                if (prefs.locationSharingEnabled) {
-                    grantLocationPermissions()
                 }
             }
             true
@@ -182,12 +174,19 @@ grantLocationPermissions()
         }
         return permissions.all { permission ->
             runCatching {
-                policy.setPermissionGrantState(
-                    admin,
-                    packageName,
-                    permission,
-                    DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED,
-                )
+                if (
+                    policy.getPermissionGrantState(admin, packageName, permission) ==
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED
+                ) {
+                    true
+                } else {
+                    policy.setPermissionGrantState(
+                        admin,
+                        packageName,
+                        permission,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED,
+                    )
+                }
             }.getOrDefault(false)
         }
     }

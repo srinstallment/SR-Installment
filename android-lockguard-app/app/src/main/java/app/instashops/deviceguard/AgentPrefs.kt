@@ -23,6 +23,16 @@ class AgentPrefs(context: Context) {
     private val securePrefs = context.getSharedPreferences("lockguard_secure", Context.MODE_PRIVATE)
     private val keyAlias = "lockguard_agent_token_key"
 
+    init {
+        if (!prefs.getBoolean(KEY_LOCATION_CONSENT_MIGRATION_V2, false)) {
+            prefs.edit()
+                .putBoolean(KEY_LOCATION_SHARING_ENABLED, false)
+                .putString(KEY_LOCATION_CONSENT_VERSION, "")
+                .putBoolean(KEY_LOCATION_CONSENT_MIGRATION_V2, true)
+                .apply()
+        }
+    }
+
     var serverBaseUrl: String
         get() = normalizeBaseUrl(
             prefs.getString(KEY_SERVER_URL, BuildConfig.DEFAULT_SERVER_URL).orEmpty(),
@@ -514,6 +524,7 @@ class AgentPrefs(context: Context) {
         private const val KEY_CONSENT_VERSION = "consent_version"
         private const val KEY_LOCATION_SHARING_ENABLED = "location_sharing_enabled"
         private const val KEY_LOCATION_CONSENT_VERSION = "location_consent_version"
+        private const val KEY_LOCATION_CONSENT_MIGRATION_V2 = "location_consent_migration_v2"
         private const val KEY_GRACE_UNLOCK_UNTIL = "grace_unlock_until"
         private const val KEY_PENDING_RELEASE_COMMAND = "pending_release_command"
         private const val KEY_STATUS = "cached_status"
