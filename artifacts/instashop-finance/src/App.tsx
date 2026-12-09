@@ -763,6 +763,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
 function CustomersPage() {
   const customers = useListCustomers();
   const devices = useListDevices();
+  const otherItemPlans = useListOtherItemPlans();
   const installments = useListInstallments(undefined);
   const payments = useListPayments();
   const create = useCreateCustomer();
@@ -790,30 +791,39 @@ function CustomersPage() {
     setPage((currentPage) => Math.min(currentPage, pageCount));
   }, [pageCount]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
-  const mobileInstallments = (installments.data || []).filter((item) => item.deviceId);
+  const financeInstallments = (installments.data || []).filter((item) => item.deviceId || item.otherItemPlanId);
   const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
+  const linkedOtherItemPlans = (customerId: string) => (otherItemPlans.data || []).filter((plan) => plan.customerId === customerId);
   const scheduleFor = (deviceId: string) => (installments.data || []).filter((item) => item.deviceId === deviceId);
+  const scheduleForOtherItemPlan = (planId: string) => (installments.data || []).filter((item) => item.otherItemPlanId === planId);
   const financialsFor = (customer: Customer) => {
     const accounts = linkedDevices(customer.id);
+    const otherAccounts = linkedOtherItemPlans(customer.id);
     const plans = accounts.map((device) => scheduleFor(device.id));
+    const otherPlans = otherAccounts.map((plan) => scheduleForOtherItemPlan(plan.id));
+    const allInstallments = [...plans.flat(), ...otherPlans.flat()];
+    const planCount = accounts.length + otherAccounts.length;
     const paid = accounts.reduce((sum, device) => sum + device.advanceAmount, 0)
-      + plans.flat().reduce((sum, item) => sum + item.paidAmount, 0);
-    const outstanding = plans.flat().reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
-    const financed = accounts.reduce((sum, device) => sum + device.principal, 0);
-    const status = !accounts.length ? 'No plans'
+      + otherAccounts.reduce((sum, plan) => sum + plan.advanceAmount, 0)
+      + allInstallments.reduce((sum, item) => sum + item.paidAmount, 0);
+    const outstanding = allInstallments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+    const financed = accounts.reduce((sum, device) => sum + device.principal, 0)
+      + otherAccounts.reduce((sum, plan) => sum + plan.principal, 0);
+    const status = !planCount ? 'No plans'
       : outstanding <= 0 ? 'Completed'
-        : plans.flat().some((item) => item.status === 'Overdue') ? 'Overdue'
+        : allInstallments.some((item) => item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount) ? 'Overdue'
           : accounts.some((device) => device.status === 'Pending') ? 'Pending'
             : accounts.some((device) => device.status === 'Grace Period') ? 'Grace Period'
               : accounts.some((device) => /locked/i.test(device.status)) ? 'Locked'
                 : 'Active';
-    return { accounts, financed, paid, outstanding, status };
+    return { accounts, otherAccounts, planCount, financed, paid, outstanding, status };
   };
   const dismiss = () => { setOpen(false); setEditing(null); setForm(emptyForm()); setFormError(''); };
   const invalidateFinance = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
       qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListOtherItemPlansQueryKey() }),
       qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
       qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
       qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
@@ -932,11 +942,11 @@ function CustomersPage() {
     {notice && <div className="inline-notice" role="status" data-testid="status-customer-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-customer-feedback"><X size={15} /></button></div>}
     <div className="finance-summary-grid customer-summary-grid">
       <Panel className="finance-summary-card"><span>All customer profiles</span><strong>{customers.data?.length ?? '—'}</strong><small>Ordered with first-added customers at the top</small></Panel>
-      <Panel className="finance-summary-card"><span>Finance accounts</span><strong>{devices.data?.length ?? '—'}</strong><small>Linked to saved customer profiles</small></Panel>
-      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(mobileInstallments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining phone finance balances</small></Panel>
-      <Panel className="finance-summary-card"><span>Overdue accounts</span><strong>{new Set(mobileInstallments.filter((item) => item.status === 'Overdue').map((item) => item.deviceId)).size}</strong><small>Phone plans with unpaid past-due installments</small></Panel>
+      <Panel className="finance-summary-card"><span>Finance plans</span><strong>{(devices.data?.length ?? 0) + (otherItemPlans.data?.length ?? 0)}</strong><small>Mobile and other-item plans</small></Panel>
+      <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(financeInstallments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining balance across all plans</small></Panel>
+      <Panel className="finance-summary-card"><span>Overdue plans</span><strong>{new Set(financeInstallments.filter((item) => item.status === 'Overdue').map((item) => item.deviceId ?? item.otherItemPlanId).filter((id): id is string => Boolean(id))).size}</strong><small>Plans with unpaid past-due installments</small></Panel>
     </div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.accounts.length, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.planCount, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
       {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <>
         <div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Contact</th><th>Plans</th><th>Financed</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map((customer, index) => {
           const summary = financialsFor(customer);
@@ -944,7 +954,7 @@ function CustomersPage() {
             <td>{(page - 1) * pageSize + index + 1}</td>
             <td><div className="person-cell"><span className="person-initials">{customer.name.trim().slice(0, 1).toUpperCase()}</span><div><strong>{customer.name}</strong><span className="table-subline">{customer.city || 'City not provided'} · {customer.id.slice(0, 8)}</span></div></div></td>
             <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
-            <td>{summary.accounts.length}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
+            <td>{summary.planCount}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
             <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
             <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
           </tr>;
@@ -969,13 +979,17 @@ function CustomersPage() {
     {profile && (() => {
       const summary = financialsFor(profile);
       const accountIds = summary.accounts.map((device) => device.id);
-      const customerPayments = (payments.data || []).filter((payment) => payment.deviceId && accountIds.includes(payment.deviceId));
+      const otherPlanIds = summary.otherAccounts.map((plan) => plan.id);
+      const customerPayments = (payments.data || []).filter((payment) =>
+        (payment.deviceId && accountIds.includes(payment.deviceId)) ||
+        (payment.otherItemPlanId && otherPlanIds.includes(payment.otherItemPlanId))
+      );
       return <Dialog title="Customer profile" description={`${profile.name} · ${profile.id}`} onClose={() => setProfile(null)} testId="dialog-customer-profile">
         <div className="customer-profile-grid">
           {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received including advance', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
         </div>
-        <div className="profile-section-head"><div><h3>Finance plans</h3><p>Devices, schedules, and current repayment progress.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
-        {devices.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.accounts.length ? <div className="customer-plan-list">{summary.accounts.map((device) => {
+        <div className="profile-section-head"><div><h3>Finance plans</h3><p>Devices, other financed items, schedules, and current repayment progress.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
+        {devices.isLoading || otherItemPlans.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.planCount ? <div className="customer-plan-list">{summary.accounts.map((device) => {
           const schedule = scheduleFor(device.id);
           const devicePayments = customerPayments.filter((payment) => payment.deviceId === device.id);
           const due = schedule.filter((item) => item.paidAmount + 0.005 < item.amount).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
@@ -988,7 +1002,22 @@ function CustomersPage() {
             <div className="table-scroll customer-subtable"><table><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div>
             <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
           </section>;
-        })}</div> : <div className="empty-state compact-empty"><strong>No finance plans yet</strong><p>Create a plan to add the first device and repayment schedule.</p></div>}
+        })}
+        {summary.otherAccounts.map((plan) => {
+          const schedule = scheduleForOtherItemPlan(plan.id);
+          const itemPayments = customerPayments.filter((payment) => payment.otherItemPlanId === plan.id);
+          const due = schedule.filter((item) => item.paidAmount + 0.005 < item.amount).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))[0];
+          const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+          const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+          const status = schedule.length && outstanding <= 0 ? 'Completed' : schedule.some((item) => item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount) ? 'Overdue' : 'Active';
+          return <section className="customer-plan-card" key={plan.id} data-testid={`customer-other-item-plan-${plan.id}`}>
+            <div className="customer-plan-title"><div><strong>{plan.itemDescription}</strong><span>Other item{plan.serialNumber ? ` · Serial ${plan.serialNumber}` : ''} · Started {dateLabel(plan.startDate)}</span></div><span className={statusClass(status)}>{status}</span></div>
+            <div className="customer-plan-metrics"><span>Original price <b>{money(plan.originalPrice)}</b></span><span>Advance <b>{money(plan.advanceAmount)}</b></span><span>Financed <b>{money(plan.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{plan.profitPercent == null ? 'Not set · 0% assumed' : `${plan.profitPercent}%`}</b></span></div>
+            {plan.planNotes && <p className="customer-plan-notes">{plan.planNotes}</p>}
+            <div className="table-scroll customer-subtable"><table><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div>
+            <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{itemPayments.length ? itemPayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
+          </section>;
+        })}</div> : <div className="empty-state compact-empty"><strong>No finance plans yet</strong><p>Create a plan to add the first device or item and repayment schedule.</p></div>}
         {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded. Try again after closing this profile.</p>}
         <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button><Button type="button" onClick={() => setProfile(null)}>Close</Button></div>
       </Dialog>;

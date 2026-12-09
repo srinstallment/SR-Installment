@@ -19,6 +19,7 @@ import {
   db,
   devicesTable,
   installmentsTable,
+  otherItemPlansTable,
   paymentsTable,
 } from "@workspace/db";
 import { getTodayCalendarDate } from "../lib/security";
@@ -97,13 +98,42 @@ router.get("/reports/summary", async (req, res): Promise<void> => {
       devicesTable.status,
     )
     .orderBy(asc(devicesTable.createdAt));
+  const rawOtherItemPlans = await db
+    .select({
+      deviceId: otherItemPlansTable.id,
+      customerName: customersTable.name,
+      customerPhone: customersTable.phone,
+      model: otherItemPlansTable.itemDescription,
+      total: otherItemPlansTable.principal,
+      originalPrice: otherItemPlansTable.originalPrice,
+      advanceAmount: otherItemPlansTable.advanceAmount,
+      profitPercent: otherItemPlansTable.profitPercent,
+      dueDate: sql<string | null>`min(case when ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.dueDate} end)`,
+      receivedBeforeCap: sql<number>`coalesce(sum(${installmentsTable.paidAmount}), 0)`,
+      overdueBalance: sql<number>`coalesce(sum(case when ${installmentsTable.dueDate} < ${getTodayCalendarDate()}::date and ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.amount} - ${installmentsTable.paidAmount} else 0 end), 0)`,
+      status: sql<string>`'Active'`,
+    })
+    .from(otherItemPlansTable)
+    .innerJoin(customersTable, eq(otherItemPlansTable.customerId, customersTable.id))
+    .leftJoin(installmentsTable, eq(installmentsTable.otherItemPlanId, otherItemPlansTable.id))
+    .groupBy(
+      otherItemPlansTable.id,
+      customersTable.name,
+      customersTable.phone,
+      otherItemPlansTable.itemDescription,
+      otherItemPlansTable.principal,
+      otherItemPlansTable.originalPrice,
+      otherItemPlansTable.advanceAmount,
+      otherItemPlansTable.profitPercent,
+    )
+    .orderBy(asc(otherItemPlansTable.createdAt));
   let portfolioPurchaseCost = 0;
   let portfolioReceivedAmount = 0;
   let portfolioMarketBalance = 0;
   let portfolioExpectedProfit = 0;
   let portfolioRealizedProfit = 0;
   let missingMarkupCount = 0;
-  const portfolioPlans = rawPortfolioPlans.map((row) => {
+  const portfolioPlans = [...rawPortfolioPlans, ...rawOtherItemPlans].map((row) => {
     const total = Number(row.total || 0);
     const received = Math.min(total, Math.max(0, Number(row.receivedBeforeCap || 0)));
     const outstanding = Math.max(0, total - received);
