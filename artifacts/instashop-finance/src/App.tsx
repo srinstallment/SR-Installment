@@ -1588,6 +1588,21 @@ function InstallmentsPage() {
         return plan ? [{ installment, plan }] : [];
       });
   }, [installments.data, otherPlans.data]);
+  const otherPlanRows = useMemo(() => (otherPlans.data || []).map((plan) => {
+    const schedule = otherInstallmentRows
+      .filter((row) => row.plan.id === plan.id)
+      .map(({ installment }) => installment)
+      .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || a.installmentNumber - b.installmentNumber);
+    const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+    const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+    const isUnpaid = (item: Installment) => item.paidAmount + 0.005 < item.amount;
+    const next = schedule.find(isUnpaid) || null;
+    const status = !schedule.length ? 'No schedule'
+      : outstanding <= 0.005 ? 'Completed'
+        : schedule.some((item) => item.status === 'Overdue' && isUnpaid(item)) ? 'Overdue'
+          : 'Active';
+    return { plan, schedule, paid, outstanding, next, status };
+  }), [otherPlans.data, otherInstallmentRows]);
   const rows = useMemo(() => {
     const matching = planRows.filter(({ device, filterStatus }) =>
       `${device.customerName} ${device.customerPhone} ${device.model} ${device.imei}`.toLowerCase().includes(search.toLowerCase()) &&
@@ -1787,17 +1802,19 @@ function InstallmentsPage() {
       </> : <div className="empty-state"><span className="empty-icon"><Search size={20} /></span><strong>No matching installment plans</strong><p>Try another search or status filter, or create a finance plan.</p><Button variant="outline" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</Button></div>}
     </Panel>
     <Panel className="data-panel other-item-ledger-panel">
-      <div className="table-toolbar"><div className="table-heading"><h2>Other item installments</h2><span className="count-chip">{otherInstallmentRows.length}</span></div><span className="ledger-section-note">General merchandise plans · not shown in Devices</span></div>
-      {otherPlans.isLoading || installments.isLoading ? <LoadingPanel /> : otherPlans.isError ? <QueryMessage error retry={() => void otherPlans.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : otherInstallmentRows.length ? <div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Item</th><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>{otherInstallmentRows.map(({ installment, plan }, index) => {
-        const remaining = Math.max(0, installment.amount - installment.paidAmount);
-        return <tr key={installment.id} data-testid={`row-other-item-installment-${installment.id}`}>
-          <td>{index + 1}</td><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td>
-          <td><strong>{plan.itemDescription}</strong><span className="table-subline">{plan.serialNumber || 'No serial / reference'}</span><span className="table-subline">Original {money(plan.originalPrice)} · Advance {money(plan.advanceAmount)} · Financed {money(plan.principal)}</span></td>
-          <td>#{String(installment.installmentNumber).padStart(2, '0')} of {plan.installmentCount}</td><td>{dateLabel(installment.dueDate)}</td><td>{money(installment.amount)}</td><td>{money(installment.paidAmount)}</td><td><strong>{money(remaining)}</strong></td>
-          <td><span className={statusClass(installment.status)}>{installment.status}</span></td>
-          <td>{remaining > 0.005 && <button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-other-item-${installment.id}`}><CircleDollarSign size={14} /> Pay</button>}</td>
+      <div className="table-toolbar"><div className="table-heading"><h2>Other item plans</h2><span className="count-chip">{otherPlanRows.length}</span></div><span className="ledger-section-note">One row per financed item · not shown in Devices</span></div>
+      {otherPlans.isLoading || installments.isLoading ? <LoadingPanel /> : otherPlans.isError ? <QueryMessage error retry={() => void otherPlans.refetch()} /> : installments.isError ? <QueryMessage error retry={() => void installments.refetch()} /> : otherPlanRows.length ? <div className="table-scroll installment-table"><table><thead><tr><th>No.</th><th>Plan / customer</th><th>Plan value</th><th>Paid</th><th>Remaining</th><th>Monthly</th><th>Next due</th><th>Progress</th><th>Status</th><th>Actions</th></tr></thead><tbody>{otherPlanRows.map(({ plan, schedule, paid, outstanding, next, status }, index) => {
+        const progress = plan.principal > 0 ? Math.min(100, Math.round((paid / plan.principal) * 100)) : 0;
+        return <tr key={plan.id} data-testid={`row-other-item-plan-${plan.id}`}>
+          <td>{index + 1}</td>
+          <td><div className="person-cell"><span className="person-initials">{plan.customerName.slice(0, 1).toUpperCase()}</span><div><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone} · {plan.id.slice(0, 8)}</span></div></div></td>
+          <td><strong>{money(plan.principal)}</strong><span className="table-subline">{plan.itemDescription} · {plan.installmentCount} installments</span><span className="table-subline">Original {money(plan.originalPrice)} · Advance {money(plan.advanceAmount)}</span>{plan.serialNumber && <span className="table-subline">Serial {plan.serialNumber}</span>}</td>
+          <td>{money(paid)}</td><td><strong>{money(outstanding)}</strong></td><td>{schedule[0] ? money(schedule[0].amount) : '—'}</td><td>{next ? dateLabel(next.dueDate) : <span className="muted">{schedule.length ? 'Complete' : '—'}</span>}</td>
+          <td><div className="progress-cell"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><small>{progress}%</small></div></td>
+          <td><span className={statusClass(status)}>{status}</span></td>
+          <td>{next && <button className="text-action" type="button" onClick={() => openPayment(next)} data-testid={`button-pay-other-item-plan-${plan.id}`}><CircleDollarSign size={14} /> Pay</button>}</td>
         </tr>;
-      })}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No other-item plans yet</strong><p>Create an installment plan and choose Other Item to keep it in this ledger.</p></div>}
+      })}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No other-item plans yet</strong><p>Create a plan and choose Other Item to list it here.</p></div>}
     </Panel>
     <Panel className="installment-schedule-panel" testId="panel-upcoming-installments">
       <div className="section-head"><div><div className="eyebrow">REPAYMENT CALENDAR</div><h2>Upcoming &amp; overdue schedule</h2></div><span className="count-chip">{calendarFilteredRows.length} installments</span></div>
