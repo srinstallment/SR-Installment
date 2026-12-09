@@ -2040,7 +2040,7 @@ function PaymentsPage() {
 
 function ReportsPage() {
   const [range, setRange] = useState({ from: '', to: '' });
-  const [collectionMonth, setCollectionMonth] = useState('');
+  const [collectionMonth, setCollectionMonth] = useState(() => todayForWorkspace().slice(0, 7));
   const [editingMarkupPlanId, setEditingMarkupPlanId] = useState<string | null>(null);
   const [markupValue, setMarkupValue] = useState('');
   const [markupError, setMarkupError] = useState('');
