@@ -32,6 +32,52 @@ const endOfDay = (value: Date) =>
 const toDateString = (value: Date | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
+router.patch("/reports/portfolio-plans/:planId/markup", async (req, res): Promise<void> => {
+  const planId = typeof req.params.planId === "string" ? req.params.planId : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planId)) {
+    res.status(400).json({ error: "A valid plan ID is required." });
+    return;
+  }
+  const body: { profitPercent?: unknown } = req.body && typeof req.body === "object"
+    ? req.body as { profitPercent?: unknown }
+    : {};
+  if (!Object.prototype.hasOwnProperty.call(body, "profitPercent")) {
+    res.status(400).json({ error: "Provide a profit markup or null to clear it." });
+    return;
+  }
+  const rawMarkup = body.profitPercent;
+  const profitPercent = rawMarkup === null
+    ? null
+    : typeof rawMarkup === "number" && Number.isFinite(rawMarkup) && rawMarkup >= 0 && rawMarkup <= 1000
+      ? rawMarkup
+      : undefined;
+  if (profitPercent === undefined) {
+    res.status(400).json({ error: "Profit markup must be between 0 and 1000, or null." });
+    return;
+  }
+
+  const [updatedDevice] = await db
+    .update(devicesTable)
+    .set({ profitPercent })
+    .where(eq(devicesTable.id, planId))
+    .returning({ profitPercent: devicesTable.profitPercent });
+  if (updatedDevice) {
+    res.json({ planId, profitPercent: updatedDevice.profitPercent });
+    return;
+  }
+
+  const [updatedOtherItem] = await db
+    .update(otherItemPlansTable)
+    .set({ profitPercent })
+    .where(eq(otherItemPlansTable.id, planId))
+    .returning({ profitPercent: otherItemPlansTable.profitPercent });
+  if (updatedOtherItem) {
+    res.json({ planId, profitPercent: updatedOtherItem.profitPercent });
+    return;
+  }
+  res.status(404).json({ error: "Plan not found." });
+});
+
 router.get("/reports/summary", async (req, res): Promise<void> => {
   const query = GetReportSummaryQueryParams.safeParse(req.query);
   if (!query.success) {

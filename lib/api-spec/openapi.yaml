@@ -535,6 +535,42 @@ paths:
           description: Payment not found
         "409":
           description: Payment cannot be voided after device release
+  /reports/portfolio-plans/{planId}/markup:
+    patch:
+      operationId: updatePortfolioPlanMarkup
+      tags: [reports]
+      summary: Update only the profit markup for a saved mobile or other-item plan
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [profitPercent]
+              properties:
+                profitPercent: { type: ["number", "null"], minimum: 0, maximum: 1000 }
+      responses:
+        "200":
+          description: Profit markup updated without changing plan terms or payment history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [planId, profitPercent]
+                properties:
+                  planId: { type: string, format: uuid }
+                  profitPercent: { type: ["number", "null"] }
+        "400":
+          description: Invalid plan ID or profit markup
+        "404":
+          description: Plan not found
   /reports/summary:
     get:
       operationId: getReportSummary

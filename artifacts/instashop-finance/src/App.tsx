@@ -2041,6 +2041,11 @@ function PaymentsPage() {
 function ReportsPage() {
   const [range, setRange] = useState({ from: '', to: '' });
   const [collectionMonth, setCollectionMonth] = useState('');
+  const [editingMarkupPlanId, setEditingMarkupPlanId] = useState<string | null>(null);
+  const [markupValue, setMarkupValue] = useState('');
+  const [markupError, setMarkupError] = useState('');
+  const [savingMarkup, setSavingMarkup] = useState(false);
+  const qc = useQueryClient();
   const report = useGetReportSummary(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
   const payments = useListPayments(range.from || range.to ? { from: range.from || undefined, to: range.to || undefined } : undefined);
   const allTimePayments = useListPayments();
@@ -2117,6 +2122,47 @@ function ReportsPage() {
     return overdueByMonth;
   }, [monthlyInstallments.data]);
   const monthlyOverdue = monthlyOverdueByMonth.get(collectionMonth) || { amount: 0, count: 0 };
+  const openMarkupEditor = (planId: string, profitPercent: number | null) => {
+    setEditingMarkupPlanId(planId);
+    setMarkupValue(profitPercent == null ? '' : String(profitPercent));
+    setMarkupError('');
+  };
+  const closeMarkupEditor = () => {
+    setEditingMarkupPlanId(null);
+    setMarkupError('');
+  };
+  const saveMarkup = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingMarkupPlanId) return;
+    const profitPercent = markupValue.trim() ? Number(markupValue) : null;
+    if (profitPercent !== null && (!Number.isFinite(profitPercent) || profitPercent < 0 || profitPercent > 1000)) {
+      setMarkupError('Enter a markup from 0 to 1000, or leave it blank to clear the markup.');
+      return;
+    }
+    setSavingMarkup(true);
+    setMarkupError('');
+    try {
+      const response = await fetch(
+        `/api/reports/portfolio-plans/${encodeURIComponent(editingMarkupPlanId)}/markup`,
+        { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profitPercent }) },
+      );
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null) as { error?: unknown } | null;
+        throw new Error(typeof errorBody?.error === 'string' ? errorBody.error : 'Markup could not be saved. Refresh the report and try again.');
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
+        qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+        qc.invalidateQueries({ queryKey: getListOtherItemPlansQueryKey() }),
+        qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }),
+      ]);
+      closeMarkupEditor();
+    } catch (error) {
+      setMarkupError(error instanceof Error ? error.message : 'Markup could not be saved. Refresh the report and try again.');
+    } finally {
+      setSavingMarkup(false);
+    }
+  };
   const exportReport = () => {
     if (!report.data) return;
     const summaryRows: Array<Array<string | number | null | undefined>> = [
@@ -2165,7 +2211,7 @@ function ReportsPage() {
           ['Profit received so far', money(report.data.portfolioRealizedProfit), 'Estimated proportion of collections'],
           ['Plans without markup', report.data.missingMarkupCount, 'Assumed 0% until entered'],
         ].map(([label, value, note]) => <Panel className="report-stat report-finance-stat" key={String(label)}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div>
-        <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Product / plan</th><th>Original price</th><th>Advance</th><th>Financed amount</th><th>Estimated cost</th><th>Received</th><th>In market</th><th>Markup</th><th>Expected profit</th></tr></thead><tbody>{report.data.portfolioPlans.length ? report.data.portfolioPlans.map((plan) => <tr key={plan.deviceId}><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td><td>{plan.model}<span className="table-subline">Due {dateLabel(plan.nextDueDate)}</span></td><td>{money(plan.originalPrice)}</td><td>{money(plan.advanceAmount)}</td><td><strong>{money(plan.total)}</strong></td><td>{money(plan.estimatedCost)}</td><td>{money(plan.received)}</td><td>{money(plan.outstanding)}</td><td>{plan.profitPercent == null ? <span className="badge badge-amber">Not set · 0% assumed</span> : `${plan.profitPercent}%`}</td><td><strong>{money(plan.expectedProfit)}</strong></td></tr>) : <tr><td colSpan={10} className="report-empty-cell">No finance plans have been saved yet.</td></tr>}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Product / plan</th><th>Original price</th><th>Advance</th><th>Financed amount</th><th>Estimated cost</th><th>Received</th><th>In market</th><th>Markup</th><th>Expected profit</th><th>Action</th></tr></thead><tbody>{report.data.portfolioPlans.length ? report.data.portfolioPlans.map((plan) => <tr key={plan.deviceId}><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td><td>{plan.model}<span className="table-subline">Due {dateLabel(plan.nextDueDate)}</span></td><td>{money(plan.originalPrice)}</td><td>{money(plan.advanceAmount)}</td><td><strong>{money(plan.total)}</strong></td><td>{money(plan.estimatedCost)}</td><td>{money(plan.received)}</td><td>{money(plan.outstanding)}</td><td>{plan.profitPercent == null ? <span className="badge badge-amber">Not set · 0% assumed</span> : `${plan.profitPercent}%`}</td><td><strong>{money(plan.expectedProfit)}</strong></td><td><button className="text-action" type="button" onClick={() => openMarkupEditor(plan.deviceId, plan.profitPercent)} disabled={savingMarkup} aria-label="Edit profit markup" data-testid={'button-edit-markup-' + plan.deviceId}><Pencil size={14} /> Edit markup</button></td></tr>) : <tr><td colSpan={11} className="report-empty-cell">No finance plans have been saved yet.</td></tr>}</tbody></table></div>
         <p className="finance-explainer">The advance is collected at sale and excluded from the financed balance. Purchase cost and profit calculations use only the financed amount after advance. Profit received so far is estimated from recorded installment collections.</p>
       </Panel>
     </>}
@@ -2202,6 +2248,18 @@ function ReportsPage() {
         <div className="table-scroll"><table><thead><tr><th>Receipt ID</th><th>Customer</th><th>Product / plan</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{paymentRows.slice(0, 50).map((payment) => <tr key={payment.id}><td><span className="report-reference">{payment.reference || payment.id.slice(0, 8)}</span></td><td><strong>{payment.customerName}</strong><span className="table-subline">{payment.customerPhone}</span></td><td>{payment.model}<span className="table-subline">{payment.paymentType === 'Advance' ? 'Advance received at plan creation' : `Installment due ${dateLabel(payment.dueDate)}`}</span></td><td>{dateTimeLabel(payment.paidAt)}</td><td>{payment.method}</td><td><strong>{money(payment.amount)}</strong></td><td><span className={payment.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{payment.voidedAt ? 'Voided' : 'Recorded'}</span></td></tr>)}{!paymentRows.length && <tr><td colSpan={7} className="report-empty-cell">No payment records in this period.</td></tr>}</tbody></table></div>
       </Panel>
       <p className="report-data-note"><ShieldCheck size={15} /> All figures come from saved SR Installment customer, installment, and payment records. Profit figures are estimates, not audited accounting results.</p>
+      {editingMarkupPlanId && (() => {
+        const plan = report.data?.portfolioPlans.find((candidate) => candidate.deviceId === editingMarkupPlanId);
+        if (!plan) return null;
+        return <Dialog title="Edit profit markup" description={`${plan.customerName} · ${plan.model}`} onClose={() => { if (!savingMarkup) closeMarkupEditor(); }} testId="dialog-edit-profit-markup">
+          <form onSubmit={saveMarkup} className="form-stack form-grid">
+            <p className="form-hint form-full">This changes the saved profit ratio used by Reports only. It does not change the plan amount, installment schedule, or payment history.</p>
+            <Field label="Profit markup ratio (%)" hint="Enter 0–1000. Leave blank to clear the markup."><input type="number" min="0" max="1000" step="0.01" value={markupValue} onChange={(event) => setMarkupValue(event.target.value)} data-testid="input-report-plan-markup" /></Field>
+            {markupError && <p className="form-error form-full" role="alert">{markupError}</p>}
+            <div className="dialog-actions form-full"><Button type="button" variant="outline" disabled={savingMarkup} onClick={closeMarkupEditor}>Cancel</Button><Button type="submit" disabled={savingMarkup} data-testid="button-save-report-plan-markup">{savingMarkup ? 'Saving…' : 'Save markup'}</Button></div>
+          </form>
+        </Dialog>;
+      })()}
     </>}
   </div>;
 }
