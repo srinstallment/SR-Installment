@@ -838,6 +838,7 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
 }
 
 function CustomersPage() {
+  const [location, setLocation] = useLocation();
   const customers = useListCustomers();
   const devices = useListDevices();
   const otherItemPlans = useListOtherItemPlans();
@@ -859,6 +860,9 @@ function CustomersPage() {
   const [formError, setFormError] = useState('');
   const emptyForm = () => ({ name: '', phone: '', email: '', nationalId: '', city: '', joinedDate: todayForWorkspace(), address: '', notes: '' });
   const [form, setForm] = useState(emptyForm);
+  const customerRouteId = location.startsWith('/customers/') ? decodeURIComponent(location.slice('/customers/'.length).split(/[/?#]/)[0]) : '';
+  const routedProfile = profile?.id === customerRouteId ? profile : null;
+  const routeCustomerExists = (customers.data || []).some((customer) => customer.id === customerRouteId);
   const rows = useMemo(() => (customers.data || []).filter((customer) =>
     `${customer.name} ${customer.phone} ${customer.email || ''} ${customer.nationalId || ''} ${customer.city || ''}`.toLowerCase().includes(search.toLowerCase())
   ), [customers.data, search]);
@@ -868,10 +872,15 @@ function CustomersPage() {
     setPage((currentPage) => Math.min(currentPage, pageCount));
   }, [pageCount]);
   useEffect(() => {
-    if (!profile) return;
+    if (!customerRouteId) { setProfile(null); return; }
+    if (!customers.data) return;
+    setProfile(customers.data.find((customer) => customer.id === customerRouteId) || null);
+  }, [customerRouteId, customers.data]);
+  useEffect(() => {
+    if (!routedProfile) return;
     const frame = window.requestAnimationFrame(() => document.getElementById('customer-profile-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return () => window.cancelAnimationFrame(frame);
-  }, [profile?.id]);
+  }, [routedProfile?.id]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const financeInstallments = (installments.data || []).filter((item) => item.deviceId || item.otherItemPlanId);
   const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
@@ -981,11 +990,9 @@ function CustomersPage() {
       address: customer.address || '',
       notes: customer.notes || '',
     });
-    setProfile(null);
     setOpen(true);
   };
   const startPayment = (installment: Installment) => {
-    setProfile(null);
     setSelectedInstallment(installment);
     setPaymentForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', reference: '', notes: '' });
   };
@@ -1031,6 +1038,7 @@ function CustomersPage() {
     });
   };
   return <div className="enter">
+    {customerRouteId ? <PageTitle eyebrow="CUSTOMER ACCOUNT" title={routedProfile?.name || 'Customer details'} detail={routedProfile ? 'Customer details, plans, and repayment history.' : 'Loading customer account.'} action={<Button type="button" variant="outline" onClick={() => setLocation('/customers')}>Back to customers</Button>} /> : <>
     <PageTitle eyebrow="PEOPLE & ACCOUNTS" title="Customers" detail="Customer profiles, financed plans, balances, and payment history." action={<Button onClick={() => { setNotice(''); setFormError(''); setEditing(null); setForm(emptyForm()); setOpen(true); }} data-testid="button-add-customer"><Plus size={17} /> Add customer</Button>} />
     {notice && <div className="inline-notice" role="status" data-testid="status-customer-feedback">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss" data-testid="button-dismiss-customer-feedback"><X size={15} /></button></div>}
     <div className="finance-summary-grid customer-summary-grid">
@@ -1049,12 +1057,17 @@ function CustomersPage() {
             <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
             <td>{summary.planCount}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
             <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
-            <td><div className="row-actions"><button className="text-action" type="button" data-testid={'button-view-customer-' + customer.id} onClick={() => setProfile((current) => current?.id === customer.id ? null : customer)}><Eye size={14} /> {profile?.id === customer.id ? 'Hide' : 'View'}</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
+            <td><div className="row-actions"><button className="text-action" type="button" data-testid={'button-view-customer-' + customer.id} onClick={() => { setProfile(customer); setLocation('/customers/' + encodeURIComponent(customer.id)); }}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
           </tr>;
         })}</tbody></table></div>
         <PageControls page={page} pageCount={pageCount} onChange={setPage} numbered />
       </> : <QueryMessage retry={() => void customers.refetch()} />}
     </Panel>
+    </>}
+    {customerRouteId && customers.isLoading && <LoadingPanel />}
+    {customerRouteId && customers.isError && <QueryMessage error retry={() => void customers.refetch()} />}
+    {customerRouteId && customers.data && routeCustomerExists && !routedProfile && <LoadingPanel />}
+    {customerRouteId && !customers.isError && customers.data && !routeCustomerExists && <div className="empty-state compact-empty"><strong>Customer not found</strong><p>This customer record may have been removed.</p></div>}
     {open && <Dialog title={editing ? 'Edit customer details' : 'Add a customer'} description={editing ? 'Update the saved legal, contact, and address information.' : 'Create a customer profile before adding a finance plan.'} onClose={dismiss} testId="dialog-create-customer">
       <form onSubmit={submit} className="form-stack form-grid">
         <Field label="Full legal name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(event) => { setForm({ ...form, name: event.target.value }); setFormError(''); }} data-testid="input-customer-name" /></Field>
@@ -1069,7 +1082,8 @@ function CustomersPage() {
         <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create customer'}</Button></div>
       </form>
     </Dialog>}
-    {profile && (() => {
+    {customerRouteId && routedProfile && (() => {
+      const profile = routedProfile;
       const summary = financialsFor(profile);
       const accountIds = summary.accounts.map((device) => device.id);
       const otherPlanIds = summary.otherAccounts.map((plan) => plan.id);
@@ -1079,13 +1093,13 @@ function CustomersPage() {
       );
       return <section id="customer-profile-panel" className="panel customer-profile-panel" data-testid="panel-customer-profile">
         <div className="customer-profile-heading">
-          <div><div className="eyebrow">CUSTOMER DETAILS</div><h2>{profile.name}</h2><p>{profile.phone} · {profile.id}</p></div>
-          <div className="customer-profile-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button><Button type="button" onClick={() => setProfile(null)}>Close</Button></div>
+          <div><div className="eyebrow">CUSTOMER DETAILS</div><h2>Account overview</h2><p>{profile.phone} · {profile.id}</p></div>
+          <div className="customer-profile-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button></div>
         </div>
         <div className="customer-profile-grid">
           {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received including advance', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
         </div>
-        <div className="profile-section-head"><div><h3>Plans and repayments</h3><p>Each financed item and its installment progress appear directly below the customer details.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
+        <div className="profile-section-head"><div><h3>Plans and repayments</h3><p>Each financed item and its installment progress appear directly below the customer details.</p></div><Button type="button" onClick={() => setPlanCustomerId(profile.id)}><Plus size={15} /> Create plan</Button></div>
         {devices.isLoading || otherItemPlans.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.planCount ? <div className="customer-plan-list">{summary.accounts.map((device) => {
           const schedule = scheduleFor(device.id);
           const devicePayments = customerPayments.filter((payment) => payment.deviceId === device.id);
@@ -1648,7 +1662,12 @@ function InstallmentsPage() {
   const [calendarPage, setCalendarPage] = useState(1);
   const [selectedInstallment, setSelectedInstallment] = useState<Installment | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
+  const [selectedOtherPlan, setSelectedOtherPlan] = useState<OtherItemPlan | null>(null);
   const [editingPlan, setEditingPlan] = useState<Device | null>(null);
+  const [editingOtherPlan, setEditingOtherPlan] = useState<OtherItemPlan | null>(null);
+  const [otherEditForm, setOtherEditForm] = useState({ principal: '', monthlyAmount: '', installmentCount: '', startDate: '', nextDueDate: '', graceDays: '', profitPercent: '', planNotes: '' });
+  const [otherEditError, setOtherEditError] = useState('');
+  const [otherPlanSaving, setOtherPlanSaving] = useState(false);
   const [editPlanForm, setEditPlanForm] = useState({ principal: '', monthlyAmount: '', installmentCount: '', startDate: '', nextDueDate: '', graceDays: '', profitPercent: '', planNotes: '' });
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentRecord | null>(null);
   const [planDialog, setPlanDialog] = useState(false);
@@ -1722,6 +1741,7 @@ function InstallmentsPage() {
     await Promise.all([
       qc.invalidateQueries({ queryKey: getListInstallmentsQueryKey() }),
       qc.invalidateQueries({ queryKey: getListDevicesQueryKey() }),
+      qc.invalidateQueries({ queryKey: getListOtherItemPlansQueryKey() }),
       qc.invalidateQueries({ queryKey: getListPaymentsQueryKey() }),
       qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() }),
       qc.invalidateQueries({ queryKey: getGetReportSummaryQueryKey() }),
@@ -1740,6 +1760,24 @@ function InstallmentsPage() {
       },
       onError: () => setNotice('Payment could not be recorded. No payment was added.'),
     });
+  };
+  const inputDateValue = (value: string | Date | null | undefined) => value instanceof Date ? value.toISOString().slice(0, 10) : typeof value === 'string' ? value.slice(0, 10) : '';
+  const openEditOtherPlan = (plan: OtherItemPlan) => {
+    const schedule = (installments.data || []).filter((item) => item.otherItemPlanId === plan.id).sort((a, b) => a.installmentNumber - b.installmentNumber);
+    const firstUnpaid = schedule.find((item) => item.paidAmount + 0.005 < item.amount);
+    setOtherEditForm({
+      principal: String(plan.principal),
+      monthlyAmount: String(schedule[0]?.amount ?? Number((plan.principal / Math.max(1, plan.installmentCount)).toFixed(2))),
+      installmentCount: String(plan.installmentCount),
+      startDate: inputDateValue(plan.startDate),
+      nextDueDate: inputDateValue(firstUnpaid?.dueDate ?? plan.nextDueDate ?? plan.startDate),
+      graceDays: String(plan.graceDays),
+      profitPercent: plan.profitPercent == null ? '' : String(plan.profitPercent),
+      planNotes: plan.planNotes || '',
+    });
+    setOtherEditError('');
+    setSelectedOtherPlan(null);
+    setEditingOtherPlan(plan);
   };
   const openEditPlan = (device: Device) => {
     const schedule = (installments.data || []).filter((item) => item.deviceId === device.id).sort((a, b) => a.installmentNumber - b.installmentNumber);
@@ -1763,6 +1801,15 @@ function InstallmentsPage() {
     editingSchedule.some((item) => item.paidAmount > 0)
   ));
   const editTermsLocked = editHasPaymentHistory || Boolean(editingPlan && ['Released', 'Release Queued'].includes(editingPlan.status));
+  const editingOtherSchedule = editingOtherPlan
+    ? (installments.data || []).filter((item) => item.otherItemPlanId === editingOtherPlan.id)
+    : [];
+  const otherEditHasPaymentHistory = Boolean(editingOtherPlan && (
+    (payments.data || []).some((payment) => payment.otherItemPlanId === editingOtherPlan.id && payment.paymentType !== 'Advance') ||
+    editingOtherSchedule.some((item) => item.paidAmount > 0)
+  ));
+  const otherEditTermsLocked = otherEditHasPaymentHistory;
+  const otherEditPlanPaidOff = editingOtherSchedule.length > 0 && editingOtherSchedule.every((item) => item.amount - item.paidAmount <= 0.005);
   const savePlanChanges = (event: FormEvent) => {
     event.preventDefault();
     if (!editingPlan) return;
@@ -1794,8 +1841,59 @@ function InstallmentsPage() {
       onError: () => setNotice('Plan changes could not be saved. Existing payments or released-device protections may prevent term changes.'),
     });
   };
+  const saveOtherPlanChanges = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingOtherPlan) return;
+    const principal = Number(otherEditForm.principal);
+    const monthlyAmount = Number(otherEditForm.monthlyAmount);
+    const totalCents = Math.round(principal * 100);
+    const monthlyCents = Math.round(monthlyAmount * 100);
+    const installmentCount = Number(otherEditForm.installmentCount);
+    if (!otherEditTermsLocked && (!Number.isFinite(principal) || principal <= 0 || !Number.isInteger(installmentCount) || installmentCount < 1 || installmentCount > 60 || !Number.isFinite(monthlyAmount) || monthlyAmount <= 0 || (installmentCount === 1 ? monthlyCents !== totalCents : monthlyCents * (installmentCount - 1) >= totalCents))) {
+      setOtherEditError('The monthly amount must leave a positive final installment and match the total for a one-installment plan.');
+      return;
+    }
+    if (!otherEditTermsLocked && otherEditForm.startDate && otherEditForm.nextDueDate < otherEditForm.startDate) {
+      setOtherEditError('The next due date must be on or after the plan start date.');
+      return;
+    }
+    const profitPercent = otherEditForm.profitPercent.trim() ? Number(otherEditForm.profitPercent) : null;
+    if (profitPercent !== null && (!Number.isFinite(profitPercent) || profitPercent < 0 || profitPercent > 1000)) {
+      setOtherEditError('Enter a markup from 0 to 1000, or leave it blank to clear the markup.');
+      return;
+    }
+    const data = {
+      nextDueDate: otherEditForm.nextDueDate,
+      graceDays: Number(otherEditForm.graceDays),
+      profitPercent,
+      planNotes: otherEditForm.planNotes.trim() || null,
+      ...(!otherEditTermsLocked ? { startDate: otherEditForm.startDate, principal, installmentCount, monthlyAmount } : {}),
+    };
+    setOtherPlanSaving(true);
+    setOtherEditError('');
+    try {
+      const response = await fetch('/api/other-item-plans/' + encodeURIComponent(editingOtherPlan.id), {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null) as { error?: unknown } | null;
+        throw new Error(typeof errorBody?.error === 'string' ? errorBody.error : 'Other-item plan could not be saved. Refresh and try again.');
+      }
+      await invalidateFinance();
+      setEditingOtherPlan(null);
+      setNotice('Other-item plan changes saved. Recorded payment history was preserved.');
+    } catch (error) {
+      setOtherEditError(error instanceof Error ? error.message : 'Other-item plan could not be saved. Refresh and try again.');
+    } finally {
+      setOtherPlanSaving(false);
+    }
+  };
   const openPayment = (installment: Installment) => {
     setSelectedDevice(null);
+    setSelectedOtherPlan(null);
     setSelectedInstallment(installment);
     setForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', paidAt: todayForWorkspace(), reference: '', notes: '' });
   };
@@ -1908,7 +2006,7 @@ function InstallmentsPage() {
           <td>{money(paid)}</td><td><strong>{money(outstanding)}</strong></td><td>{schedule[0] ? money(schedule[0].amount) : '—'}</td><td>{next ? dateLabel(next.dueDate) : <span className="muted">{schedule.length ? 'Complete' : '—'}</span>}</td>
           <td><div className="progress-cell"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><small>{progress}%</small></div></td>
           <td><span className={statusClass(status)}>{status}</span></td>
-          <td>{next && <button className="text-action" type="button" onClick={() => openPayment(next)} data-testid={`button-pay-other-item-plan-${plan.id}`}><CircleDollarSign size={14} /> Pay</button>}</td>
+          <td><div className="row-actions plan-actions"><button className="text-action" type="button" onClick={() => setSelectedOtherPlan(plan)} data-testid={'button-details-other-item-plan-' + plan.id}><Eye size={14} /> Details</button><button className="text-action" type="button" onClick={() => openEditOtherPlan(plan)} data-testid={'button-edit-other-item-plan-' + plan.id}><Pencil size={14} /> Edit</button>{next && <button className="text-action" type="button" onClick={() => openPayment(next)} data-testid={'button-pay-other-item-plan-' + plan.id}><CircleDollarSign size={14} /> Pay</button>}</div></td>
         </tr>;
       })}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No other-item plans yet</strong><p>Create a plan and choose Other Item to list it here.</p></div>}
     </Panel>
@@ -1935,7 +2033,7 @@ function InstallmentsPage() {
               : calendarPageRows.length ? <>
                 <div className="installment-schedule-list">{calendarPageRows.map(({ customerName, customerPhone, planLabel, category, installment }) => <div className="installment-schedule-row" key={installment.id} data-testid={`row-calendar-installment-${installment.id}`}>
                   <div><strong>{customerName} · {planLabel}</strong><span>{customerPhone} · {category} · Installment #{installment.installmentNumber} · Due {dateLabel(installment.dueDate)}</span></div>
-                  <div className="installment-schedule-actions"><div className="installment-payment-breakdown"><strong>{money(installment.amount)}</strong><span>Paid {money(installment.paidAmount)} · Remaining {money(Math.max(0, installment.amount - installment.paidAmount))}</span></div><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-calendar-${installment.id}`}><CircleDollarSign size={14} /> Pay</button></div>
+                  <div className="installment-schedule-actions"><div className="installment-payment-breakdown"><span><small>Installment</small><strong>{money(installment.amount)}</strong></span><span><small>Paid</small><strong>{money(installment.paidAmount)}</strong></span><span><small>Remaining</small><strong>{money(Math.max(0, installment.amount - installment.paidAmount))}</strong></span></div><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-calendar-${installment.id}`}><CircleDollarSign size={14} /> Pay</button></div>
                 </div>)}</div>
                 <PageControls page={calendarPage} pageCount={calendarPageCount} onChange={setCalendarPage} numbered />
               </> : <div className="empty-state compact-empty"><strong>{calendarPeriod === 'overdue' ? 'No overdue installments' : 'No installments match these filters'}</strong><p>{calendarPeriod === 'next' ? 'Each unpaid plan’s next scheduled installment appears here.' : 'Try a different period, customer, or plan filter.'}</p></div>}
@@ -1956,6 +2054,22 @@ function InstallmentsPage() {
         <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => { setSelectedDevice(null); openEditPlan(selectedDevice); }}><Pencil size={14} /> Edit plan</Button><Button type="button" onClick={() => setSelectedDevice(null)}>Close</Button></div>
       </Dialog>;
     })()}
+    {selectedOtherPlan && (() => {
+      const schedule = (installments.data || []).filter((item) => item.otherItemPlanId === selectedOtherPlan.id).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || a.installmentNumber - b.installmentNumber);
+      const planPayments = (payments.data || []).filter((payment) => payment.otherItemPlanId === selectedOtherPlan.id);
+      const paid = schedule.reduce((sum, item) => sum + item.paidAmount, 0);
+      const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+      return <Dialog title="Other-item plan details" description={selectedOtherPlan.customerName + ' · ' + selectedOtherPlan.itemDescription} onClose={() => setSelectedOtherPlan(null)} testId="dialog-other-item-plan-details">
+        <div className="customer-detail-grid">
+          {[['Customer', selectedOtherPlan.customerName], ['Phone', selectedOtherPlan.customerPhone], ['Item', selectedOtherPlan.itemDescription], ['Serial number', selectedOtherPlan.serialNumber || 'Not provided'], ['Start date', dateLabel(selectedOtherPlan.startDate)], ['Next due', dateLabel(selectedOtherPlan.nextDueDate)], ['Installments', String(selectedOtherPlan.installmentCount)], ['Original price', money(selectedOtherPlan.originalPrice)], ['Advance received', money(selectedOtherPlan.advanceAmount)], ['Financed amount', money(selectedOtherPlan.principal)], ['Installments paid', money(paid)], ['Remaining balance', money(outstanding)], ['Profit markup', selectedOtherPlan.profitPercent == null ? 'Not set · 0% assumed' : String(selectedOtherPlan.profitPercent) + '%'], ['Grace days', String(selectedOtherPlan.graceDays)], ['Plan notes', selectedOtherPlan.planNotes || 'No notes']].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+        </div>
+        <div className="profile-section-head"><div><h3>Repayment schedule</h3><p>Each row shows the scheduled amount, paid amount, and balance remaining on that installment.</p></div></div>
+        {schedule.length ? <div className="table-scroll customer-subtable"><table><thead><tr><th>No.</th><th>Due date</th><th>Installment</th><th>Paid</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id} data-testid={'row-other-installment-detail-' + item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><strong>{money(Math.max(0, item.amount - item.paidAmount))}</strong></td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.paidAmount + 0.005 < item.amount && <button className="text-action" type="button" onClick={() => openPayment(item)}><CircleDollarSign size={14} /> Pay</button>}</td></tr>)}</tbody></table></div> : <div className="empty-state compact-empty"><strong>No installment schedule</strong><p>This item does not have scheduled installments yet.</p></div>}
+        <div className="customer-payment-history installment-history"><strong><History size={14} /> Payment history</strong>{planPayments.length ? planPayments.slice(0, 15).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ' · ' + payment.reference : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em><button className="text-action" type="button" onClick={() => { setSelectedOtherPlan(null); setSelectedReceipt(payment); }}>Receipt</button></div>) : <small>No payment records for this plan yet.</small>}</div>
+        {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded.</p>}
+        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => openEditOtherPlan(selectedOtherPlan)}><Pencil size={14} /> Edit plan</Button><Button type="button" onClick={() => setSelectedOtherPlan(null)}>Close</Button></div>
+      </Dialog>;
+    })()}
     {editingPlan && <Dialog title="Edit installment plan" description={`${editingPlan.customerName} · ${editingPlan.model}`} onClose={() => setEditingPlan(null)} testId="dialog-edit-installment-plan">
       <form onSubmit={savePlanChanges} className="form-stack form-grid">
         {editTermsLocked && <p className="form-hint form-full">A payment is already recorded or this device is released. Start date, plan amount, and term are locked so saved payment history cannot be changed. Due dates, grace days, markup, and notes remain editable.</p>}
@@ -1972,6 +2086,23 @@ function InstallmentsPage() {
       </form>
     </Dialog>}
     {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} />}
+    {editingOtherPlan && <Dialog title="Edit other-item plan" description={editingOtherPlan.customerName + ' · ' + editingOtherPlan.itemDescription} onClose={() => { setEditingOtherPlan(null); setOtherEditError(''); }} testId="dialog-edit-other-item-plan">
+      <form onSubmit={saveOtherPlanChanges} className="form-stack form-grid">
+        {otherEditTermsLocked && <p className="form-hint form-full">A payment has been recorded. Plan amount, start date, and installment count are locked so saved payment history stays unchanged. The next due date, grace days, markup, and notes can still be edited.</p>}
+        {otherEditPlanPaidOff && <p className="inline-notice form-full" role="status">All installments are paid. Only the plan markup and notes can be changed.</p>}
+        <Field label="Total financed amount"><input type="number" min="0.01" step="0.01" required disabled={otherEditTermsLocked} value={otherEditForm.principal} onChange={(event) => setOtherEditForm({ ...otherEditForm, principal: event.target.value })} /></Field>
+        <Field label="Monthly installment" hint="The final installment is adjusted to match the total."><input type="number" min="0.01" step="0.01" required disabled={otherEditTermsLocked} value={otherEditForm.monthlyAmount} onChange={(event) => setOtherEditForm({ ...otherEditForm, monthlyAmount: event.target.value })} /></Field>
+        <Field label="Number of installments"><input type="number" min="1" max="60" step="1" required disabled={otherEditTermsLocked} value={otherEditForm.installmentCount} onChange={(event) => setOtherEditForm({ ...otherEditForm, installmentCount: event.target.value })} /></Field>
+        <Field label="Plan start date"><WorkspaceDateInput required disabled={otherEditTermsLocked} value={otherEditForm.startDate} onChange={(value) => setOtherEditForm({ ...otherEditForm, startDate: value })} /></Field>
+        <Field label="Next due date"><WorkspaceDateInput required disabled={otherEditPlanPaidOff} value={otherEditForm.nextDueDate} onChange={(value) => setOtherEditForm({ ...otherEditForm, nextDueDate: value })} /></Field>
+        <Field label="Grace period per installment (days)"><input type="number" min="0" max="30" step="1" required disabled={otherEditPlanPaidOff} value={otherEditForm.graceDays} onChange={(event) => setOtherEditForm({ ...otherEditForm, graceDays: event.target.value })} /></Field>
+        <Field label="Profit markup (%)" hint="Leave blank if the purchase cost markup is unknown."><input type="number" min="0" max="1000" step="0.01" value={otherEditForm.profitPercent} onChange={(event) => setOtherEditForm({ ...otherEditForm, profitPercent: event.target.value })} /></Field>
+        <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={otherEditForm.planNotes} onChange={(event) => setOtherEditForm({ ...otherEditForm, planNotes: event.target.value })} /></Field>
+        {otherEditError && <p className="form-error form-full" role="alert">{otherEditError}</p>}
+        <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={() => { setEditingOtherPlan(null); setOtherEditError(''); }}>Cancel</Button><Button type="submit" disabled={otherPlanSaving}>{otherPlanSaving ? 'Saving…' : 'Save changes'}</Button></div>
+      </form>
+    </Dialog>}
+
     {selectedInstallment && <Dialog title="Record a payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · balance ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
       <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="input-payment-amount" /></Field>
       <Field label="Payment date"><WorkspaceDateInput required value={form.paidAt} onChange={(value) => setForm({ ...form, paidAt: value })} /></Field>
@@ -2263,7 +2394,7 @@ function ReportsPage() {
     if (!report.data) return;
     const summaryRows: Array<Array<string | number | null | undefined>> = [
       ['Summary', 'Collections in selected period', '', report.data.collectedAmount, '', report.data.transactionCount, ''],
-      ['Summary', 'Active finance customers', '', report.data.activeCustomerCount, '', '', ''],
+      ['Summary', 'Customers with mobile or other-item plans', '', report.data.activeCustomerCount, '', '', ''],
       ['Summary', 'Outstanding schedule balance', '', report.data.outstandingAmount, '', '', ''],
       ['Summary', 'Overdue schedule balance', '', report.data.overdueAmount, '', '', ''],
       ['Summary', 'Pending value', '', report.data.pendingValue, '', '', ''],
@@ -2292,7 +2423,7 @@ function ReportsPage() {
       <div className="report-grid">{[
         ['Total Cash Collected', allTimePayments.isLoading || allTimePayments.isError ? '—' : money(allTimeCashCollected), 'All-time cash collected (Advance + Installments)'],
         ['Transactions', report.data.transactionCount, 'Non-voided payment records'],
-        ['Customers', report.data.activeCustomerCount, 'Customers with active finance'],
+        ['Customers', report.data.activeCustomerCount, 'Unique customers with mobile or other-item plans'],
         ['Outstanding', money(report.data.outstandingAmount), 'Remaining scheduled balance'],
         ['Overdue', money(report.data.overdueAmount), 'Past-due unpaid installments'],
         ['Pending value', money(report.data.pendingValue), 'Unpaid installments not yet overdue'],
@@ -2773,6 +2904,7 @@ function Router() {
     <Route path="/" component={HomeRedirect} />
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/dashboard"><ProtectedShell><DashboardPage /></ProtectedShell></Route>
+    <Route path="/customers/:customerId"><ProtectedShell><CustomersPage /></ProtectedShell></Route>
     <Route path="/customers"><ProtectedShell><CustomersPage /></ProtectedShell></Route>
     <Route path="/devices"><ProtectedShell><DevicesPage /></ProtectedShell></Route>
     <Route path="/installments"><ProtectedShell><InstallmentsPage /></ProtectedShell></Route>

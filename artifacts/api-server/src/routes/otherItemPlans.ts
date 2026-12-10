@@ -4,6 +4,7 @@ import {
   CreateOtherItemPlanBody,
   CreateOtherItemPlanResponse,
   ListOtherItemPlansResponse,
+  UpdateDeviceScheduleBody,
 } from "@workspace/api-zod";
 import {
   activityTable,
@@ -66,6 +67,124 @@ router.get("/other-item-plans", async (_req, res): Promise<void> => {
   res.json(ListOtherItemPlansResponse.parse(rows));
 });
 
+router.patch("/other-item-plans/:planId", async (req, res): Promise<void> => {
+  const planId = typeof req.params.planId === "string" ? req.params.planId : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planId)) {
+    res.status(400).json({ error: "A valid plan ID is required." });
+    return;
+  }
+  const body = UpdateDeviceScheduleBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+  if (
+    body.data.nextDueDate === undefined && body.data.startDate === undefined &&
+    body.data.principal === undefined && body.data.monthlyAmount === undefined &&
+    body.data.installmentCount === undefined && body.data.graceDays === undefined &&
+    body.data.profitPercent === undefined && body.data.planNotes === undefined
+  ) {
+    res.status(400).json({ error: "Provide a schedule, markup, or plan-notes change." });
+    return;
+  }
+
+  const outcome = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM other_item_plans WHERE id = ${planId} FOR UPDATE`);
+    const [current] = await tx
+      .select()
+      .from(otherItemPlansTable)
+      .where(eq(otherItemPlansTable.id, planId))
+      .limit(1);
+    if (!current) return { status: 404 as const, error: "Plan not found." };
+
+    await tx.execute(sql`SELECT id FROM installments WHERE other_item_plan_id = ${current.id} FOR UPDATE`);
+    const schedule = await tx
+      .select()
+      .from(installmentsTable)
+      .where(eq(installmentsTable.otherItemPlanId, current.id))
+      .orderBy(asc(installmentsTable.installmentNumber));
+    const firstUnpaid = schedule.find((installment) => installment.paidAmount + 0.005 < installment.amount);
+    const currentPlanNextDue = current.nextDueDate ? toCalendarDate(current.nextDueDate) : toCalendarDate(current.startDate);
+    const nextDueDate = body.data.nextDueDate ? toCalendarDate(body.data.nextDueDate) : currentPlanNextDue;
+    const currentScheduleNextDue = firstUnpaid ? toCalendarDate(firstUnpaid.dueDate) : currentPlanNextDue;
+    const nextDueDateChanged = body.data.nextDueDate !== undefined && nextDueDate !== currentScheduleNextDue;
+    const graceDaysChanged = body.data.graceDays !== undefined && body.data.graceDays !== current.graceDays;
+    const fullyPaid = schedule.length > 0 && schedule.every((installment) => installment.amount - installment.paidAmount <= 0.005);
+    if (fullyPaid && (nextDueDateChanged || graceDaysChanged)) {
+      return { status: 409 as const, error: "Cannot modify the repayment schedule for a fully paid plan." };
+    }
+
+    const [paymentHistory] = await tx
+      .select({ id: paymentsTable.id })
+      .from(paymentsTable)
+      .innerJoin(installmentsTable, eq(paymentsTable.installmentId, installmentsTable.id))
+      .where(eq(installmentsTable.otherItemPlanId, current.id))
+      .limit(1);
+    const hasPaymentHistory = Boolean(paymentHistory) || schedule.some((installment) => installment.paidAmount > 0);
+    const startDate = body.data.startDate ? toCalendarDate(body.data.startDate) : toCalendarDate(current.startDate);
+    const principal = body.data.principal ?? Number(current.principal);
+    const installmentCount = body.data.installmentCount ?? current.installmentCount;
+    const principalChanged = Math.round(principal * 100) !== Math.round(Number(current.principal) * 100);
+    const installmentCountChanged = installmentCount !== current.installmentCount;
+    const monthlyAmountChanged = body.data.monthlyAmount !== undefined && (
+      schedule[0] === undefined ||
+      Math.round(body.data.monthlyAmount * 100) !== Math.round(Number(schedule[0].amount) * 100)
+    );
+    const startDateChanged = startDate !== toCalendarDate(current.startDate);
+    const rebuildSchedule = principalChanged || installmentCountChanged || monthlyAmountChanged;
+    const changesPlanTerms = rebuildSchedule || startDateChanged;
+    if (changesPlanTerms && hasPaymentHistory) {
+      return { status: 409 as const, error: "Plan start, amount, and installment terms cannot change after an installment payment has been recorded." };
+    }
+    if (nextDueDate < startDate) {
+      return { status: 400 as const, error: "The next due date must be on or after the plan start date." };
+    }
+
+    const amounts = rebuildSchedule ? scheduleAmounts(principal, installmentCount, body.data.monthlyAmount) : null;
+    if (rebuildSchedule && !amounts) {
+      return { status: 400 as const, error: "The monthly amount must leave a positive final installment and match the total for a one-installment plan." };
+    }
+    if (rebuildSchedule) {
+      await tx.delete(installmentsTable).where(eq(installmentsTable.otherItemPlanId, current.id));
+      await tx.insert(installmentsTable).values((amounts ?? []).map((amount, index) => ({
+        otherItemPlanId: current.id,
+        installmentNumber: index + 1,
+        dueDate: addMonths(nextDueDate, index),
+        amount,
+      })));
+    } else if (nextDueDateChanged) {
+      const unpaid = schedule.filter((installment) => installment.paidAmount + 0.005 < installment.amount);
+      for (const [index, installment] of unpaid.entries()) {
+        await tx.update(installmentsTable)
+          .set({ dueDate: addMonths(nextDueDate, index) })
+          .where(eq(installmentsTable.id, installment.id));
+      }
+    }
+
+    await tx.update(otherItemPlansTable)
+      .set({
+        ...((nextDueDateChanged || rebuildSchedule) ? { nextDueDate } : {}),
+        ...(body.data.startDate !== undefined ? { startDate } : {}),
+        ...(body.data.principal !== undefined ? { principal, originalPrice: Number((principal + Number(current.advanceAmount)).toFixed(2)) } : {}),
+        ...(body.data.installmentCount !== undefined ? { installmentCount } : {}),
+        ...(body.data.graceDays !== undefined ? { graceDays: body.data.graceDays } : {}),
+        ...(body.data.profitPercent !== undefined ? { profitPercent: body.data.profitPercent } : {}),
+        ...(body.data.planNotes !== undefined ? { planNotes: body.data.planNotes?.trim() || null } : {}),
+      })
+      .where(eq(otherItemPlansTable.id, current.id));
+    await tx.insert(activityTable).values({
+      eventType: "other_item.schedule_updated",
+      message: "Schedule updated for " + current.itemDescription + ".",
+      customerId: current.customerId,
+    });
+    return { status: 204 as const };
+  });
+  if (outcome.status !== 204) {
+    res.status(outcome.status).json({ error: "error" in outcome ? outcome.error : "Plan update failed." });
+    return;
+  }
+  res.status(204).end();
+});
 router.post("/other-item-plans", async (req, res): Promise<void> => {
   const body = CreateOtherItemPlanBody.safeParse(req.body);
   if (!body.success) {

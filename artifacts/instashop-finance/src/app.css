@@ -466,7 +466,7 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .row-actions { flex-wrap:wrap; justify-content:flex-start; min-width:200px; }
 .device-row-actions { align-content:flex-start; gap:2px; min-width:390px; max-width:480px; }
 .device-row-actions .text-action { padding:4px 5px; font-size:9px; white-space:nowrap; }
-.plan-actions { min-width:250px; }
+.plan-actions { min-width:250px; }.other-item-ledger-panel .plan-actions { min-width:315px; }
 .progress-cell { min-width:90px; display:flex; align-items:center; gap:8px; }
 .progress-track { height:6px; flex:1; overflow:hidden; border-radius:9px; background:var(--ui-surface-raised); }
 .progress-track > span { display:block; height:100%; border-radius:inherit; background:var(--ui-blue-bright); }
@@ -514,7 +514,7 @@ td strong { color: var(--ui-text); font-size: 11px; font-weight: 600; }
 .installment-schedule-row > div:first-child { min-width:0; display:grid; gap:5px; }
 .installment-schedule-row strong { color:var(--ui-text); font-size:10px; font-weight:600; }
 .installment-schedule-row span { color:var(--ui-text-muted); font-size:9px; }
-.installment-schedule-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }.installment-payment-breakdown { min-width:170px; display:grid; gap:3px; }.installment-payment-breakdown > span { color:var(--ui-text-muted); font-size:9px; }
+.installment-schedule-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }.installment-payment-breakdown { min-width:260px; display:grid; grid-template-columns:repeat(3,minmax(76px,1fr)); gap:8px; }.installment-payment-breakdown > span { display:grid; gap:3px; color:var(--ui-text-muted); font-size:9px; }.installment-payment-breakdown small { color:var(--ui-text-muted); font-size:8px; text-transform:uppercase; letter-spacing:.35px; }.installment-payment-breakdown strong { color:var(--ui-text); font-size:10px; }
 .installment-history > div { grid-template-columns:minmax(0,1fr) auto auto auto; }
 .installment-history .text-action { justify-self:end; }
 .form-hint { margin:0; padding:10px 12px; border:1px solid var(--ui-amber-border); border-radius:8px; color:var(--ui-amber); background:var(--ui-amber-surface); font-size:10px; line-height:1.5; }

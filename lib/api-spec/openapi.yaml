@@ -440,6 +440,31 @@ paths:
           description: Invalid plan schedule
         "404":
           description: Customer not found
+  /other-item-plans/{planId}:
+    patch:
+      operationId: updateOtherItemPlanSchedule
+      tags: [other-item-plans]
+      summary: Update an other-item repayment plan
+      security: [{ adminSession: [] }]
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceScheduleUpdate" }
+      responses:
+        "204":
+          description: Plan and repayment schedule updated
+        "400":
+          description: Invalid schedule or update request
+        "404":
+          description: Plan not found
+        "409":
+          description: Plan terms are locked or the schedule is fully paid
   /installments/{installmentId}/payments:
     post:
       operationId: recordPayment

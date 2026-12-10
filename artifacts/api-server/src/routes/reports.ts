@@ -110,10 +110,20 @@ router.get("/reports/summary", async (req, res): Promise<void> => {
       pendingValue: sql<number>`coalesce(sum(case when ${installmentsTable.dueDate} >= ${getTodayCalendarDate()}::date and ${installmentsTable.paidAmount} < ${installmentsTable.amount} then ${installmentsTable.amount} - ${installmentsTable.paidAmount} else 0 end), 0)`,
     })
     .from(installmentsTable);
-  const [activeCustomers] = await db
-    .select({ value: count(sql`distinct ${devicesTable.customerId}`) })
-    .from(devicesTable)
-    .where(ne(devicesTable.status, "Released"));
+  const [deviceCustomers, otherItemCustomers] = await Promise.all([
+    db
+      .select({ customerId: devicesTable.customerId })
+      .from(devicesTable)
+      .groupBy(devicesTable.customerId),
+    db
+      .select({ customerId: otherItemPlansTable.customerId })
+      .from(otherItemPlansTable)
+      .groupBy(otherItemPlansTable.customerId),
+  ]);
+  const activeCustomerCount = new Set([
+    ...deviceCustomers.map((row) => row.customerId),
+    ...otherItemCustomers.map((row) => row.customerId),
+  ]).size;
   const rawPortfolioPlans = await db
     .select({
       deviceId: devicesTable.id,
@@ -233,7 +243,7 @@ router.get("/reports/summary", async (req, res): Promise<void> => {
     GetReportSummaryResponse.parse({
       collectedAmount: Number(collections?.collectedAmount ?? 0),
       transactionCount: collections?.transactionCount ?? 0,
-      activeCustomerCount: activeCustomers?.value ?? 0,
+      activeCustomerCount,
       outstandingAmount: Number(balances?.outstandingAmount ?? 0),
       overdueAmount: Number(balances?.overdueAmount ?? 0),
       pendingValue: Number(balances?.pendingValue ?? 0),
