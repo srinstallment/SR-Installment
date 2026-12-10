@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -83,12 +83,89 @@ const dateLabel = (value?: string | null) => {
   if (format === 'MM/DD/YYYY') return `${date.month}/${date.day}/${date.year}`;
   return `${date.day}/${date.month}/${date.year}`;
 };
+const parseWorkspaceDateInput = (value: string, format: string): string | null => {
+  const input = value.trim();
+  if (!input) return '';
+  let year: number;
+  let month: number;
+  let day: number;
+  if (format === 'YYYY-MM-DD') {
+    const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(input);
+    if (!match) return null;
+    year = Number(match[1]);
+    month = Number(match[2]);
+    day = Number(match[3]);
+  } else {
+    const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(input);
+    if (!match) return null;
+    year = Number(match[3]);
+    month = Number(format === 'MM/DD/YYYY' ? match[1] : match[2]);
+    day = Number(format === 'MM/DD/YYYY' ? match[2] : match[1]);
+  }
+  const calendarDate = new Date(0);
+  calendarDate.setUTCFullYear(year, month - 1, day);
+  calendarDate.setUTCHours(0, 0, 0, 0);
+  if (year < 1 || year > 9999 || calendarDate.getUTCFullYear() !== year || calendarDate.getUTCMonth() !== month - 1 || calendarDate.getUTCDate() !== day) return null;
+  return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+};
+function WorkspaceDateInput({ value, onChange, required = false, disabled = false, dataTestId }: {
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  disabled?: boolean;
+  dataTestId?: string;
+}) {
+  const format = document.documentElement.dataset.dateFormat || 'DD/MM/YYYY';
+  const [displayValue, setDisplayValue] = useState(() => value ? dateLabel(value) : '');
+  const [validationError, setValidationError] = useState('');
+  const datePickerRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setDisplayValue(value ? dateLabel(value) : '');
+    setValidationError('');
+    textInputRef.current?.setCustomValidity('');
+  }, [value, format]);
+  return <div className="workspace-date-input">
+    <input ref={textInputRef} type="text" inputMode="numeric" autoComplete="off" maxLength={10} required={required} disabled={disabled} value={displayValue} placeholder={format} aria-invalid={Boolean(validationError)} data-testid={dataTestId} onChange={(event) => {
+      const next = event.currentTarget.value;
+      const parsed = parseWorkspaceDateInput(next, format);
+      const error = parsed === null ? 'Enter a valid date in ' + format + '.' : '';
+      event.currentTarget.setCustomValidity(error);
+      setDisplayValue(next);
+      setValidationError(error);
+      if (parsed !== null) onChange(parsed);
+    }} />
+    <button className="workspace-date-picker-button" type="button" disabled={disabled} aria-label="Choose date" onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = datePickerRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+      try {
+        if (picker?.showPicker) picker.showPicker();
+        else picker?.click();
+      } catch {
+        picker?.click();
+      }
+    }}><CalendarDays size={15} /></button>
+    <input ref={datePickerRef} className="workspace-date-picker-native" type="date" value={value || ''} tabIndex={-1} aria-hidden="true" onChange={(event) => {
+      const next = event.currentTarget.value;
+      setDisplayValue(next ? dateLabel(next) : '');
+      setValidationError('');
+      textInputRef.current?.setCustomValidity('');
+      onChange(next);
+    }} />
+    {validationError ? <small className="workspace-date-error" role="alert">{validationError}</small> : <small className="workspace-date-format">Format: {format}</small>}
+  </div>;
+}
 const dateTimeLabel = (value?: string | null) => {
   if (!value) return '—';
+  const timezone = document.documentElement.dataset.timezone || 'Asia/Karachi';
+  const timestamp = new Date(value);
   try {
-    return new Intl.DateTimeFormat('en', { timeZone: document.documentElement.dataset.timezone || 'Asia/Karachi', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+    const time = new Intl.DateTimeFormat('en', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(timestamp);
+    return dateLabel(value) + ' · ' + time;
   } catch {
-    return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+    const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(timestamp);
+    return dateLabel(value) + ' · ' + time;
   }
 };
 const relativeTimeLabel = (value?: string | null) => {
@@ -748,8 +825,8 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
       <Field label="Amount financed after advance"><input type="number" readOnly value={financedAmount.toFixed(2)} data-testid="input-plan-financed-amount" /></Field>
       <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
       <Field label="Monthly installment amount" hint="The final installment is adjusted to match the financed balance."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>
-      <Field label="Plan start date"><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} data-testid="input-plan-start-date" /></Field>
-      <Field label="First installment due"><input required type="date" value={form.firstDueDate} onChange={(event) => setForm({ ...form, firstDueDate: event.target.value })} data-testid="input-plan-first-due" /></Field>
+      <Field label="Plan start date"><WorkspaceDateInput required value={form.startDate} onChange={(value) => setForm({ ...form, startDate: value })} dataTestId="input-plan-start-date" /></Field>
+      <Field label="First installment due"><WorkspaceDateInput required value={form.firstDueDate} onChange={(value) => setForm({ ...form, firstDueDate: value })} dataTestId="input-plan-first-due" /></Field>
        <Field label="Grace period per installment (days)" hint="Each installment gets its own grace window, counted from that installment’s due date."><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
       <Field label="Profit ratio on financed balance (%)" hint="The upfront advance is excluded. Reports apply this percentage only to the amount financed."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
       <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={form.planNotes} onChange={(event) => setForm({ ...form, planNotes: event.target.value })} /></Field>
@@ -790,6 +867,11 @@ function CustomersPage() {
   useEffect(() => {
     setPage((currentPage) => Math.min(currentPage, pageCount));
   }, [pageCount]);
+  useEffect(() => {
+    if (!profile) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById('customer-profile-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [profile?.id]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const financeInstallments = (installments.data || []).filter((item) => item.deviceId || item.otherItemPlanId);
   const linkedDevices = (customerId: string) => (devices.data || []).filter((device) => device.customerId === customerId);
@@ -907,6 +989,17 @@ function CustomersPage() {
     setSelectedInstallment(installment);
     setPaymentForm({ amount: String(Math.max(0, installment.amount - installment.paidAmount)), method: 'Cash', reference: '', notes: '' });
   };
+  const renderCustomerSchedule = (schedule: Installment[]) => <div className="customer-installment-list">
+    {schedule.map((item) => <div className="customer-installment-row" key={item.id} data-testid={'customer-installment-' + item.id}>
+      <strong>#{String(item.installmentNumber).padStart(2, '0')}</strong>
+      <span><small>Due date</small>{dateLabel(item.dueDate)}</span>
+      <span><small>Amount</small>{money(item.amount)}</span>
+      <span><small>Paid</small>{money(item.paidAmount)}</span>
+      <span><small>Remaining</small>{money(Math.max(0, item.amount - item.paidAmount))}</span>
+      <span><small>Status</small><span className={statusClass(item.status)}>{item.status}</span></span>
+      {item.paidAmount + 0.005 < item.amount ? <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button> : <span className="customer-installment-settled">Paid in full</span>}
+    </div>)}
+  </div>;
   const submitPayment = (event: FormEvent) => {
     event.preventDefault();
     if (!selectedInstallment) return;
@@ -956,7 +1049,7 @@ function CustomersPage() {
             <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
             <td>{summary.planCount}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
             <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
-            <td><div className="row-actions"><button className="text-action" type="button" onClick={() => setProfile(customer)}><Eye size={14} /> View</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
+            <td><div className="row-actions"><button className="text-action" type="button" data-testid={'button-view-customer-' + customer.id} onClick={() => setProfile((current) => current?.id === customer.id ? null : customer)}><Eye size={14} /> {profile?.id === customer.id ? 'Hide' : 'View'}</button><button className="text-action" type="button" onClick={() => editCustomer(customer)}><Pencil size={14} /> Edit</button><button className="text-action" type="button" onClick={() => setPlanCustomerId(customer.id)}><Plus size={14} /> Plan</button></div></td>
           </tr>;
         })}</tbody></table></div>
         <PageControls page={page} pageCount={pageCount} onChange={setPage} numbered />
@@ -970,7 +1063,7 @@ function CustomersPage() {
         <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(event) => { setForm({ ...form, email: event.target.value }); setFormError(''); }} data-testid="input-customer-email" /></Field>
         <Field label="National ID / CNIC"><input maxLength={80} value={form.nationalId} onChange={(event) => { setForm({ ...form, nationalId: event.target.value }); setFormError(''); }} data-testid="input-customer-national-id" /></Field>
         <Field label="City"><input maxLength={120} value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} data-testid="input-customer-city" /></Field>
-        <Field label="Date joined"><input type="date" value={form.joinedDate} onChange={(event) => setForm({ ...form, joinedDate: event.target.value })} data-testid="input-customer-joined-date" /></Field>
+        <Field label="Date joined"><WorkspaceDateInput value={form.joinedDate} onChange={(value) => setForm({ ...form, joinedDate: value })} dataTestId="input-customer-joined-date" /></Field>
         <Field label="Full residential address"><input maxLength={500} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} className="field-wide" data-testid="input-customer-address" /></Field>
         <Field label="Internal notes"><textarea rows={3} maxLength={2000} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} data-testid="input-customer-notes" /></Field>
         <div className="form-full dialog-actions"><Button type="button" variant="quiet" onClick={dismiss} data-testid="button-cancel-customer">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending} data-testid="button-submit-customer">{create.isPending || update.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create customer'}</Button></div>
@@ -984,11 +1077,15 @@ function CustomersPage() {
         (payment.deviceId && accountIds.includes(payment.deviceId)) ||
         (payment.otherItemPlanId && otherPlanIds.includes(payment.otherItemPlanId))
       );
-      return <Dialog title="Customer profile" description={`${profile.name} · ${profile.id}`} onClose={() => setProfile(null)} testId="dialog-customer-profile">
+      return <section id="customer-profile-panel" className="panel customer-profile-panel" data-testid="panel-customer-profile">
+        <div className="customer-profile-heading">
+          <div><div className="eyebrow">CUSTOMER DETAILS</div><h2>{profile.name}</h2><p>{profile.phone} · {profile.id}</p></div>
+          <div className="customer-profile-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button><Button type="button" onClick={() => setProfile(null)}>Close</Button></div>
+        </div>
         <div className="customer-profile-grid">
           {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received including advance', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
         </div>
-        <div className="profile-section-head"><div><h3>Finance plans</h3><p>Devices, other financed items, schedules, and current repayment progress.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
+        <div className="profile-section-head"><div><h3>Plans and repayments</h3><p>Each financed item and its installment progress appear directly below the customer details.</p></div><Button type="button" onClick={() => { setProfile(null); setPlanCustomerId(profile.id); }}><Plus size={15} /> Create plan</Button></div>
         {devices.isLoading || otherItemPlans.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.planCount ? <div className="customer-plan-list">{summary.accounts.map((device) => {
           const schedule = scheduleFor(device.id);
           const devicePayments = customerPayments.filter((payment) => payment.deviceId === device.id);
@@ -999,7 +1096,7 @@ function CustomersPage() {
             <div className="customer-plan-title"><div><strong>{device.model}</strong><span>{device.imei} · Started {dateLabel(device.startDate)}</span></div><span className={statusClass(device.status)}>{device.status}</span></div>
             <div className="customer-plan-metrics"><span>Original price <b>{money(device.originalPrice)}</b></span><span>Advance <b>{money(device.advanceAmount)}</b></span><span>Financed <b>{money(device.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`}</b></span></div>
             {device.planNotes && <p className="customer-plan-notes">{device.planNotes}</p>}
-            <div className="table-scroll customer-subtable"><table><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div>
+            {renderCustomerSchedule(schedule)}
             <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
           </section>;
         })}
@@ -1014,13 +1111,12 @@ function CustomersPage() {
             <div className="customer-plan-title"><div><strong>{plan.itemDescription}</strong><span>Other item{plan.serialNumber ? ` · Serial ${plan.serialNumber}` : ''} · Started {dateLabel(plan.startDate)}</span></div><span className={statusClass(status)}>{status}</span></div>
             <div className="customer-plan-metrics"><span>Original price <b>{money(plan.originalPrice)}</b></span><span>Advance <b>{money(plan.advanceAmount)}</b></span><span>Financed <b>{money(plan.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{plan.profitPercent == null ? 'Not set · 0% assumed' : `${plan.profitPercent}%`}</b></span></div>
             {plan.planNotes && <p className="customer-plan-notes">{plan.planNotes}</p>}
-            <div className="table-scroll customer-subtable"><table><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => startPayment(item)}><CircleDollarSign size={14} /> Record payment</button>}</td></tr>)}</tbody></table></div>
+            {renderCustomerSchedule(schedule)}
             <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{itemPayments.length ? itemPayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
           </section>;
         })}</div> : <div className="empty-state compact-empty"><strong>No finance plans yet</strong><p>Create a plan to add the first device or item and repayment schedule.</p></div>}
         {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded. Try again after closing this profile.</p>}
-        <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button><Button type="button" onClick={() => setProfile(null)}>Close</Button></div>
-      </Dialog>;
+      </section>;
     })()}
     {planCustomerId && <FinancePlanDialog customers={customers.data || []} selectedCustomerId={planCustomerId} onClose={() => setPlanCustomerId('')} />}
     {selectedInstallment && <Dialog title="Record customer payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · remaining ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-customer-record-payment">
@@ -1396,7 +1492,7 @@ function DevicesPage() {
     />}
     {scheduleDevice && <Dialog title="Repayment schedule" description={`${scheduleDevice.model} · ${scheduleDevice.customerName}`} onClose={() => setScheduleDevice(null)} testId="dialog-device-schedule"><form onSubmit={saveSchedule} className="form-stack">
       {planIsPaidOff(scheduleDevice.id) && <p className="inline-notice" role="status" data-testid="notice-schedule-plan-paid">All installments are paid — repayment schedule cannot be modified.</p>}
-      <Field label="Next due date"><input type="date" required disabled={planIsPaidOff(scheduleDevice.id)} value={scheduleValues.nextDueDate} onChange={(e) => setScheduleValues({ ...scheduleValues, nextDueDate: e.target.value })} data-testid="input-update-due-date" /></Field>
+      <Field label="Next due date"><WorkspaceDateInput required disabled={planIsPaidOff(scheduleDevice.id)} value={scheduleValues.nextDueDate} onChange={(value) => setScheduleValues({ ...scheduleValues, nextDueDate: value })} dataTestId="input-update-due-date" /></Field>
       <Field label="Grace days per installment"><input type="number" min="0" max="30" required disabled={planIsPaidOff(scheduleDevice.id)} value={scheduleValues.graceDays} onChange={(e) => setScheduleValues({ ...scheduleValues, graceDays: e.target.value })} data-testid="input-update-grace-days" /></Field>
       <div className="dialog-actions"><Button type="button" variant="quiet" onClick={() => setScheduleDevice(null)} data-testid="button-cancel-schedule">Cancel</Button><Button type="submit" disabled={update.isPending || planIsPaidOff(scheduleDevice.id)} data-testid="button-save-schedule">{update.isPending ? 'Saving…' : 'Save schedule'}</Button></div>
     </form></Dialog>}
@@ -1839,7 +1935,7 @@ function InstallmentsPage() {
               : calendarPageRows.length ? <>
                 <div className="installment-schedule-list">{calendarPageRows.map(({ customerName, customerPhone, planLabel, category, installment }) => <div className="installment-schedule-row" key={installment.id} data-testid={`row-calendar-installment-${installment.id}`}>
                   <div><strong>{customerName} · {planLabel}</strong><span>{customerPhone} · {category} · Installment #{installment.installmentNumber} · Due {dateLabel(installment.dueDate)}</span></div>
-                  <div className="installment-schedule-actions"><strong>{money(Math.max(0, installment.amount - installment.paidAmount))}</strong><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-calendar-${installment.id}`}><CircleDollarSign size={14} /> Pay</button></div>
+                  <div className="installment-schedule-actions"><div className="installment-payment-breakdown"><strong>{money(installment.amount)}</strong><span>Paid {money(installment.paidAmount)} · Remaining {money(Math.max(0, installment.amount - installment.paidAmount))}</span></div><span className={statusClass(installment.status)}>{installment.status}</span><button className="text-action" type="button" onClick={() => openPayment(installment)} data-testid={`button-pay-calendar-${installment.id}`}><CircleDollarSign size={14} /> Pay</button></div>
                 </div>)}</div>
                 <PageControls page={calendarPage} pageCount={calendarPageCount} onChange={setCalendarPage} numbered />
               </> : <div className="empty-state compact-empty"><strong>{calendarPeriod === 'overdue' ? 'No overdue installments' : 'No installments match these filters'}</strong><p>{calendarPeriod === 'next' ? 'Each unpaid plan’s next scheduled installment appears here.' : 'Try a different period, customer, or plan filter.'}</p></div>}
@@ -1854,7 +1950,7 @@ function InstallmentsPage() {
           {[['Customer', selectedDevice.customerName], ['Phone', selectedDevice.customerPhone], ['IMEI', selectedDevice.imei], ['Start date', dateLabel(selectedDevice.startDate)], ['First / next due', dateLabel(selectedDevice.nextDueDate)], ['Installment count', String(selectedDevice.installmentCount)], ['Original price', money(selectedDevice.originalPrice)], ['Advance received', money(selectedDevice.advanceAmount)], ['Financed amount', money(selectedDevice.principal)], ['Installments paid', money(paid)], ['Outstanding', money(outstanding)], ['Profit markup on financed amount', selectedDevice.profitPercent == null ? 'Not set · 0% assumed' : `${selectedDevice.profitPercent}%`], ['Device status', selectedDevice.status], ['Plan notes', selectedDevice.planNotes || 'No notes']].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
         </div>
         <div className="profile-section-head"><div><h3>Repayment schedule</h3><p>Payment actions update saved balances and eligible device commands.</p></div></div>
-        <div className="table-scroll customer-subtable"><table><thead><tr><th>No.</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => openPayment(item)}><CircleDollarSign size={14} /> Pay</button>}</td></tr>)}</tbody></table></div>
+        <div className="table-scroll customer-subtable"><table><thead><tr><th>No.</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>{schedule.map((item) => <tr key={item.id}><td>#{String(item.installmentNumber).padStart(2, '0')}</td><td>{dateLabel(item.dueDate)}</td><td>{money(item.amount)}</td><td>{money(item.paidAmount)}</td><td>{money(Math.max(0, item.amount - item.paidAmount))}</td><td><span className={statusClass(item.status)}>{item.status}</span></td><td>{item.status !== 'Paid' && <button className="text-action" type="button" onClick={() => openPayment(item)}><CircleDollarSign size={14} /> Pay</button>}</td></tr>)}</tbody></table></div>
         <div className="customer-payment-history installment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 15).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em><button className="text-action" type="button" onClick={() => { setSelectedDevice(null); setSelectedReceipt(payment); }}>Receipt</button></div>) : <small>No payment records for this plan yet.</small>}</div>
         {payments.isError && <p className="form-error" role="alert">Payment history could not be loaded.</p>}
         <div className="dialog-actions"><Button type="button" variant="outline" onClick={() => { setSelectedDevice(null); openEditPlan(selectedDevice); }}><Pencil size={14} /> Edit plan</Button><Button type="button" onClick={() => setSelectedDevice(null)}>Close</Button></div>
@@ -1866,8 +1962,8 @@ function InstallmentsPage() {
         <Field label="Total plan amount"><input type="number" min="0.01" step="0.01" required disabled={editTermsLocked} value={editPlanForm.principal} onChange={(event) => setEditPlanForm({ ...editPlanForm, principal: event.target.value })} /></Field>
         <Field label="Monthly installment" hint="The final installment is adjusted to match the total."><input type="number" min="0.01" step="0.01" required disabled={editTermsLocked} value={editPlanForm.monthlyAmount} onChange={(event) => setEditPlanForm({ ...editPlanForm, monthlyAmount: event.target.value })} /></Field>
         <Field label="Number of installments"><input type="number" min="1" max="60" step="1" required disabled={editTermsLocked} value={editPlanForm.installmentCount} onChange={(event) => setEditPlanForm({ ...editPlanForm, installmentCount: event.target.value })} /></Field>
-        <Field label="Plan start date"><input type="date" required disabled={editTermsLocked} value={editPlanForm.startDate} onChange={(event) => setEditPlanForm({ ...editPlanForm, startDate: event.target.value })} /></Field>
-        <Field label="Next due date"><input type="date" required value={editPlanForm.nextDueDate} onChange={(event) => setEditPlanForm({ ...editPlanForm, nextDueDate: event.target.value })} /></Field>
+        <Field label="Plan start date"><WorkspaceDateInput required disabled={editTermsLocked} value={editPlanForm.startDate} onChange={(value) => setEditPlanForm({ ...editPlanForm, startDate: value })} /></Field>
+        <Field label="Next due date"><WorkspaceDateInput required value={editPlanForm.nextDueDate} onChange={(value) => setEditPlanForm({ ...editPlanForm, nextDueDate: value })} /></Field>
         <Field label="Grace period per installment (days)"><input type="number" min="0" max="30" required value={editPlanForm.graceDays} onChange={(event) => setEditPlanForm({ ...editPlanForm, graceDays: event.target.value })} /></Field>
         <Field label="Profit markup (%)" hint="Leave blank if the purchase cost markup is unknown."><input type="number" min="0" max="1000" step="0.01" value={editPlanForm.profitPercent} onChange={(event) => setEditPlanForm({ ...editPlanForm, profitPercent: event.target.value })} /></Field>
         <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={editPlanForm.planNotes} onChange={(event) => setEditPlanForm({ ...editPlanForm, planNotes: event.target.value })} /></Field>
@@ -1878,7 +1974,7 @@ function InstallmentsPage() {
     {planDialog && <FinancePlanDialog customers={customers.data || []} onClose={() => setPlanDialog(false)} />}
     {selectedInstallment && <Dialog title="Record a payment" description={`${selectedInstallment.customerName} · installment ${selectedInstallment.installmentNumber} · balance ${money(Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount))}`} onClose={() => setSelectedInstallment(null)} testId="dialog-record-payment"><form onSubmit={submit} className="form-stack">
       <Field label="Payment amount (Rs)"><input required type="number" min="0.01" max={Math.max(0, selectedInstallment.amount - selectedInstallment.paidAmount)} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} data-testid="input-payment-amount" /></Field>
-      <Field label="Payment date"><input type="date" required value={form.paidAt} onChange={(event) => setForm({ ...form, paidAt: event.target.value })} /></Field>
+      <Field label="Payment date"><WorkspaceDateInput required value={form.paidAt} onChange={(value) => setForm({ ...form, paidAt: value })} /></Field>
       <Field label="Payment method"><select value={form.method} onChange={(event) => setForm({ ...form, method: event.target.value })} data-testid="select-payment-method">{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Reference" hint="Optional transaction or receipt reference."><input maxLength={120} value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} data-testid="input-payment-reference" /></Field>
       <Field label="Payment notes"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
@@ -2004,7 +2100,7 @@ function PaymentsPage() {
       <Panel className="finance-summary-card"><span>This month</span><strong>{payments.isLoading ? '—' : money(currentMonthTotal)}</strong><small>Collections in the current business month</small></Panel>
       <Panel className="finance-summary-card"><span>Average payment</span><strong>{payments.isLoading ? '—' : money(recordedPayments.length ? collectedTotal / recordedPayments.length : 0)}</strong><small>Per recorded transaction</small></Panel>
     </div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Payment ledger</h2><span className="count-chip">{payments.data?.length ?? '—'} records</span></div><div className="toolbar-controls payment-toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, reference, product..." aria-label="Search payments" /></label><label className="select-filter"><span className="sr-only">Filter payment method</span><select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}><option value="all">All methods</option>{[...new Set([...paymentMethods, ...(payments.data || []).map((payment) => payment.method as PaymentInputMethod)])].map((method) => <option key={method}>{method}</option>)}</select></label><label className="select-filter"><span className="sr-only">Filter payment status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All records</option><option value="Active">Recorded</option><option value="Voided">Voided</option></select></label><Field label="Payment date"><input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} /></Field><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-payments.csv', ['Customer', 'Phone', 'Payment type', 'Product', 'Installment number', 'Paid at', 'Installment due', 'Amount received', 'Method', 'Reference', 'Notes', 'Recorded by', 'Status'], rows.map((p) => [p.customerName, p.customerPhone, p.paymentType, p.model, p.installmentNumber ?? '', p.paidAt, p.dueDate ?? '', p.amount, p.method, p.reference, p.notes, p.recordedBy, p.voidedAt ? 'Voided' : 'Recorded']))}><Download size={15} /> Export CSV</Button></div></div>
+    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Payment ledger</h2><span className="count-chip">{payments.data?.length ?? '—'} records</span></div><div className="toolbar-controls payment-toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, reference, product..." aria-label="Search payments" /></label><label className="select-filter"><span className="sr-only">Filter payment method</span><select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}><option value="all">All methods</option>{[...new Set([...paymentMethods, ...(payments.data || []).map((payment) => payment.method as PaymentInputMethod)])].map((method) => <option key={method}>{method}</option>)}</select></label><label className="select-filter"><span className="sr-only">Filter payment status</span><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="all">All records</option><option value="Active">Recorded</option><option value="Voided">Voided</option></select></label><Field label="Payment date"><WorkspaceDateInput value={dateFilter} onChange={setDateFilter} /></Field><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-payments.csv', ['Customer', 'Phone', 'Payment type', 'Product', 'Installment number', 'Paid at', 'Installment due', 'Amount received', 'Method', 'Reference', 'Notes', 'Recorded by', 'Status'], rows.map((p) => [p.customerName, p.customerPhone, p.paymentType, p.model, p.installmentNumber ?? '', p.paidAt, p.dueDate ?? '', p.amount, p.method, p.reference, p.notes, p.recordedBy, p.voidedAt ? 'Voided' : 'Recorded']))}><Download size={15} /> Export CSV</Button></div></div>
       {payments.isLoading ? <LoadingPanel /> : payments.isError ? <QueryMessage error retry={() => void payments.refetch()} /> : rows.length ? <div className="table-scroll payment-table"><table><thead><tr><th>Customer</th><th>Payment details</th><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td><strong>{p.customerName}</strong><span className="table-subline">{p.customerPhone} · by {p.recordedBy}</span></td><td><strong>{p.paymentType === 'Advance' ? `${p.model} · Advance received` : `${p.model} · #${p.installmentNumber}`}</strong><span className="table-subline">{p.paymentType === 'Advance' ? 'Paid when the plan was created' : `Due ${dateLabel(p.dueDate)} · scheduled ${money(p.installmentAmount ?? 0)}`}</span></td><td>{dateLabel(p.paidAt)}<span className="table-subline">{dateTimeLabel(p.paidAt)}</span></td><td>{p.method}</td><td>{p.reference || '—'}</td><td><strong>{money(p.amount)}</strong></td><td><span className={p.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{p.voidedAt ? 'Voided' : 'Recorded'}</span></td><td><div className="row-actions"><button className="text-action" type="button" onClick={() => setReceipt(p)} aria-label={`View receipt for ${p.customerName}`}>Receipt</button>{p.paymentType === 'Advance' ? <span className="table-subline">Fixed with plan</span> : !p.voidedAt && <><button className="text-action" type="button" onClick={() => { setSelected(p); setForm({ amount: String(p.amount), method: p.method, paidAt: calendarDateInWorkspace(p.paidAt), reference: p.reference || '', notes: p.notes || '' }); }}>Edit</button><button className="text-action text-danger" type="button" onClick={() => voidRecord(p)}>Void</button></>}</div></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><ReceiptText size={20} /></span><strong>{payments.data?.length ? 'No payments match these filters' : 'No payments recorded yet'}</strong><p>{payments.data?.length ? 'Adjust the filters or search terms to see more results.' : 'Record a payment from an outstanding installment to begin the ledger.'}</p></div>}
     </Panel>
     {recordOpen && <Dialog title="Record a payment" description="Choose a saved customer and unpaid installment. The payment will update the real schedule and device status." onClose={() => setRecordOpen(false)} testId="dialog-create-payment"><form onSubmit={submitRecordPayment} className="form-stack form-grid">
@@ -2019,7 +2115,7 @@ function PaymentsPage() {
       }} data-testid="select-payment-installment"><option value="">Choose unpaid installment</option>{installmentsForCustomer.map(({ installment, model, outstanding }) => <option key={installment.id} value={installment.id}>{model} · #{installment.installmentNumber} · {dateLabel(installment.dueDate)} · {money(outstanding)} due</option>)}</select></Field>
       {selectedRecordInstallment && <p className="payment-installment-summary form-full">{selectedRecordInstallment.model} · {selectedRecordInstallment.installment.category} · installment #{selectedRecordInstallment.installment.installmentNumber}<span>Outstanding balance: <strong>{money(selectedRecordInstallment.outstanding)}</strong></span></p>}
       <Field label="Amount received (Rs)"><input required type="number" min="0.01" max={selectedRecordInstallment?.outstanding || undefined} step="0.01" disabled={!selectedRecordInstallment} value={recordForm.amount} onChange={(event) => setRecordForm({ ...recordForm, amount: event.target.value })} data-testid="input-new-payment-amount" /></Field>
-      <Field label="Payment date"><input required type="date" value={recordForm.paidAt} onChange={(event) => setRecordForm({ ...recordForm, paidAt: event.target.value })} data-testid="input-new-payment-date" /></Field>
+      <Field label="Payment date"><WorkspaceDateInput required value={recordForm.paidAt} onChange={(value) => setRecordForm({ ...recordForm, paidAt: value })} dataTestId="input-new-payment-date" /></Field>
       <Field label="Payment method"><select required value={recordForm.method} onChange={(event) => setRecordForm({ ...recordForm, method: event.target.value })} data-testid="select-new-payment-method">{paymentMethods.filter((method) => method !== 'Mobile Wallet').map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Transaction reference"><input maxLength={120} value={recordForm.reference} onChange={(event) => setRecordForm({ ...recordForm, reference: event.target.value })} /></Field>
       <Field label="Payment notes"><textarea rows={3} maxLength={1000} value={recordForm.notes} onChange={(event) => setRecordForm({ ...recordForm, notes: event.target.value })} /></Field>
@@ -2028,7 +2124,7 @@ function PaymentsPage() {
     </form></Dialog>}
     {selected && <Dialog title="Correct payment" description={`${selected.customerName} · ${selected.model} · installment #${selected.installmentNumber}. Changes are blocked after release begins.`} onClose={() => setSelected(null)} testId="dialog-correct-payment"><form onSubmit={saveCorrection} className="form-stack">
       <Field label="Received amount (Rs)"><input required type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
-      <Field label="Payment date"><input required type="date" value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} /></Field>
+      <Field label="Payment date"><WorkspaceDateInput required value={form.paidAt} onChange={(value) => setForm({ ...form, paidAt: value })} /></Field>
       <Field label="Method"><select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>{[...new Set([...paymentMethods, form.method as PaymentInputMethod])].map((method) => <option key={method}>{method}</option>)}</select></Field>
       <Field label="Reference"><input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
       <Field label="Correction note"><textarea maxLength={1000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
@@ -2190,7 +2286,7 @@ function ReportsPage() {
   const exportTransactions = () => downloadCsv('sr-installment-report-transactions.csv', ['Receipt ID', 'Customer', 'Phone', 'Product', 'Date', 'Method', 'Amount', 'Reference', 'Status', 'Notes'], paymentRows.map((payment) => [payment.id, payment.customerName, payment.customerPhone, payment.model, payment.paidAt, payment.method, payment.amount, payment.reference, payment.voidedAt ? 'Voided' : 'Recorded', payment.notes]));
   return <div className="enter reports-page" data-testid="reports-page">
     <PageTitle eyebrow="FINANCE & PORTFOLIO" title="Reports" detail="Review period collections alongside the full financed portfolio, estimated cost, and profit." action={<div className="toolbar-controls report-actions"><Button variant="outline" onClick={() => window.print()}><Printer size={15} /> Print report</Button><Button variant="outline" onClick={exportTransactions} disabled={!payments.data}><Download size={15} /> Export transactions</Button><Button onClick={exportReport} disabled={!report.data}><FileText size={15} /> Export report CSV</Button></div>} />
-    <Panel className="report-filter"><div><div className="eyebrow">REPORTING PERIOD</div><p>Collections, methods, statuses, and transactions update to match these dates.</p></div><div className="report-date-controls"><Field label="From"><input type="date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></Field><Field label="To"><input type="date" value={range.to} onChange={(event) => setRange({ ...range, to: event.target.value })} /></Field><Button variant="outline" type="button" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button></div></Panel>
+    <Panel className="report-filter"><div><div className="eyebrow">REPORTING PERIOD</div><p>Collections, methods, statuses, and transactions update to match these dates.</p></div><div className="report-date-controls"><Field label="From"><WorkspaceDateInput value={range.from} onChange={(value) => setRange({ ...range, from: value })} /></Field><Field label="To"><WorkspaceDateInput value={range.to} onChange={(value) => setRange({ ...range, to: value })} /></Field><Button variant="outline" type="button" onClick={() => setRange({ from: '', to: '' })}>Clear dates</Button></div></Panel>
     {report.isLoading ? <LoadingPanel /> : report.isError || !report.data ? <QueryMessage error retry={() => void report.refetch()} /> : <>
       <div className="report-section-heading"><div><div className="eyebrow">SELECTED PERIOD</div><h2>Collections and obligations</h2></div><span className="report-period">{dateLabel(report.data.periodFrom)} — {dateLabel(report.data.periodTo)}</span></div>
       <div className="report-grid">{[
@@ -2211,7 +2307,7 @@ function ReportsPage() {
           ['Profit received so far', money(report.data.portfolioRealizedProfit), 'Estimated proportion of collections'],
           ['Plans without markup', report.data.missingMarkupCount, 'Assumed 0% until entered'],
         ].map(([label, value, note]) => <Panel className="report-stat report-finance-stat" key={String(label)}><span>{label}</span><strong>{value}</strong><small>{note}</small></Panel>)}</div>
-        <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Product / plan</th><th>Original price</th><th>Advance</th><th>Financed amount</th><th>Estimated cost</th><th>Received</th><th>In market</th><th>Markup</th><th>Expected profit</th><th>Action</th></tr></thead><tbody>{report.data.portfolioPlans.length ? report.data.portfolioPlans.map((plan) => <tr key={plan.deviceId}><td><strong>{plan.customerName}</strong><span className="table-subline">{plan.customerPhone}</span></td><td>{plan.model}<span className="table-subline">Due {dateLabel(plan.nextDueDate)}</span></td><td>{money(plan.originalPrice)}</td><td>{money(plan.advanceAmount)}</td><td><strong>{money(plan.total)}</strong></td><td>{money(plan.estimatedCost)}</td><td>{money(plan.received)}</td><td>{money(plan.outstanding)}</td><td>{plan.profitPercent == null ? <span className="badge badge-amber">Not set · 0% assumed</span> : `${plan.profitPercent}%`}</td><td><strong>{money(plan.expectedProfit)}</strong></td><td><button className="text-action" type="button" onClick={() => openMarkupEditor(plan.deviceId, plan.profitPercent)} disabled={savingMarkup} aria-label="Edit profit markup" data-testid={'button-edit-markup-' + plan.deviceId}><Pencil size={14} /> Edit markup</button></td></tr>) : <tr><td colSpan={11} className="report-empty-cell">No finance plans have been saved yet.</td></tr>}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Product / plan</th><th>Original price</th><th>Advance</th><th>Financed amount</th><th>Estimated cost</th><th>Received</th><th>In market</th><th>Markup</th><th>Expected profit</th><th>Action</th></tr></thead><tbody>{report.data.portfolioPlans.length ? report.data.portfolioPlans.map((plan) => <tr key={plan.deviceId}><td><strong>{plan.customerName}</strong><span className="table-subline report-customer-phone">Phone: {plan.customerPhone || 'No phone saved'}</span></td><td>{plan.model}<span className="table-subline">Due {dateLabel(plan.nextDueDate)}</span></td><td>{money(plan.originalPrice)}</td><td>{money(plan.advanceAmount)}</td><td><strong>{money(plan.total)}</strong></td><td>{money(plan.estimatedCost)}</td><td>{money(plan.received)}</td><td>{money(plan.outstanding)}</td><td>{plan.profitPercent == null ? <span className="badge badge-amber">Not set · 0% assumed</span> : `${plan.profitPercent}%`}</td><td><strong>{money(plan.expectedProfit)}</strong></td><td><button className="text-action" type="button" onClick={() => openMarkupEditor(plan.deviceId, plan.profitPercent)} disabled={savingMarkup} aria-label="Edit profit markup" data-testid={'button-edit-markup-' + plan.deviceId}><Pencil size={14} /> Edit markup</button></td></tr>) : <tr><td colSpan={11} className="report-empty-cell">No finance plans have been saved yet.</td></tr>}</tbody></table></div>
         <p className="finance-explainer">The advance is collected at sale and excluded from the financed balance. Purchase cost and profit calculations use only the financed amount after advance. Profit received so far is estimated from recorded installment collections.</p>
       </Panel>
     </>}
@@ -2245,7 +2341,7 @@ function ReportsPage() {
         <div className="report-status-grid">{statusTotals.map(({ label, count, amount, tone }) => <div className={`report-status-item ${tone}`} key={label}><span>{label}</span><strong>{money(amount)}</strong><small>{count} {count === 1 ? 'transaction' : 'transactions'}</small></div>)}</div>
       </Panel>
       <Panel className="report-transactions-panel"><div className="report-panel-heading"><div><div className="eyebrow">LATEST RECORDS</div><h2>Recent transactions</h2><p>Latest saved payments included in the selected reporting period.</p></div><span className="report-count">{paymentRows.length} transactions</span></div>
-        <div className="table-scroll"><table><thead><tr><th>Receipt ID</th><th>Customer</th><th>Product / plan</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{paymentRows.slice(0, 50).map((payment) => <tr key={payment.id}><td><span className="report-reference">{payment.reference || payment.id.slice(0, 8)}</span></td><td><strong>{payment.customerName}</strong><span className="table-subline">{payment.customerPhone}</span></td><td>{payment.model}<span className="table-subline">{payment.paymentType === 'Advance' ? 'Advance received at plan creation' : `Installment due ${dateLabel(payment.dueDate)}`}</span></td><td>{dateTimeLabel(payment.paidAt)}</td><td>{payment.method}</td><td><strong>{money(payment.amount)}</strong></td><td><span className={payment.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{payment.voidedAt ? 'Voided' : 'Recorded'}</span></td></tr>)}{!paymentRows.length && <tr><td colSpan={7} className="report-empty-cell">No payment records in this period.</td></tr>}</tbody></table></div>
+        <div className="table-scroll"><table><thead><tr><th>Receipt ID</th><th>Customer</th><th>Product / plan</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{paymentRows.slice(0, 50).map((payment) => <tr key={payment.id}><td><span className="report-reference">{payment.reference || payment.id.slice(0, 8)}</span></td><td><strong>{payment.customerName}</strong><span className="table-subline report-customer-phone">Phone: {payment.customerPhone || 'No phone saved'}</span></td><td>{payment.model}<span className="table-subline">{payment.paymentType === 'Advance' ? 'Advance received at plan creation' : `Installment due ${dateLabel(payment.dueDate)}`}</span></td><td>{dateTimeLabel(payment.paidAt)}</td><td>{payment.method}</td><td><strong>{money(payment.amount)}</strong></td><td><span className={payment.voidedAt ? 'badge badge-red' : 'badge badge-green'}>{payment.voidedAt ? 'Voided' : 'Recorded'}</span></td></tr>)}{!paymentRows.length && <tr><td colSpan={7} className="report-empty-cell">No payment records in this period.</td></tr>}</tbody></table></div>
       </Panel>
       <p className="report-data-note"><ShieldCheck size={15} /> All figures come from saved SR Installment customer, installment, and payment records. Profit figures are estimates, not audited accounting results.</p>
       {editingMarkupPlanId && (() => {
@@ -2386,7 +2482,7 @@ function RemindersPage() {
       <Field label="Customer name"><input required minLength={2} maxLength={120} value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} /></Field>
       <Field label="Phone"><input type="tel" maxLength={60} placeholder="+923001234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
       <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-      <Field label="Reminder type"><select value={form.reminderType} onChange={(e) => setForm({ ...form, reminderType: e.target.value })}><option>Payment</option><option>Follow-up</option><option>Document</option><option>Other</option></select></Field><Field label="Due date"><input required type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
+      <Field label="Reminder type"><select value={form.reminderType} onChange={(e) => setForm({ ...form, reminderType: e.target.value })}><option>Payment</option><option>Follow-up</option><option>Document</option><option>Other</option></select></Field><Field label="Due date"><WorkspaceDateInput required value={form.dueDate} onChange={(value) => setForm({ ...form, dueDate: value })} /></Field>
       <Field label="Priority"><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option>Low</option><option>Normal</option><option>High</option></select></Field><Field label="Status"><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option>Upcoming</option><option>Completed</option></select></Field>
       <Field label="Subject"><input required minLength={2} maxLength={240} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field><Field label="Internal notes"><textarea maxLength={2000} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
       <div className="form-full reminder-consent-grid"><label className="reminder-consent-option"><input type="checkbox" checked={form.emailOptIn} onChange={(e) => setForm({ ...form, emailOptIn: e.target.checked })} /><span><strong>Enable email</strong><small>I confirm the customer agreed to receive this reminder by email.</small></span></label><label className="reminder-consent-option"><input type="checkbox" checked={form.smsOptIn} onChange={(e) => setForm({ ...form, smsOptIn: e.target.checked })} /><span><strong>Enable SMS</strong><small>I confirm the customer agreed to receive this reminder by SMS.</small></span></label></div>
