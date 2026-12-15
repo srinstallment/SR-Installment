@@ -29,6 +29,9 @@ export const devicesTable = pgTable(
     customerId: uuid("customer_id")
       .notNull()
       .references(() => customersTable.id, { onDelete: "restrict" }),
+    guarantorName: text("guarantor_name"),
+    guarantorFatherName: text("guarantor_father_name"),
+    guarantorCnic: text("guarantor_cnic"),
     model: text("model").notNull(),
     imei: text("imei").notNull(),
     serialNumber: text("serial_number"),

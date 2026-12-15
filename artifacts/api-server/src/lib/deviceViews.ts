@@ -6,6 +6,9 @@ type DeviceRow = {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  guarantorName?: string | null;
+  guarantorFatherName?: string | null;
+  guarantorCnic?: string | null;
   model: string;
   imei: string;
   serialNumber: string | null;
@@ -37,6 +40,9 @@ export function toDeviceView(row: DeviceRow): Device {
     customerId: row.customerId,
     customerName: row.customerName,
     customerPhone: row.customerPhone,
+    guarantorName: row.guarantorName ?? null,
+    guarantorFatherName: row.guarantorFatherName ?? null,
+    guarantorCnic: row.guarantorCnic ?? null,
     model: row.model,
     imei: row.imei,
     serialNumber: row.serialNumber,

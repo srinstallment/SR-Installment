@@ -82,6 +82,8 @@ export interface Dashboard {
 export interface Customer {
   id: string;
   name: string;
+  /** @nullable */
+  fatherName: string | null;
   phone: string;
   /** @nullable */
   email: string | null;
@@ -104,6 +106,11 @@ export interface CustomerInput {
      * @maxLength 120
      */
   name: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  fatherName: string;
   /**
      * @minLength 5
      * @maxLength 40
@@ -674,6 +681,12 @@ export interface Device {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  /** @nullable */
+  guarantorName: string | null;
+  /** @nullable */
+  guarantorFatherName: string | null;
+  /** @nullable */
+  guarantorCnic: string | null;
   model: string;
   imei: string;
   /** @nullable */
@@ -735,6 +748,17 @@ export const DeviceInputAdvancePaymentMethod = {
 
 export interface DeviceInput {
   customerId: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  guarantorName: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  guarantorFatherName: string;
+  guarantorCnic: string;
   /**
      * @minLength 2
      * @maxLength 100
@@ -920,6 +944,12 @@ export interface OtherItemPlan {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  /** @nullable */
+  guarantorName: string | null;
+  /** @nullable */
+  guarantorFatherName: string | null;
+  /** @nullable */
+  guarantorCnic: string | null;
   itemDescription: string;
   /** @nullable */
   serialNumber: string | null;
@@ -953,6 +983,17 @@ export const OtherItemPlanInputAdvancePaymentMethod = {
 
 export interface OtherItemPlanInput {
   customerId: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  guarantorName: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  guarantorFatherName: string;
+  guarantorCnic: string;
   /**
      * @minLength 2
      * @maxLength 160

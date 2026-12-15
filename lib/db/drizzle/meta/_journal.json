@@ -57,6 +57,13 @@
       "when": 1795269777049,
       "tag": "0007_opposite_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797353835933,
+      "tag": "0008_customer_guarantor_details",
+      "breakpoints": true
     }
   ]
 }

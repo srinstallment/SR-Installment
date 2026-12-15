@@ -698,6 +698,9 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
   const [form, setForm] = useState({
     category: 'Mobile Phone' as 'Mobile Phone' | 'Other Item',
     customerId: selectedCustomerId || '',
+    guarantorName: '',
+    guarantorFatherName: '',
+    guarantorCnic: '',
     model: '',
     itemDescription: '',
     imei: '',
@@ -715,7 +718,14 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
   });
   const originalPriceCents = Math.round(Number(form.originalPrice || 0) * 100);
   const advanceAmountCents = Math.round(Number(form.advanceAmount || 0) * 100);
-  const financedAmount = Math.max(0, (originalPriceCents - advanceAmountCents) / 100);
+  const remainingAfterAdvanceCents = Math.max(0, originalPriceCents - advanceAmountCents);
+  const profitCents = Math.round(
+    remainingAfterAdvanceCents * Number(form.profitPercent || 0) / 100,
+  );
+  const financedAmountCents = remainingAfterAdvanceCents + profitCents;
+  const remainingAfterAdvance = remainingAfterAdvanceCents / 100;
+  const profitOnRemaining = profitCents / 100;
+  const financedAmount = financedAmountCents / 100;
   const invalidAdvance = originalPriceCents > 0 && advanceAmountCents >= originalPriceCents;
   const suggestedMonthlyAmount = financedAmount > 0 && Number(form.installmentCount) > 0
     ? (financedAmount / Number(form.installmentCount)).toFixed(2)
@@ -731,6 +741,9 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
       createOther.mutate({
         data: {
           customerId: form.customerId,
+          guarantorName: form.guarantorName.trim(),
+          guarantorFatherName: form.guarantorFatherName.trim(),
+          guarantorCnic: form.guarantorCnic.trim(),
           itemDescription: form.itemDescription.trim(),
           serialNumber: form.serialNumber.trim() || null,
           principal: financedAmount,
@@ -764,6 +777,9 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
     create.mutate({
       data: {
         customerId: form.customerId,
+        guarantorName: form.guarantorName.trim(),
+        guarantorFatherName: form.guarantorFatherName.trim(),
+        guarantorCnic: form.guarantorCnic.trim(),
         model: form.model.trim(),
         imei: form.imei.trim(),
         serialNumber: form.serialNumber.trim() || null,
@@ -822,13 +838,20 @@ function FinancePlanDialog({ customers, selectedCustomerId, onClose, onDeviceCre
       <Field label="Original price (Rs)" hint="Recorded as the full cash price before any upfront payment."><input required type="number" min="0.01" step="0.01" value={form.originalPrice} onChange={(event) => setForm({ ...form, originalPrice: event.target.value, monthlyAmount: '' })} data-testid="input-plan-original-price" /></Field>
       <Field label="Advance received (Rs)" hint="Paid immediately; it is excluded from the installment balance."><input required type="number" min="0" max={form.originalPrice || undefined} step="0.01" value={form.advanceAmount} onChange={(event) => setForm({ ...form, advanceAmount: event.target.value, monthlyAmount: '' })} data-testid="input-plan-advance-amount" /></Field>
       {Number(form.advanceAmount || 0) > 0 && <Field label="Advance payment method"><select value={form.advancePaymentMethod} onChange={(event) => setForm({ ...form, advancePaymentMethod: event.target.value })} data-testid="select-plan-advance-method"><option>Cash</option><option>Bank Transfer</option><option>Mobile Wallet</option><option>JazzCash</option><option>Easypaisa</option><option>Card</option><option>Other</option></select></Field>}
-      <Field label="Amount financed after advance"><input type="number" readOnly value={financedAmount.toFixed(2)} data-testid="input-plan-financed-amount" /></Field>
       <Field label="Number of installments"><input required type="number" min="1" max="60" step="1" value={form.installmentCount} onChange={(event) => setForm({ ...form, installmentCount: event.target.value })} data-testid="input-plan-count" /></Field>
       <Field label="Monthly installment amount" hint="The final installment is adjusted to match the financed balance."><input required type="number" min="0.01" step="0.01" value={form.monthlyAmount || suggestedMonthlyAmount} onChange={(event) => setForm({ ...form, monthlyAmount: event.target.value })} data-testid="input-plan-monthly-amount" /></Field>
       <Field label="Plan start date"><WorkspaceDateInput required value={form.startDate} onChange={(value) => setForm({ ...form, startDate: value })} dataTestId="input-plan-start-date" /></Field>
       <Field label="First installment due"><WorkspaceDateInput required value={form.firstDueDate} onChange={(value) => setForm({ ...form, firstDueDate: value })} dataTestId="input-plan-first-due" /></Field>
        <Field label="Grace period per installment (days)" hint="Each installment gets its own grace window, counted from that installment’s due date."><input required type="number" min="0" max="30" step="1" value={form.graceDays} onChange={(event) => setForm({ ...form, graceDays: event.target.value })} /></Field>
-      <Field label="Profit ratio on financed balance (%)" hint="The upfront advance is excluded. Reports apply this percentage only to the amount financed."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
+      <Field label="Profit ratio on remaining amount (%)" hint="Applied to the amount left after the advance; the profit is added to the installment balance."><input type="number" min="0" max="1000" step="0.01" value={form.profitPercent} onChange={(event) => setForm({ ...form, profitPercent: event.target.value })} data-testid="input-plan-profit-markup" /></Field>
+      <Field label="Remaining amount after advance (Rs)"><input type="number" readOnly value={remainingAfterAdvance.toFixed(2)} data-testid="input-plan-remaining-after-advance" /></Field>
+      <Field label="Profit on remaining amount (Rs)"><input type="number" readOnly value={profitOnRemaining.toFixed(2)} data-testid="input-plan-profit-amount" /></Field>
+      <Field label="Amount financed after advance (Rs)"><input type="number" readOnly value={financedAmount.toFixed(2)} data-testid="input-plan-financed-amount" /></Field>
+      <div className="form-full form-grid">
+        <Field label="Guarantor full name"><input required minLength={2} maxLength={120} value={form.guarantorName} onChange={(event) => setForm({ ...form, guarantorName: event.target.value })} data-testid="input-plan-guarantor-name" /></Field>
+        <Field label="Guarantor father name"><input required minLength={2} maxLength={120} value={form.guarantorFatherName} onChange={(event) => setForm({ ...form, guarantorFatherName: event.target.value })} data-testid="input-plan-guarantor-father-name" /></Field>
+        <Field label="Guarantor CNIC" hint="Enter 13 digits; hyphens are optional."><input required inputMode="numeric" maxLength={15} pattern="[0-9]{5}-?[0-9]{7}-?[0-9]" placeholder="12345-1234567-1" value={form.guarantorCnic} onChange={(event) => setForm({ ...form, guarantorCnic: event.target.value })} data-testid="input-plan-guarantor-cnic" /></Field>
+      </div>
       <Field label="Plan notes"><textarea rows={3} maxLength={2000} value={form.planNotes} onChange={(event) => setForm({ ...form, planNotes: event.target.value })} /></Field>
       {invalidAdvance && <p className="form-error form-full" role="alert" data-testid="status-plan-advance-error">The advance must be less than the original price.</p>}
        {(create.isError || createOther.isError) && <p className="form-error form-full" role="alert">{create.isError ? apiErrorMessage(create.error, 'The plan could not be saved. Check the customer and schedule.') : apiErrorMessage(createOther.error, 'The plan could not be saved. Check the customer and schedule.')}</p>}
@@ -858,13 +881,13 @@ function CustomersPage() {
   const [paymentForm, setPaymentForm] = useState({ amount: '', method: 'Cash', reference: '', notes: '' });
   const [notice, setNotice] = useState('');
   const [formError, setFormError] = useState('');
-  const emptyForm = () => ({ name: '', phone: '', email: '', nationalId: '', city: '', joinedDate: todayForWorkspace(), address: '', notes: '' });
+  const emptyForm = () => ({ name: '', fatherName: '', phone: '', email: '', nationalId: '', city: '', joinedDate: todayForWorkspace(), address: '', notes: '' });
   const [form, setForm] = useState(emptyForm);
   const customerRouteId = location.startsWith('/customers/') ? decodeURIComponent(location.slice('/customers/'.length).split(/[/?#]/)[0]) : '';
   const routedProfile = profile?.id === customerRouteId ? profile : null;
   const routeCustomerExists = (customers.data || []).some((customer) => customer.id === customerRouteId);
   const rows = useMemo(() => (customers.data || []).filter((customer) =>
-    `${customer.name} ${customer.phone} ${customer.email || ''} ${customer.nationalId || ''} ${customer.city || ''}`.toLowerCase().includes(search.toLowerCase())
+    `${customer.name} ${customer.fatherName || ''} ${customer.phone} ${customer.email || ''} ${customer.nationalId || ''} ${customer.city || ''}`.toLowerCase().includes(search.toLowerCase())
   ), [customers.data, search]);
   const pageSize = Math.min(20, Number(document.documentElement.dataset.rowsPerPage || 20));
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -926,6 +949,7 @@ function CustomersPage() {
     event.preventDefault();
     const data = {
       name: form.name.trim(),
+      fatherName: form.fatherName.trim(),
       phone: form.phone.trim(),
       email: form.email.trim() || null,
       nationalId: form.nationalId.trim() || null,
@@ -982,6 +1006,7 @@ function CustomersPage() {
     setFormError('');
     setForm({
       name: customer.name,
+      fatherName: customer.fatherName || '',
       phone: customer.phone,
       email: customer.email || '',
       nationalId: customer.nationalId || '',
@@ -1047,13 +1072,13 @@ function CustomersPage() {
       <Panel className="finance-summary-card"><span>Outstanding balance</span><strong>{money(financeInstallments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))}</strong><small>Remaining balance across all plans</small></Panel>
       <Panel className="finance-summary-card"><span>Overdue plans</span><strong>{new Set(financeInstallments.filter((item) => item.status === 'Overdue').map((item) => item.deviceId ?? item.otherItemPlanId).filter((id): id is string => Boolean(id))).size}</strong><small>Plans with unpaid past-due installments</small></Panel>
     </div>
-    <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-customers.csv', ['No.', 'Name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.planCount, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
+       <Panel className="data-panel"><div className="table-toolbar"><div className="table-heading"><h2>Customer directory</h2><span className="count-chip">{rows.length}</span></div><div className="toolbar-controls"><label className="searchbox"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, father, phone, email, ID or city" aria-label="Search customers" data-testid="input-search-customers" /></label><Button variant="outline" type="button" onClick={() => downloadCsv('sr-installment-customers.csv', ['No.', 'Name', 'Father name', 'Phone', 'Email', 'National ID', 'City', 'Joined', 'Plans', 'Financed', 'Paid', 'Outstanding', 'Status'], rows.map((customer, index) => { const summary = financialsFor(customer); return [index + 1, customer.name, customer.fatherName, customer.phone, customer.email, customer.nationalId, customer.city, customer.joinedDate || customer.createdAt, summary.planCount, summary.financed, summary.paid, summary.outstanding, summary.status]; }))}><Download size={15} /> Export CSV</Button></div></div>
       {customers.isLoading ? <LoadingPanel /> : customers.isError ? <QueryMessage error retry={() => void customers.refetch()} /> : rows.length ? <>
         <div className="table-scroll"><table><thead><tr><th>No.</th><th>Customer</th><th>Contact</th><th>Plans</th><th>Financed</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead><tbody>{pageRows.map((customer, index) => {
           const summary = financialsFor(customer);
           return <tr key={customer.id} data-testid={`row-customer-${customer.id}`}>
             <td>{(page - 1) * pageSize + index + 1}</td>
-            <td><div className="person-cell"><span className="person-initials">{customer.name.trim().slice(0, 1).toUpperCase()}</span><div><strong>{customer.name}</strong><span className="table-subline">{customer.city || 'City not provided'} · {customer.id.slice(0, 8)}</span></div></div></td>
+            <td><div className="person-cell"><span className="person-initials">{customer.name.trim().slice(0, 1).toUpperCase()}</span><div><strong>{customer.name}</strong><span className="table-subline">Father: {customer.fatherName || 'Not provided'} · {customer.city || 'City not provided'}</span></div></div></td>
             <td>{customer.phone}<span className="table-subline">{customer.email || 'Email not provided'}</span></td>
             <td>{summary.planCount}</td><td>{money(summary.financed)}</td><td>{money(summary.outstanding)}</td>
             <td><span className={statusClass(summary.status)}>{summary.status}</span></td>
@@ -1071,6 +1096,7 @@ function CustomersPage() {
     {open && <Dialog title={editing ? 'Edit customer details' : 'Add a customer'} description={editing ? 'Update the saved legal, contact, and address information.' : 'Create a customer profile before adding a finance plan.'} onClose={dismiss} testId="dialog-create-customer">
       <form onSubmit={submit} className="form-stack form-grid">
         <Field label="Full legal name"><input autoFocus required minLength={2} maxLength={120} value={form.name} onChange={(event) => { setForm({ ...form, name: event.target.value }); setFormError(''); }} data-testid="input-customer-name" /></Field>
+        <Field label="Father name"><input required minLength={2} maxLength={120} value={form.fatherName} onChange={(event) => { setForm({ ...form, fatherName: event.target.value }); setFormError(''); }} data-testid="input-customer-father-name" /></Field>
         {formError && <p className="form-error form-full" role="alert" data-testid="status-customer-form-error">{formError}</p>}
         <Field label="Mobile / WhatsApp"><input required type="tel" inputMode="tel" minLength={5} maxLength={40} value={form.phone} onChange={(event) => { setForm({ ...form, phone: event.target.value }); setFormError(''); }} data-testid="input-customer-phone" /></Field>
         <Field label="Email address"><input type="email" maxLength={254} value={form.email} onChange={(event) => { setForm({ ...form, email: event.target.value }); setFormError(''); }} data-testid="input-customer-email" /></Field>
@@ -1097,7 +1123,7 @@ function CustomersPage() {
           <div className="customer-profile-actions"><Button type="button" variant="outline" onClick={() => exportCustomer(profile)}><Download size={15} /> Export account</Button><Button type="button" variant="outline" onClick={() => editCustomer(profile)}><Pencil size={15} /> Edit details</Button></div>
         </div>
         <div className="customer-profile-grid">
-          {[['Mobile / WhatsApp', profile.phone], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received including advance', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+          {[['Mobile / WhatsApp', profile.phone], ['Father name', profile.fatherName || 'Not provided'], ['Email', profile.email || 'Not provided'], ['National ID / CNIC', profile.nationalId || 'Not provided'], ['City', profile.city || 'Not provided'], ['Date joined', dateLabel(profile.joinedDate || profile.createdAt)], ['Address', profile.address || 'Not provided'], ['Internal notes', profile.notes || 'No notes'], ['Account status', summary.status], ['Total financed', money(summary.financed)], ['Received including advance', money(summary.paid)], ['Outstanding', money(summary.outstanding)]].map(([label, value]) => <div className="customer-detail-tile" key={label}><span>{label}</span><strong>{value}</strong></div>)}
         </div>
         <div className="profile-section-head"><div><h3>Plans and repayments</h3><p>Each financed item and its installment progress appear directly below the customer details.</p></div><Button type="button" onClick={() => setPlanCustomerId(profile.id)}><Plus size={15} /> Create plan</Button></div>
         {devices.isLoading || otherItemPlans.isLoading || installments.isLoading ? <div className="skeleton-stack"><div className="skeleton wide" /><div className="skeleton" /></div> : summary.planCount ? <div className="customer-plan-list">{summary.accounts.map((device) => {
@@ -1108,7 +1134,7 @@ function CustomersPage() {
           const outstanding = schedule.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
           return <section className="customer-plan-card" key={device.id}>
             <div className="customer-plan-title"><div><strong>{device.model}</strong><span>{device.imei} · Started {dateLabel(device.startDate)}</span></div><span className={statusClass(device.status)}>{device.status}</span></div>
-            <div className="customer-plan-metrics"><span>Original price <b>{money(device.originalPrice)}</b></span><span>Advance <b>{money(device.advanceAmount)}</b></span><span>Financed <b>{money(device.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`}</b></span></div>
+            <div className="customer-plan-metrics"><span>Original price <b>{money(device.originalPrice)}</b></span><span>Advance <b>{money(device.advanceAmount)}</b></span><span>Financed <b>{money(device.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{device.profitPercent == null ? 'Not set · 0% assumed' : `${device.profitPercent}%`}</b></span><span>Guarantor <b>{device.guarantorName || 'Not recorded'}</b></span><span>Guarantor father <b>{device.guarantorFatherName || 'Not recorded'}</b></span><span>Guarantor CNIC <b>{device.guarantorCnic || 'Not recorded'}</b></span></div>
             {device.planNotes && <p className="customer-plan-notes">{device.planNotes}</p>}
             {renderCustomerSchedule(schedule)}
             <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{devicePayments.length ? devicePayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
@@ -1123,7 +1149,7 @@ function CustomersPage() {
           const status = schedule.length && outstanding <= 0 ? 'Completed' : schedule.some((item) => item.status === 'Overdue' && item.paidAmount + 0.005 < item.amount) ? 'Overdue' : 'Active';
           return <section className="customer-plan-card" key={plan.id} data-testid={`customer-other-item-plan-${plan.id}`}>
             <div className="customer-plan-title"><div><strong>{plan.itemDescription}</strong><span>Other item{plan.serialNumber ? ` · Serial ${plan.serialNumber}` : ''} · Started {dateLabel(plan.startDate)}</span></div><span className={statusClass(status)}>{status}</span></div>
-            <div className="customer-plan-metrics"><span>Original price <b>{money(plan.originalPrice)}</b></span><span>Advance <b>{money(plan.advanceAmount)}</b></span><span>Financed <b>{money(plan.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{plan.profitPercent == null ? 'Not set · 0% assumed' : `${plan.profitPercent}%`}</b></span></div>
+            <div className="customer-plan-metrics"><span>Original price <b>{money(plan.originalPrice)}</b></span><span>Advance <b>{money(plan.advanceAmount)}</b></span><span>Financed <b>{money(plan.principal)}</b></span><span>Installments paid <b>{money(paid)}</b></span><span>Balance <b>{money(outstanding)}</b></span><span>Next due <b>{due ? dateLabel(due.dueDate) : 'Complete'}</b></span><span>Markup on financed <b>{plan.profitPercent == null ? 'Not set · 0% assumed' : `${plan.profitPercent}%`}</b></span><span>Guarantor <b>{plan.guarantorName || 'Not recorded'}</b></span><span>Guarantor father <b>{plan.guarantorFatherName || 'Not recorded'}</b></span><span>Guarantor CNIC <b>{plan.guarantorCnic || 'Not recorded'}</b></span></div>
             {plan.planNotes && <p className="customer-plan-notes">{plan.planNotes}</p>}
             {renderCustomerSchedule(schedule)}
             <div className="customer-payment-history"><strong><History size={14} /> Payment history</strong>{itemPayments.length ? itemPayments.slice(0, 10).map((payment) => <div key={payment.id}><span>{payment.paymentType === 'Advance' ? 'Advance received · ' : ''}{dateTimeLabel(payment.paidAt)} · {payment.method}{payment.reference ? ` · ${payment.reference}` : ''}</span><b>{money(payment.amount)}</b><em className={payment.voidedAt ? 'payment-voided' : ''}>{payment.voidedAt ? 'Voided' : 'Recorded'}</em></div>) : <small>No payment records for this plan yet.</small>}</div>
@@ -1521,7 +1547,7 @@ function DevicesPage() {
           {setupQrDialog.loading
             ? <div className="device-qr-placeholder"><RefreshCw size={20} className="spin" /><span>Preparing a secure setup token…</span></div>
             : setupQrJson
-              ? <QRCodeSVG value={setupQrJson} size={238} level="H" includeMargin bgColor="#ffffff" fgColor="#071632" />
+              ? <QRCodeSVG value={setupQrJson} size={360} level="H" includeMargin bgColor="#ffffff" fgColor="#071632" />
               : <div className="device-qr-placeholder"><QrCode size={24} /><span>QR is not available yet</span></div>}
         </div>
         <div className="device-qr-caption">

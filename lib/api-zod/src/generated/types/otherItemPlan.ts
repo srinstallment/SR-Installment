@@ -11,6 +11,12 @@ export interface OtherItemPlan {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  /** @nullable */
+  guarantorName: string | null;
+  /** @nullable */
+  guarantorFatherName: string | null;
+  /** @nullable */
+  guarantorCnic: string | null;
   itemDescription: string;
   /** @nullable */
   serialNumber: string | null;

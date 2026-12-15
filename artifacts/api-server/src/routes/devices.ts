@@ -44,6 +44,7 @@ import {
   splitMoney,
 } from "../lib/security";
 import { toDeviceView } from "../lib/deviceViews";
+import { calculateFinancedAmounts, cleanPlanName, normalizePlanCnic } from "../lib/finance";
 import { getOfflineAlertLevel } from "../lib/offlineWatchdog";
 import { sendIfConfigured } from "../lib/emailDelivery";
 import { getAdminNotificationEmail } from "../lib/adminSession";
@@ -511,6 +512,9 @@ async function getDeviceView(deviceId: string) {
       customerId: devicesTable.customerId,
       customerName: customersTable.name,
       customerPhone: customersTable.phone,
+      guarantorName: devicesTable.guarantorName,
+      guarantorFatherName: devicesTable.guarantorFatherName,
+      guarantorCnic: devicesTable.guarantorCnic,
       model: devicesTable.model,
       imei: devicesTable.imei,
       serialNumber: devicesTable.serialNumber,
@@ -574,6 +578,9 @@ router.get("/devices", async (req, res): Promise<void> => {
       customerId: devicesTable.customerId,
       customerName: customersTable.name,
       customerPhone: customersTable.phone,
+      guarantorName: devicesTable.guarantorName,
+      guarantorFatherName: devicesTable.guarantorFatherName,
+      guarantorCnic: devicesTable.guarantorCnic,
       model: devicesTable.model,
       imei: devicesTable.imei,
       serialNumber: devicesTable.serialNumber,
@@ -665,6 +672,13 @@ router.post("/devices", async (req, res): Promise<void> => {
     return;
   }
   const serialNumber = body.data.serialNumber?.trim() || null;
+  const guarantorName = cleanPlanName(body.data.guarantorName);
+  const guarantorFatherName = cleanPlanName(body.data.guarantorFatherName);
+  const guarantorCnic = normalizePlanCnic(body.data.guarantorCnic);
+  if (guarantorName.length < 2 || guarantorFatherName.length < 2 || !guarantorCnic) {
+    res.status(400).json({ error: "Enter the guarantor's full name, father name, and a valid 13-digit CNIC." });
+    return;
+  }
   const normalizedSerial = serialNumber
     ?.toLowerCase()
     .replace(/[\s-]+/g, "");
@@ -673,14 +687,19 @@ router.post("/devices", async (req, res): Promise<void> => {
   const advanceAmount = body.data.advanceAmount ?? 0;
   const originalPrice =
     body.data.originalPrice ?? body.data.principal + advanceAmount;
-  const principal = Number((originalPrice - advanceAmount).toFixed(2));
+  const { remainingCents, principalCents } = calculateFinancedAmounts(
+    originalPrice,
+    advanceAmount,
+    body.data.profitPercent,
+  );
+  const principal = principalCents / 100;
   if (
-    principal <= 0 ||
+    remainingCents <= 0 ||
     (body.data.originalPrice !== undefined &&
-      Math.round(body.data.principal * 100) !== Math.round(principal * 100))
+      Math.round(body.data.principal * 100) !== principalCents)
   ) {
     res.status(400).json({
-      error: "The advance must be less than the original price, and the financed balance must equal original price minus advance.",
+      error: "The financed amount must equal the amount remaining after the advance plus profit on that remaining amount.",
     });
     return;
   }
@@ -780,6 +799,9 @@ router.post("/devices", async (req, res): Promise<void> => {
             .values({
               id: deviceId,
               customerId,
+              guarantorName,
+              guarantorFatherName,
+              guarantorCnic,
               model: body.data.model.trim(),
               imei,
               serialNumber,

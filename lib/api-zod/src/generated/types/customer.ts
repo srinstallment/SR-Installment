@@ -9,6 +9,8 @@
 export interface Customer {
   id: string;
   name: string;
+  /** @nullable */
+  fatherName: string | null;
   phone: string;
   /** @nullable */
   email: string | null;

@@ -99,6 +99,7 @@ export const ListCustomersQueryParams = zod.object({
 export const ListCustomersResponseItem = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
+  "fatherName": zod.string().nullable(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
   "nationalId": zod.string().nullable(),
@@ -132,6 +133,7 @@ export const createCustomerBodyNotesMax = 2000;
 
 export const CreateCustomerBody = zod.object({
   "name": zod.string().min(createCustomerBodyNameMin).max(createCustomerBodyNameMax),
+  "fatherName": zod.string().min(2).max(120),
   "phone": zod.string().min(createCustomerBodyPhoneMin).max(createCustomerBodyPhoneMax),
   "email": zod.string().email().nullish(),
   "nationalId": zod.string().max(createCustomerBodyNationalIdMax).nullish(),
@@ -144,6 +146,7 @@ export const CreateCustomerBody = zod.object({
 export const CreateCustomerResponse = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
+  "fatherName": zod.string().nullable(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
   "nationalId": zod.string().nullable(),
@@ -180,6 +183,7 @@ export const updateCustomerBodyNotesMax = 2000;
 
 export const UpdateCustomerBody = zod.object({
   "name": zod.string().min(updateCustomerBodyNameMin).max(updateCustomerBodyNameMax),
+  "fatherName": zod.string().min(2).max(120),
   "phone": zod.string().min(updateCustomerBodyPhoneMin).max(updateCustomerBodyPhoneMax),
   "email": zod.string().email().nullish(),
   "nationalId": zod.string().max(updateCustomerBodyNationalIdMax).nullish(),
@@ -192,6 +196,7 @@ export const UpdateCustomerBody = zod.object({
 export const UpdateCustomerResponse = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
+  "fatherName": zod.string().nullable(),
   "phone": zod.string(),
   "email": zod.string().nullable(),
   "nationalId": zod.string().nullable(),
@@ -240,6 +245,9 @@ export const ListDevicesResponseItem = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "model": zod.string(),
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
@@ -301,6 +309,9 @@ export const createDeviceBodyGraceDaysMax = 30;
 
 export const CreateDeviceBody = zod.object({
   "customerId": zod.string().uuid(),
+  "guarantorName": zod.string().min(2).max(120),
+  "guarantorFatherName": zod.string().min(2).max(120),
+  "guarantorCnic": zod.string().regex(/^[0-9]{5}-?[0-9]{7}-?[0-9]$/),
   "model": zod.string().min(createDeviceBodyModelMin).max(createDeviceBodyModelMax),
   "imei": zod.string().min(createDeviceBodyImeiMin).max(createDeviceBodyImeiMax),
   "serialNumber": zod.string().max(createDeviceBodySerialNumberMax).nullish(),
@@ -333,6 +344,9 @@ export const CreateDeviceResponse = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "model": zod.string(),
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
@@ -410,6 +424,9 @@ export const QueueDeviceActionResponse = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "model": zod.string(),
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
@@ -630,6 +647,9 @@ export const UpdateDeviceScheduleResponse = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "model": zod.string(),
   "imei": zod.string(),
   "serialNumber": zod.string().nullable(),
@@ -696,6 +716,9 @@ export const ListOtherItemPlansResponseItem = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "itemDescription": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),
@@ -742,6 +765,9 @@ export const createOtherItemPlanBodyGraceDaysMax = 30;
 
 export const CreateOtherItemPlanBody = zod.object({
   "customerId": zod.string().uuid(),
+  "guarantorName": zod.string().min(2).max(120),
+  "guarantorFatherName": zod.string().min(2).max(120),
+  "guarantorCnic": zod.string().regex(/^[0-9]{5}-?[0-9]{7}-?[0-9]$/),
   "itemDescription": zod.string().min(createOtherItemPlanBodyItemDescriptionMin).max(createOtherItemPlanBodyItemDescriptionMax),
   "serialNumber": zod.string().max(createOtherItemPlanBodySerialNumberMax).nullish(),
   "principal": zod.number().gt(createOtherItemPlanBodyPrincipalExclusiveMin),
@@ -762,6 +788,9 @@ export const CreateOtherItemPlanResponse = zod.object({
   "customerId": zod.string().uuid(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "guarantorName": zod.string().nullable(),
+  "guarantorFatherName": zod.string().nullable(),
+  "guarantorCnic": zod.string().nullable(),
   "itemDescription": zod.string(),
   "serialNumber": zod.string().nullable(),
   "principal": zod.number(),

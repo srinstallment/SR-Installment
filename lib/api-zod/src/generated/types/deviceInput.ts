@@ -11,6 +11,17 @@ export interface DeviceInput {
   customerId: string;
   /**
      * @minLength 2
+     * @maxLength 120
+     */
+  guarantorName: string;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  guarantorFatherName: string;
+  guarantorCnic: string;
+  /**
+     * @minLength 2
      * @maxLength 100
      */
   model: string;

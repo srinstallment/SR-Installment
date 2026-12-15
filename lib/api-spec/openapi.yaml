@@ -934,10 +934,11 @@ components:
           items: { $ref: "#/components/schemas/ActivityItem" }
     Customer:
       type: object
-      required: [id, name, phone, email, nationalId, city, joinedDate, address, notes, createdAt]
+      required: [id, name, fatherName, phone, email, nationalId, city, joinedDate, address, notes, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        fatherName: { type: ["string", "null"] }
         phone: { type: string }
         email: { type: ["string", "null"] }
         nationalId: { type: ["string", "null"] }
@@ -948,9 +949,10 @@ components:
         createdAt: { type: string, format: date-time }
     CustomerInput:
       type: object
-      required: [name, phone]
+      required: [name, fatherName, phone]
       properties:
         name: { type: string, minLength: 2, maxLength: 120 }
+        fatherName: { type: string, minLength: 2, maxLength: 120 }
         phone: { type: string, minLength: 5, maxLength: 40 }
         email: { type: ["string", "null"], format: email }
         nationalId: { type: ["string", "null"], maxLength: 80 }
@@ -1187,12 +1189,15 @@ components:
       enum: [online, warning, critical]
     Device:
       type: object
-      required: [id, customerId, customerName, customerPhone, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, isReprovisioning, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
+      required: [id, customerId, customerName, customerPhone, guarantorName, guarantorFatherName, guarantorCnic, model, imei, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, status, agentEnrolled, isReprovisioning, lastSeenAt, locationSharingEnabled, locationConsentAt, lastLatitude, lastLongitude, lastLocationAccuracy, lastLocationAt, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
         customerName: { type: string }
         customerPhone: { type: string }
+        guarantorName: { type: ["string", "null"] }
+        guarantorFatherName: { type: ["string", "null"] }
+        guarantorCnic: { type: ["string", "null"] }
         model: { type: string }
         imei: { type: string }
         serialNumber: { type: ["string", "null"] }
@@ -1219,12 +1224,15 @@ components:
         createdAt: { type: string, format: date-time }
     DeviceInput:
       type: object
-      required: [customerId, model, imei, principal, installmentCount, startDate, firstDueDate, graceDays]
+      required: [customerId, model, imei, guarantorName, guarantorFatherName, guarantorCnic, principal, installmentCount, startDate, firstDueDate, graceDays]
       properties:
         customerId: { type: string, format: uuid }
         model: { type: string, minLength: 2, maxLength: 100 }
         imei: { type: string, minLength: 8, maxLength: 32 }
         serialNumber: { type: ["string", "null"], maxLength: 80 }
+        guarantorName: { type: string, minLength: 2, maxLength: 120 }
+        guarantorFatherName: { type: string, minLength: 2, maxLength: 120 }
+        guarantorCnic: { type: string, pattern: "^[0-9]{5}-?[0-9]{7}-?[0-9]$" }
         principal: { type: number, exclusiveMinimum: 0 }
         originalPrice: { type: number, exclusiveMinimum: 0 }
         advanceAmount: { type: number, minimum: 0 }
@@ -1318,12 +1326,15 @@ components:
         paidAt: { type: ["string", "null"], format: date-time }
     OtherItemPlan:
       type: object
-      required: [id, customerId, customerName, customerPhone, itemDescription, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, createdAt]
+      required: [id, customerId, customerName, customerPhone, guarantorName, guarantorFatherName, guarantorCnic, itemDescription, serialNumber, principal, originalPrice, advanceAmount, profitPercent, planNotes, installmentCount, startDate, nextDueDate, graceDays, createdAt]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
         customerName: { type: string }
         customerPhone: { type: string }
+        guarantorName: { type: ["string", "null"] }
+        guarantorFatherName: { type: ["string", "null"] }
+        guarantorCnic: { type: ["string", "null"] }
         itemDescription: { type: string }
         serialNumber: { type: ["string", "null"] }
         principal: { type: number }
@@ -1338,11 +1349,14 @@ components:
         createdAt: { type: string, format: date-time }
     OtherItemPlanInput:
       type: object
-      required: [customerId, itemDescription, principal, installmentCount, startDate, firstDueDate, graceDays]
+      required: [customerId, itemDescription, guarantorName, guarantorFatherName, guarantorCnic, principal, installmentCount, startDate, firstDueDate, graceDays]
       properties:
         customerId: { type: string, format: uuid }
         itemDescription: { type: string, minLength: 2, maxLength: 160 }
         serialNumber: { type: ["string", "null"], maxLength: 120 }
+        guarantorName: { type: string, minLength: 2, maxLength: 120 }
+        guarantorFatherName: { type: string, minLength: 2, maxLength: 120 }
+        guarantorCnic: { type: string, pattern: "^[0-9]{5}-?[0-9]{7}-?[0-9]$" }
         principal: { type: number, exclusiveMinimum: 0 }
         originalPrice: { type: number, exclusiveMinimum: 0 }
         advanceAmount: { type: number, minimum: 0 }

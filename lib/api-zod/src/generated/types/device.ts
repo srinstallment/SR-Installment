@@ -13,6 +13,12 @@ export interface Device {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  /** @nullable */
+  guarantorName: string | null;
+  /** @nullable */
+  guarantorFatherName: string | null;
+  /** @nullable */
+  guarantorCnic: string | null;
   model: string;
   imei: string;
   /** @nullable */

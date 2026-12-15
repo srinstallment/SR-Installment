@@ -14,6 +14,9 @@ export const otherItemPlansTable = pgTable("other_item_plans", {
   customerId: uuid("customer_id")
     .notNull()
     .references(() => customersTable.id, { onDelete: "restrict" }),
+  guarantorName: text("guarantor_name"),
+  guarantorFatherName: text("guarantor_father_name"),
+  guarantorCnic: text("guarantor_cnic"),
   itemDescription: text("item_description").notNull(),
   serialNumber: text("serial_number"),
   principal: numeric("principal", { precision: 14, scale: 2, mode: "number" })

@@ -13,6 +13,11 @@ export interface CustomerInput {
      */
   name: string;
   /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  fatherName: string;
+  /**
      * @minLength 5
      * @maxLength 40
      */

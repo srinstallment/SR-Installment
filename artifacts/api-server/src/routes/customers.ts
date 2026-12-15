@@ -70,6 +70,7 @@ router.get("/customers", async (req, res): Promise<void> => {
       term
         ? or(
             ilike(customersTable.name, `%${term}%`),
+            ilike(customersTable.fatherName, `%${term}%`),
             ilike(customersTable.phone, `%${term}%`),
             ilike(customersTable.email, `%${term}%`),
             ilike(customersTable.nationalId, `%${term}%`),
@@ -89,6 +90,11 @@ router.post("/customers", async (req, res): Promise<void> => {
   }
 
   const name = cleanCustomerName(body.data.name);
+  const fatherName = cleanCustomerName(body.data.fatherName);
+  if (fatherName.length < 2) {
+    res.status(400).json({ error: "Enter the customer's father name." });
+    return;
+  }
   const phone = body.data.phone.trim();
   if (normalizeCustomerPhone(phone).length < 5 || normalizeCustomerPhone(phone).length > 20) {
     res.status(400).json({
@@ -136,6 +142,7 @@ router.post("/customers", async (req, res): Promise<void> => {
       .insert(customersTable)
       .values({
         name,
+        fatherName,
         phone,
         email,
         nationalId,
@@ -174,6 +181,11 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
   }
 
   const name = cleanCustomerName(body.data.name);
+  const fatherName = cleanCustomerName(body.data.fatherName);
+  if (fatherName.length < 2) {
+    res.status(400).json({ error: "Enter the customer's father name." });
+    return;
+  }
   const phone = body.data.phone.trim();
   if (normalizeCustomerPhone(phone).length < 5 || normalizeCustomerPhone(phone).length > 20) {
     res.status(400).json({
@@ -237,6 +249,7 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
       .update(customersTable)
       .set({
         name,
+        fatherName,
         phone: body.data.phone.trim(),
         email: body.data.email?.trim() || null,
         nationalId:

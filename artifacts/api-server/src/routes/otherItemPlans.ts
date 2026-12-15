@@ -16,6 +16,7 @@ import {
   paymentsTable,
 } from "@workspace/db";
 import { addMonths, splitMoney } from "../lib/security";
+import { calculateFinancedAmounts, cleanPlanName, normalizePlanCnic } from "../lib/finance";
 
 const router: IRouter = Router();
 
@@ -48,6 +49,9 @@ router.get("/other-item-plans", async (_req, res): Promise<void> => {
       customerId: otherItemPlansTable.customerId,
       customerName: customersTable.name,
       customerPhone: customersTable.phone,
+      guarantorName: otherItemPlansTable.guarantorName,
+      guarantorFatherName: otherItemPlansTable.guarantorFatherName,
+      guarantorCnic: otherItemPlansTable.guarantorCnic,
       itemDescription: otherItemPlansTable.itemDescription,
       serialNumber: otherItemPlansTable.serialNumber,
       principal: otherItemPlansTable.principal,
@@ -209,16 +213,28 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
     return;
   }
   const advanceAmount = body.data.advanceAmount ?? 0;
+  const guarantorName = cleanPlanName(body.data.guarantorName);
+  const guarantorFatherName = cleanPlanName(body.data.guarantorFatherName);
+  const guarantorCnic = normalizePlanCnic(body.data.guarantorCnic);
+  if (guarantorName.length < 2 || guarantorFatherName.length < 2 || !guarantorCnic) {
+    res.status(400).json({ error: "Enter the guarantor's full name, father name, and a valid 13-digit CNIC." });
+    return;
+  }
   const originalPrice =
     body.data.originalPrice ?? body.data.principal + advanceAmount;
-  const principal = Number((originalPrice - advanceAmount).toFixed(2));
+  const { remainingCents, principalCents } = calculateFinancedAmounts(
+    originalPrice,
+    advanceAmount,
+    body.data.profitPercent,
+  );
+  const principal = principalCents / 100;
   if (
-    principal <= 0 ||
+    remainingCents <= 0 ||
     (body.data.originalPrice !== undefined &&
-      Math.round(body.data.principal * 100) !== Math.round(principal * 100))
+      Math.round(body.data.principal * 100) !== principalCents)
   ) {
     res.status(400).json({
-      error: "The advance must be less than the original price, and the financed balance must equal original price minus advance.",
+      error: "The financed amount must equal the amount remaining after the advance plus profit on that remaining amount.",
     });
     return;
   }
@@ -296,6 +312,9 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
       .insert(otherItemPlansTable)
       .values({
         customerId: body.data.customerId,
+        guarantorName,
+        guarantorFatherName,
+        guarantorCnic,
         itemDescription: body.data.itemDescription.trim(),
         serialNumber,
         principal,
@@ -349,6 +368,9 @@ router.post("/other-item-plans", async (req, res): Promise<void> => {
       customerId: otherItemPlansTable.customerId,
       customerName: customersTable.name,
       customerPhone: customersTable.phone,
+      guarantorName: otherItemPlansTable.guarantorName,
+      guarantorFatherName: otherItemPlansTable.guarantorFatherName,
+      guarantorCnic: otherItemPlansTable.guarantorCnic,
       itemDescription: otherItemPlansTable.itemDescription,
       serialNumber: otherItemPlansTable.serialNumber,
       principal: otherItemPlansTable.principal,
