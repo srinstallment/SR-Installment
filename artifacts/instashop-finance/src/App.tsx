@@ -1543,6 +1543,13 @@ function DevicesPage() {
             : <p className="device-qr-muted">Save the Android Agent URL and checksum in Settings to create the provisioning JSON.</p>}
         </div>
         {setupQrDialog.deviceToken && <p className="device-qr-expiry">This assigned token does not expire. It can enroll only one phone and is consumed after successful enrollment.</p>}
+        <div className="pc-setup-help" data-testid="device-qr-pc-helper">
+          <p><strong>Setting up from a Windows PC?</strong> Download and extract the helper, then double-click <code>Start-SR-Installment-PC-Helper.cmd</code>. It checks the files and ADB connection only; scan this QR during Android device setup to enroll.</p>
+          <div className="pc-setup-actions">
+            <a className="button button-outline" href="/SR-Installment-PC-Helper.zip" download>Download Windows PC helper</a>
+            <a className="button button-quiet" href="/LockGuardAgent.apk" download>Download APK</a>
+          </div>
+        </div>
         <div className="dialog-actions device-qr-actions">
           <Button type="button" variant="outline" disabled={!setupQrDialog.deviceToken} onClick={() => copySetupValue(setupQrDialog.deviceToken, 'Device token')} data-testid="button-copy-device-setup-token">Copy device token</Button>
           <Button type="button" variant="outline" disabled={!setupQrJson} onClick={() => copySetupValue(setupQrJson, 'Provisioning JSON')} data-testid="button-copy-device-provisioning-json">Copy JSON</Button>
@@ -2847,6 +2854,13 @@ function SettingsPage() {
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Smartphone size={18} /></span><div><div className="eyebrow">ANDROID DEVICE OWNER</div><h2>Agent installation</h2></div></div><p className="settings-intro">Each financed phone must be enrolled with the shop’s Android Device Owner agent before remote device actions can be executed.</p><div className="setup-steps"><div><span>01</span><div><strong>Create the finance record</strong><p>Add a customer and device in Devices. Store the one-time enrollment token securely.</p></div></div><div><span>02</span><div><strong>Provision the Android phone</strong><p>Install the approved agent and provision the device as Device Owner using your managed setup process.</p></div></div><div><span>03</span><div><strong>Enroll and verify check-in</strong><p>The agent exchanges the token, checks in securely and reports its enrolled status here.</p></div></div><div><span>04</span><div><strong>Wait for command acknowledgment</strong><p>Lock, unlock and release requests remain queued until the device agent reports the result.</p></div></div></div></Panel>
       <Panel className="settings-card"><div className="settings-card-title"><span className="settings-icon"><QrCode size={18} /></span><div><div className="eyebrow">ANDROID PROVISIONING</div><h2>Android Agent &amp; QR Settings</h2></div></div>
         <p className="settings-intro">Save the LockGuard APK download location and signing details used to build a secure, one-time provisioning QR for each pending device.</p>
+        <div className="pc-setup-help" data-testid="settings-pc-helper">
+          <p><strong>Windows PC helper.</strong> Extract the download and double-click <code>Start-SR-Installment-PC-Helper.cmd</code>. It verifies the bundled APK and checks ADB connections without changing a phone. Enroll with a device Setup QR.</p>
+          <div className="pc-setup-actions">
+            <a className="button button-outline" href="/SR-Installment-PC-Helper.zip" download>Download Windows PC helper</a>
+            <a className="button button-quiet" href="/LockGuardAgent.apk" download>Download APK</a>
+          </div>
+        </div>
         {androidAgentNotice && <div className="inline-notice" role="status" data-testid="status-android-agent-settings">{androidAgentNotice}<button type="button" onClick={() => setAndroidAgentNotice('')} aria-label="Dismiss Android Agent settings message"><X size={15} /></button></div>}
         {workspace.isLoading ? <LoadingPanel /> : workspace.isError || !workspaceForm ? <QueryMessage error retry={() => void workspace.refetch()} /> : <form className="form-stack form-grid settings-form" onSubmit={saveAndroidAgentForm}>
           <Field label="LockGuardAgent.apk download URL" hint="Use a direct HTTPS download link that new Android devices can reach.">
