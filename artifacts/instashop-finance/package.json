@@ -10,6 +10,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+        "@yume-chan/adb": "^1.0.0",
+    "@yume-chan/adb-credential-web": "^1.0.0",
+    "@yume-chan/adb-daemon-webusb": "^1.0.0",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "^1.2.4",
     "@radix-ui/react-alert-dialog": "^1.1.7",
