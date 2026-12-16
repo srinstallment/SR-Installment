@@ -8,6 +8,18 @@ export function WebUsbProvisioner() {
   const [log, setLog] = useState<string>('');
   const [busy, setBusy] = useState(false);
 
+  const runShell = async (adb: Adb, cmd: string): Promise<string> => {
+    if (adb.subprocess.shellProtocol) {
+      const res = await adb.subprocess.shellProtocol.spawnWaitText(cmd);
+      return `${res.stdout} ${res.stderr}`.trim();
+    }
+    if (adb.subprocess.noneProtocol) {
+      const res = await adb.subprocess.noneProtocol.spawnWaitText(cmd);
+      return res.trim();
+    }
+    throw new Error('ADB shell protocol unavailable on this device.');
+  };
+
   const runUsbSetup = async () => {
     const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
     if (!manager) {
@@ -36,6 +48,9 @@ export function WebUsbProvisioner() {
 
       setLog('3. Downloading LockGuardAgent.apk from server...');
       const apkRes = await fetch('/LockGuardAgent.apk');
+      if (!apkRes.ok) {
+        throw new Error(`APK download failed (${apkRes.status})`);
+      }
       const apkBytes = new Uint8Array(await apkRes.arrayBuffer());
 
       setLog('4. Pushing APK to phone over USB...');
@@ -52,20 +67,29 @@ export function WebUsbProvisioner() {
       await sync.dispose();
 
       setLog('5. Installing app & activating Device Owner...');
-      await adb.subprocess.shellProtocol?.spawnWaitText(
+      const installOut = await runShell(
+        adb,
         'pm install -r /data/local/tmp/LockGuardAgent.apk'
       );
-      const dpmOut = await adb.subprocess.shellProtocol?.spawnWaitText(
+      if (!installOut.includes('Success')) {
+        setLog(`Install failed: ${installOut || 'Check Install via USB setting on phone'}`);
+        await adb.close();
+        return;
+      }
+
+      const dpmOut = await runShell(
+        adb,
         'dpm set-device-owner app.instashops.deviceguard/.MyDeviceAdminReceiver'
       );
 
-      if (dpmOut?.stdout.includes('Success')) {
-        await adb.subprocess.shellProtocol?.spawnWaitText(
+      if (dpmOut.includes('Success')) {
+        await runShell(
+          adb,
           'am start -n app.instashops.deviceguard/.MainActivity'
         );
         setLog('Success! Lock Guard activated and opened on phone.');
       } else {
-        setLog(`Setup stopped: ${dpmOut?.stderr || dpmOut?.stdout}`);
+        setLog(`Device Owner failed: ${dpmOut || 'No output returned'}`);
       }
 
       await adb.close();
