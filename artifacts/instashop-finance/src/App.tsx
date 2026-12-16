@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { WebUsbProvisioner } from '@/components/WebUsbProvisioner';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { QRCodeSVG } from 'qrcode.react';
@@ -1569,7 +1570,8 @@ function DevicesPage() {
             : <p className="device-qr-muted">Save the Android Agent URL and checksum in Settings to create the provisioning JSON.</p>}
         </div>
         {setupQrDialog.deviceToken && <p className="device-qr-expiry">This assigned token does not expire. It can enroll only one phone and is consumed after successful enrollment.</p>}
-        <div className="pc-setup-help" data-testid="device-qr-pc-helper">
+        <div className="pc-setup-help" data-testid="device-qr-pc-helper"><WebUsbProvisioner />
+          
           <p><strong>Setting up from a Windows PC?</strong> Download and extract the helper, then double-click <code>Start-SR-Installment-PC-Helper.cmd</code>. It checks the files and ADB connection only; scan this QR during Android device setup to enroll.</p>
           <div className="pc-setup-actions">
             <a className="button button-outline" href="/SR-Installment-PC-Helper.zip" download>Download Windows PC helper</a>
