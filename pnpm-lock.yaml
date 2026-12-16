@@ -351,6 +351,15 @@ importers:
       '@workspace/api-client-react':
         specifier: workspace:*
         version: link:../../lib/api-client-react
+      '@yume-chan/adb':
+        specifier: ^1.0.0
+        version: 1.1.0
+      '@yume-chan/adb-credential-web':
+        specifier: ^1.0.0
+        version: 1.1.0
+      '@yume-chan/adb-daemon-webusb':
+        specifier: ^1.0.0
+        version: 1.1.0
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1737,11 +1746,38 @@ packages:
   '@types/serve-static@2.2.0':
     resolution: {integrity: sha512-8mam4H1NHLtu7nmtalF7eyBH14QyOASmcxHhSfEoRyr0nP/YdoesEtU+uSRvMe96TW/HPTtkoKqQLl53N7UXMQ==}
 
+  '@types/w3c-web-usb@1.0.14':
+    resolution: {integrity: sha512-Qu3Nn6JFuF4+sHKYl+IcX9vYiI40ogleXzFFSxoE1W94rG98o/kXs8uJ0QSfFzuwBCZWlGfUGpPkgwuuX4PchA==}
+
   '@vitejs/plugin-react@5.2.0':
     resolution: {integrity: sha512-YmKkfhOAi3wsB1PhJq5Scj3GXMn3WvtQ/JC0xoopuHoXSdmtdStOpFrYaT1kie2YgFBcIe64ROzMYRjCrYOdYw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
+
+  '@yume-chan/adb-credential-web@1.1.0':
+    resolution: {integrity: sha512-jdg0JTZ1Z82gPoxtc29511aPVKPQyXRx5Nf2uRy7UXRmg5oeH6dqO5a45Li1yRo1dwAxZHShxIt90RnP7zDH0g==}
+
+  '@yume-chan/adb-daemon-webusb@1.1.0':
+    resolution: {integrity: sha512-Q0jkEX/V/PTMZov3udN0gR4uwxfJz0EmKBmRqdJl619rXGC8OfkqlnbrOI4aOjCebm2HCc6d3jVAmjo5sIB7OQ==}
+
+  '@yume-chan/adb@1.1.0':
+    resolution: {integrity: sha512-AC2HhTtxvEPrAQfMP9qDC3FI5Uc6U8j4oH+WMOQ+PKqzI4eme1X3V7OXgPNkrLTQ9SUWgLRw+lgzpvyTvNYpng==}
+
+  '@yume-chan/async@4.2.2':
+    resolution: {integrity: sha512-sF4nd/GZKgLVhACPHW2KY6JBiFXVVLZtCy+P42XTM5LPBy57+hj4+jumdEUr46f+MUOQhe8eyiuB1P6QOew/xQ==}
+
+  '@yume-chan/event@1.0.0':
+    resolution: {integrity: sha512-tr4V34WQ5dz2UDMQl4ekj2zGLqwzmclOJpJL+9s2LJpURHw+Szy5g4gi4j86M+5epMFD8dpT9ym/wXHiUdtpsg==}
+
+  '@yume-chan/no-data-view@1.0.0':
+    resolution: {integrity: sha512-KrkXhJJQiCFFXb/eeHB++HCfKuwwiI7RVzHR7X/0XiwjQouxBpNpRFjEO25458Q5p/EPGprGWQ7BsHrmV3mkZQ==}
+
+  '@yume-chan/stream-extra@1.0.0':
+    resolution: {integrity: sha512-xltJYD5txn63e0jm7bHExmULowJTgjbsC205DN0GCxfdfrZIl6adKVheQNh1yOuOKV5Ok5luWNVSBp7Y2OVffA==}
+
+  '@yume-chan/struct@1.0.0':
+    resolution: {integrity: sha512-PQWUjgITlZstIkLD6ouRDwmR35Z9OJZ9daOQ6ZipzQ/mCnHTeoJf2v8x2+fmGyVrrHf9oaCWe8U/XW65onRlGg==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -4962,6 +4998,8 @@ snapshots:
       '@types/http-errors': 2.0.5
       '@types/node': 25.9.9
 
+  '@types/w3c-web-usb@1.0.14': {}
+
   '@vitejs/plugin-react@5.2.0(vite@7.3.7(@types/node@25.9.9)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       '@babel/core': 7.29.7
@@ -4973,6 +5011,44 @@ snapshots:
       vite: 7.3.7(@types/node@25.9.9)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - supports-color
+
+  '@yume-chan/adb-credential-web@1.1.0':
+    dependencies:
+      '@yume-chan/adb': 1.1.0
+
+  '@yume-chan/adb-daemon-webusb@1.1.0':
+    dependencies:
+      '@types/w3c-web-usb': 1.0.14
+      '@yume-chan/adb': 1.1.0
+      '@yume-chan/event': 1.0.0
+      '@yume-chan/stream-extra': 1.0.0
+      '@yume-chan/struct': 1.0.0
+
+  '@yume-chan/adb@1.1.0':
+    dependencies:
+      '@yume-chan/async': 4.2.2
+      '@yume-chan/event': 1.0.0
+      '@yume-chan/no-data-view': 1.0.0
+      '@yume-chan/stream-extra': 1.0.0
+      '@yume-chan/struct': 1.0.0
+
+  '@yume-chan/async@4.2.2': {}
+
+  '@yume-chan/event@1.0.0':
+    dependencies:
+      '@yume-chan/async': 4.2.2
+
+  '@yume-chan/no-data-view@1.0.0': {}
+
+  '@yume-chan/stream-extra@1.0.0':
+    dependencies:
+      '@yume-chan/async': 4.2.2
+      '@yume-chan/struct': 1.0.0
+
+  '@yume-chan/struct@1.0.0':
+    dependencies:
+      '@yume-chan/async': 4.2.2
+      '@yume-chan/no-data-view': 1.0.0
 
   accepts@2.0.0:
     dependencies:
