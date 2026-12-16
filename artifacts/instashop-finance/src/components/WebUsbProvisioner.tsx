@@ -9,15 +9,17 @@ export function WebUsbProvisioner() {
   const [busy, setBusy] = useState(false);
 
   const runShell = async (adb: Adb, cmd: string): Promise<string> => {
-    if (adb.subprocess.shellProtocol) {
-      const res = await adb.subprocess.shellProtocol.spawnWaitText(cmd);
-      return `${res.stdout} ${res.stderr}`.trim();
+    const socket = await adb.createSocket(`shell:${cmd}`);
+    const reader = socket.readable.getReader();
+    const decoder = new TextDecoder();
+    let output = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) output += decoder.decode(value, { stream: true });
     }
-    if (adb.subprocess.noneProtocol) {
-      const res = await adb.subprocess.noneProtocol.spawnWaitText(cmd);
-      return res.trim();
-    }
-    throw new Error('ADB shell protocol unavailable on this device.');
+    output += decoder.decode();
+    return output.trim();
   };
 
   const runUsbSetup = async () => {
@@ -72,7 +74,7 @@ export function WebUsbProvisioner() {
         'pm install -r /data/local/tmp/LockGuardAgent.apk'
       );
       if (!installOut.includes('Success')) {
-        setLog(`Install failed: ${installOut || 'Check Install via USB setting on phone'}`);
+        setLog(`Install failed: ${installOut || 'Enable Install via USB in Developer options on phone'}`);
         await adb.close();
         return;
       }
